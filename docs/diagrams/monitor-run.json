@@ -116,7 +116,7 @@
       "from": "monitor",
       "to": "db",
       "y": 346,
-      "label": "monitor_targets(): valid zone, onboarded",
+      "label": "monitor_targets(): valid zone, onboarded, current terms",
       "variant": "default"
     },
     {

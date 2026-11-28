@@ -1,9 +1,9 @@
--- usage_counters and consume_quota: the daily limit, kinds (screen included) counted apart, the day rule, and no client access.
+-- usage_counters and consume_quota: the daily limit, kinds (screen and export included) counted apart, the day rule, and no client access.
 begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(23);
+select plan(26);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_app_meta_data, raw_user_meta_data)
 values
@@ -56,6 +56,22 @@ select is(
   (select count from public.usage_counters where user_id = '11111111-1111-1111-1111-111111111111' and kind = 'companion'),
   40,
   'screening leaves the companion counter as it was'
+);
+
+select is(
+  (select bool_and(public.consume_quota('11111111-1111-1111-1111-111111111111', 'export', 5, (now() at time zone 'utc')::date)) from generate_series(1, 5)),
+  true,
+  'export counts apart: 5 exports succeed after companion ran out'
+);
+select is(
+  public.consume_quota('11111111-1111-1111-1111-111111111111', 'export', 5, (now() at time zone 'utc')::date),
+  false,
+  'the 6th export is refused'
+);
+select is(
+  (select count from public.usage_counters where user_id = '11111111-1111-1111-1111-111111111111' and kind = 'companion'),
+  40,
+  'exports leave the companion counter as it was'
 );
 
 select is(

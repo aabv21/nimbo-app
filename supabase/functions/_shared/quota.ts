@@ -1,14 +1,17 @@
-// The daily AI quotas, counted per user, kind and local day by `public.consume_quota` (service role
-// only, so a client can neither spend nor read another user's counter).
+// The daily quotas (the AI units and the export), counted per user, kind and local day by `public.consume_quota`
+// (service role only, so a client can neither spend nor read another user's counter).
 
 import type { SupabaseEnv } from './env.ts';
 import { POSTGREST_TIMEOUT_MS, restJson, serviceHeaders } from './rest.ts';
 
-/** `screen` is the companion's input screen (Jev, then Haiku), spent on every message before the others. */
-export type QuotaKind = 'companion' | 'dictation' | 'screen';
+/**
+ * `screen` is the companion's input screen (Jev, then Haiku), spent on every message before the others; `export` is
+ * `export-data`'s full read, not an AI unit.
+ */
+export type QuotaKind = 'companion' | 'dictation' | 'screen' | 'export';
 
 // NOTE: one tier; `screen` must stay at or above every tier's companion limit, or the keyword screen alone guards the rest; upgrade: per-tier limits with a test of that order, when premium limits are named.
-export const DAILY_LIMITS: Readonly<Record<QuotaKind, number>> = { companion: 40, dictation: 20, screen: 200 };
+export const DAILY_LIMITS: Readonly<Record<QuotaKind, number>> = { companion: 40, dictation: 20, screen: 200, export: 5 };
 
 /**
  * Spends one unit of `kind` on `day`, the app's local day (the database counts on the UTC day when

@@ -131,7 +131,6 @@ async function rpc(deps: MonitorDeps, name: string, args: Record<string, unknown
 async function readTargets(deps: MonitorDeps): Promise<Target[]> {
   const targets: Target[] = [];
   for (let offset = 0; ; ) {
-    // NOTE: targets ignore `terms_version` (v1.0.0, phone-side gate only); upgrade: filter on it in `monitor_targets` in a new migration, before a second consent version ships.
     const page = await rpc(deps, 'monitor_targets', {}, `?order=user_id&limit=${String(PAGE)}&offset=${String(offset)}`);
     if (!Array.isArray(page) || !page.every(isTarget)) throw new UpstreamError('monitor_targets: unexpected rows');
     if (page.length === 0) return targets;

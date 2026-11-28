@@ -1,6 +1,6 @@
 // export-data and delete-account on the local stack: two users with rows in every user table (tracking rows through the
-// app's RPCs, the server-only ones through the service client), A's export, paging, the gateway's JWT check, and A's
-// deletion cascading through all 14 tables. Needs `pnpm db:start` and `pnpm env:local`.
+// app's RPCs, the server-only ones through the service client), A's export, paging, the daily export limit, the gateway's
+// JWT check, and A's deletion cascading through all 14 tables. Needs `pnpm db:start` and `pnpm env:local`.
 
 import { randomBytes, randomUUID } from 'node:crypto';
 
@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { signInWithEmail } from '../src/auth/emailAuth';
 import type { Database } from '../src/lib/database.types';
 import { EXCLUDED_TABLES, EXPORTED_TABLES } from '../supabase/functions/export-data/handler.ts';
-import { anonClient, createUser, deleteUser, loadIntegrationEnv, serviceClient, uniqueEmail } from './helpers';
+import { ageSignIn, anonClient, createUser, deleteUser, latestEmailCode, loadIntegrationEnv, serviceClient, uniqueEmail } from './helpers';
 
 loadIntegrationEnv();
 
@@ -22,11 +22,11 @@ const users: string[] = [];
 let a: Seeded;
 let b: Seeded;
 
-function call(name: 'export-data' | 'delete-account', authorization: string): Promise<Response> {
+function call(name: 'export-data' | 'delete-account', authorization: string, body: unknown = {}): Promise<Response> {
   return fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/${name}`, {
     method: 'POST',
     headers: { authorization, apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'content-type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify(body),
   });
 }
 
@@ -123,6 +123,10 @@ test('A’s export has every section filled, the versions and the account, and n
   expect(body.entitlement).not.toBeNull();
   expect(body.doses).toHaveLength(2);
   expect(body.consentEvents).toHaveLength(2);
+  // The unit is spent before the reads, so the file already counts this export.
+  expect(body.usageCounters).toEqual(
+    expect.arrayContaining([expect.objectContaining({ kind: 'companion', count: 2 }), expect.objectContaining({ kind: 'export', day: today(), count: 1 })]),
+  );
   for (const id of b.rowIds) expect(text).not.toContain(id);
   expect(text).not.toContain('ExponentPushToken');
   expect(text).not.toContain('device_secret_hash');
@@ -138,6 +142,25 @@ test('1001 episodes inserted for A export completely', async () => {
   const body = (await response.json()) as Exported;
   expect(body.episodes).toHaveLength(1002);
 }, 20_000);
+
+test('a fresh user’s sixth export of the day answers 429 over_quota, counted on the day the phone sends', async () => {
+  const email = uniqueEmail('account-export-limit');
+  const id = await createUser(email, PASSWORD);
+  users.push(id);
+  const client = anonClient();
+  expect(await signInWithEmail(email, PASSWORD, client)).toEqual({ ok: true });
+  const token = (await client.auth.getSession()).data.session?.access_token ?? '';
+  // A phone ahead of UTC: its day is the counter's key, as for the companion's units.
+  const localDate = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+
+  for (let n = 1; n <= 5; n += 1) expect([n, (await call('export-data', `Bearer ${token}`, { localDate })).status]).toEqual([n, 200]);
+  const sixth = await call('export-data', `Bearer ${token}`, { localDate });
+  expect([sixth.status, (await sixth.json()) as unknown]).toEqual([429, { error: 'over_quota', quota: 'export', limit: 5 }]);
+
+  const { data, error } = await serviceClient().from('usage_counters').select('day,kind,count').eq('user_id', id);
+  expect(error).toBeNull();
+  expect(data).toEqual([{ day: localDate, kind: 'export', count: 5 }]);
+}, 30_000);
 
 test('a garbage bearer gets 401 from both functions', async () => {
   for (const name of ['export-data', 'delete-account'] as const) {
@@ -157,4 +180,79 @@ test('A’s delete removes the account and every row of A in the 14 tables, and 
 test('a second delete with A’s old token answers deleted', async () => {
   const response = await call('delete-account', `Bearer ${a.token}`);
   expect([response.status, await response.json()]).toEqual([200, { outcome: 'deleted' }]);
+});
+
+/** An access token's payload, unverified (the test only reads what Auth wrote). */
+const claimsOf = (token: string): Record<string, unknown> => JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as Record<string, unknown>;
+
+/** The token's `amr` entries, as Auth stamps them per session. */
+const amrOf = (token: string): { method: unknown; timestamp: unknown }[] => {
+  const { amr } = claimsOf(token);
+  expect(Array.isArray(amr)).toBe(true);
+  return amr as { method: unknown; timestamp: unknown }[];
+};
+
+/** The largest `amr` timestamp, in Unix seconds. */
+const newestAmrAt = (token: string): number => Math.max(...amrOf(token).map(({ timestamp }) => (typeof timestamp === 'number' ? timestamp : Number.NaN)));
+
+const accessToken = async (client: SupabaseClient<Database>): Promise<string> => (await client.auth.getSession()).data.session?.access_token ?? '';
+
+describe('the sign-in time Auth stamps in the access token (`amr`), which delete-account reads', () => {
+  test('a password sign-in token carries amr with a fresh timestamp, and a refresh keeps it', async () => {
+    const email = uniqueEmail('amr-password');
+    users.push(await createUser(email, PASSWORD));
+    const client = anonClient();
+    expect(await signInWithEmail(email, PASSWORD, client)).toEqual({ ok: true });
+    const token = await accessToken(client);
+
+    const password = amrOf(token).find(({ method }) => method === 'password');
+    expect(typeof password?.timestamp).toBe('number');
+    expect(Math.abs(Number(password?.timestamp) - Date.now() / 1000)).toBeLessThan(60);
+
+    // A refresh within the same second would mint the same token; wait so the new one is distinct.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const { data, error } = await client.auth.refreshSession();
+    expect(error).toBeNull();
+    const refreshed = data.session?.access_token ?? '';
+    expect(refreshed).not.toBe(token);
+    expect(newestAmrAt(refreshed)).toBe(newestAmrAt(token));
+  });
+
+  test('a sign-up code confirmation stamps amr', async () => {
+    const email = uniqueEmail('amr-signup');
+    const client = anonClient();
+    expect((await client.auth.signUp({ email, password: PASSWORD })).error).toBeNull();
+    const code = await latestEmailCode(email);
+    const { data, error } = await client.auth.verifyOtp({ email, token: code, type: 'signup' });
+    expect(error).toBeNull();
+    if (data.user !== null) users.push(data.user.id);
+    const token = data.session?.access_token ?? '';
+
+    expect(Math.abs(newestAmrAt(token) - Date.now() / 1000)).toBeLessThan(60);
+    for (const { method } of amrOf(token)) expect(typeof method === 'string' && method !== '').toBe(true);
+  });
+});
+
+test('a session whose sign-in is 11 minutes old gets reauth_required, and a fresh sign-in deletes', async () => {
+  const email = uniqueEmail('amr-aged');
+  const id = await createUser(email, PASSWORD);
+  users.push(id);
+  const client = anonClient();
+  expect(await signInWithEmail(email, PASSWORD, client)).toEqual({ ok: true });
+
+  ageSignIn(await accessToken(client), 11);
+  const { data, error } = await client.auth.refreshSession();
+  expect(error).toBeNull();
+  const aged = data.session?.access_token ?? '';
+  expect(Date.now() / 1000 - newestAmrAt(aged)).toBeGreaterThan(600);
+
+  const refused = await call('delete-account', `Bearer ${aged}`);
+  expect([refused.status, await refused.json()]).toEqual([401, { error: 'reauth_required' }]);
+  expect((await serviceClient().auth.admin.getUserById(id)).error).toBeNull();
+
+  const fresh = anonClient();
+  expect(await signInWithEmail(email, PASSWORD, fresh)).toEqual({ ok: true });
+  const deleted = await call('delete-account', `Bearer ${await accessToken(fresh)}`);
+  expect([deleted.status, await deleted.json()]).toEqual([200, { outcome: 'deleted' }]);
+  expect((await serviceClient().auth.admin.getUserById(id)).error).not.toBeNull();
 });

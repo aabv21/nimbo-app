@@ -68,15 +68,17 @@ const AUTH_USER = {
 type World = {
   tables: Record<Table, Row[]>;
   user: Response | (() => Response);
+  /** The `consume_quota` answer: `true` spends the unit. */
+  quota: () => Response;
   failTable?: Table;
 };
 
-type Call = { url: URL; method: string; headers: Headers };
+type Call = { url: URL; method: string; headers: Headers; body: string | null };
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 function world(overrides: Partial<Record<Table, Row[]>> = {}, extra: Partial<Omit<World, 'tables'>> = {}): World {
-  return { tables: { ...ROWS, ...overrides }, user: () => json(200, AUTH_USER), ...extra };
+  return { tables: { ...ROWS, ...overrides }, user: () => json(200, AUTH_USER), quota: () => json(200, true), ...extra };
 }
 
 /** PostgREST's projection for a plain column list (`*` answers the row whole). */
@@ -94,10 +96,11 @@ function fakeFetch(state: World): { fetch: typeof fetch; calls: Call[] } {
   const respond = (input: RequestInfo | URL, init?: RequestInit): Response => {
     const url = new URL(hrefOf(input));
     const method = init?.method ?? 'GET';
-    calls.push({ url, method, headers: new Headers(init?.headers) });
+    calls.push({ url, method, headers: new Headers(init?.headers), body: typeof init?.body === 'string' ? init.body : null });
     if (url.origin === ENV.supabaseUrl && url.pathname === '/auth/v1/user' && method === 'GET') {
       return typeof state.user === 'function' ? state.user() : state.user;
     }
+    if (url.origin === ENV.supabaseUrl && url.pathname === '/rest/v1/rpc/consume_quota' && method === 'POST') return state.quota();
     const table = tableOf(url);
     if (url.origin === ENV.supabaseUrl && table !== undefined && method === 'GET') {
       if (state.failTable === table) return json(500, { message: 'boom' });
@@ -130,11 +133,14 @@ afterEach(() => {
   infoSpy.mockRestore();
 });
 
-const run = async (state: World): Promise<{ response: Response; calls: Call[] }> => {
+const run = async (state: World, body?: string): Promise<{ response: Response; calls: Call[] }> => {
   const { fetch: fetchFn, calls } = fakeFetch(state);
-  const response = await handleExportData(request(), { env: ENV, fetch: fetchFn, now: () => NOW });
+  const response = await handleExportData(request(body === undefined ? {} : { body }), { env: ENV, fetch: fetchFn, now: () => NOW });
   return { response, calls };
 };
+
+const isTableRead = ({ url }: Call): boolean => url.pathname.startsWith('/rest/v1/') && !url.pathname.startsWith('/rest/v1/rpc/');
+const quotaCalls = (calls: Call[]): Call[] => calls.filter(({ url }) => url.pathname === '/rest/v1/rpc/consume_quota');
 
 describe('export-data', () => {
   test('exports or excludes exactly the user tables account.test.sql pins, none in both', () => {
@@ -189,7 +195,7 @@ describe('export-data', () => {
   test('reads with the caller token, except usage_counters with the service key filtered by the JWT’s uid', async () => {
     const { calls } = await run(world());
 
-    for (const call of calls.filter(({ url }) => url.pathname.startsWith('/rest/v1/'))) {
+    for (const call of calls.filter(isTableRead)) {
       expect(call.url.searchParams.get('user_id')).toBe(`eq.${USER_ID}`);
       if (call.url.pathname === '/rest/v1/usage_counters') {
         expect(call.headers.get('authorization')).toBe('Bearer service-role-test');
@@ -311,6 +317,56 @@ describe('export-data', () => {
     expect(await response.json()).toEqual({ error: 'unauthorized' });
   });
 
+  test('spends one export unit with the service key, the verified uid and the phone’s day, after Auth and before any table read', async () => {
+    const { response, calls } = await run(world(), JSON.stringify({ localDate: '2026-12-03' }));
+
+    expect(response.status).toBe(200);
+    const steps = calls.map(({ url }) => (url.pathname === '/auth/v1/user' ? 'whoami' : url.pathname === '/rest/v1/rpc/consume_quota' ? 'consume_quota' : 'table'));
+    expect(steps.slice(0, 2)).toEqual(['whoami', 'consume_quota']);
+    expect(steps.slice(2).every((step) => step === 'table')).toBe(true);
+    const [quota] = quotaCalls(calls);
+    expect(quotaCalls(calls)).toHaveLength(1);
+    expect(quota?.headers.get('authorization')).toBe('Bearer service-role-test');
+    expect(quota?.headers.get('apikey')).toBe('service-role-test');
+    expect(JSON.parse(quota?.body ?? '')).toEqual({ p_user_id: USER_ID, p_kind: 'export', p_limit: 5, p_day: '2026-12-03' });
+  });
+
+  test.each([
+    ['no body', undefined],
+    ['an empty object', '{}'],
+    ['a day that is not a date', JSON.stringify({ localDate: '2026-02-30' })],
+    ['a body that is not JSON', 'nope'],
+  ] as const)('counts on the UTC day when the phone sends %s', async (_label, body) => {
+    const { response, calls } = await run(world(), body);
+
+    expect(response.status).toBe(200);
+    expect(JSON.parse(quotaCalls(calls)[0]?.body ?? '')).toMatchObject({ p_day: '2026-12-02' });
+  });
+
+  test('answers 429 over_quota export 5 and reads no table when the unit is refused', async () => {
+    const { response, calls } = await run(world({}, { quota: () => json(200, false) }));
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: 'over_quota', quota: 'export', limit: 5 });
+    expect(calls.filter(isTableRead)).toEqual([]);
+  });
+
+  test('a refused session spends no unit', async () => {
+    const { response, calls } = await run(world({}, { user: () => json(403, { code: 403, error_code: 'session_not_found', msg: 'gone' }) }));
+
+    expect(response.status).toBe(401);
+    expect(quotaCalls(calls)).toEqual([]);
+    expect(calls.filter(isTableRead)).toEqual([]);
+  });
+
+  test('a failed quota call answers 500 internal and reads no table', async () => {
+    const { response, calls } = await run(world({}, { quota: () => json(500, { message: 'boom' }) }));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'internal' });
+    expect(calls.filter(isTableRead)).toEqual([]);
+  });
+
   test('answers 405 to a GET and 401 without a user bearer, before any request', async () => {
     const { fetch: fetchFn, calls } = fakeFetch(world());
 
@@ -352,8 +408,9 @@ describe('export-data', () => {
   test('logs only the outcome word', async () => {
     await run(world());
     await run(world({}, { failTable: 'episodes' }));
+    await run(world({}, { quota: () => json(200, false) }));
 
     const logged = infoSpy.mock.calls.map((args) => args.map(String).join(' '));
-    expect(logged).toEqual([JSON.stringify({ outcome: 'exported' }), JSON.stringify({ outcome: 'error' })]);
+    expect(logged).toEqual([JSON.stringify({ outcome: 'exported' }), JSON.stringify({ outcome: 'error' }), JSON.stringify({ outcome: 'over_quota' })]);
   });
 });

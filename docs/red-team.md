@@ -103,13 +103,14 @@ The reviews found these, and each is accepted for now unless it says otherwise.
 - **A bare "yes" with both models down** is `degraded`, not replaced: only the models read it against the earlier turns.
 - **The server screens only the request's last user turn**; earlier turns were screened when sent, and the app drops
   red-flag exchanges from the history ([`audits/agent-guardrails.md`](audits/agent-guardrails.md) AG-14).
-- **Account deletion needs no fresh sign-in.** A stolen access token that has not expired (1 hour) can delete the
-  account; a signed-out session's cannot (`401`). Upgrade path, before the public store release: refuse unless the
-  token's newest `amr[].timestamp` is under 10 minutes old ([`audits/security.md`](audits/security.md) SEC-13).
+- **Account deletion needs a sign-in in the last 10 minutes.** `delete-account` answers `401 reauth_required` unless the
+  token's newest `amr[].timestamp` is at most 10 minutes old, and a signed-out session's token gets `401` ([`audits/security.md`](audits/security.md)
+  SEC-13). The gap left: a token stolen within 10 minutes of a sign-in can still delete the account.
   Changing the password needs a session made in the last 24 hours or an emailed nonce (SEC-16).
-- **`export-data` has no rate limit.** It returns only the caller's own rows, page by page under PostgREST's timeout,
-  but each call costs at least 12 upstream calls against the whole project's quotas; a daily `export` unit through
-  `consume_quota` is the upgrade ([`audits/api.md`](audits/api.md) API-16).
+- **`export-data` runs five times a day per user.** Each call costs at least 12 upstream calls against the whole
+  project's quotas, so it spends one `export` unit through `consume_quota` first and answers `429 over_quota` past five
+  ([`audits/api.md`](audits/api.md) API-16). The gap left: the unit counts on the phone's day, as the companion's do, so
+  a changed device date spreads one account's exports over up to three day counters (15 in 24 hours).
 - **A signed-out token keeps working against PostgREST and `companion` until it expires** (at most 1 hour): Supabase's
   stateless JWTs (SEC-15).
 - **A leaked push token can be sent pushes through Expo directly** until the owner turns on Expo's enhanced push security

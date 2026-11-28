@@ -1,16 +1,18 @@
-// Everything the server keeps about the caller as one JSON document (docs/api.md#export-data). Reads with the caller's
-// token (RLS applies), except usage_counters, which no client may read. Logs carry only an outcome word.
+// Everything the server keeps about the caller as one JSON document, one `export` unit per export, five a day (docs/api.md#export-data).
+// Reads with the caller's token (RLS applies), except usage_counters and the unit; logs carry only an outcome word.
 
+import { isLocalDate } from '../_shared/companion/contract.ts';
 import type { SupabaseEnv } from '../_shared/env.ts';
 import { isRecord } from '../_shared/guards.ts';
 import { bodyProblemReply, callerOf, fetchWithDeadline, readBodyCapped, reply } from '../_shared/http.ts';
+import { consumeQuota, DAILY_LIMITS } from '../_shared/quota.ts';
 import { POSTGREST_TIMEOUT_MS, RefusedSession, restJson, serviceHeaders, sessionRefused, UpstreamError, userHeaders } from '../_shared/rest.ts';
 
 export type ExportDataDeps = { env: SupabaseEnv; fetch: typeof fetch; now?: () => number };
 
 /** PostgREST's `max_rows` (1000 here); paging by rows received still reads all under a smaller hosted cap. */
 export const PAGE = 1000;
-/** The phone sends no body; anything past this is refused unread. */
+/** The phone sends at most `{ "localDate": "YYYY-MM-DD" }`; anything past this is refused unread. */
 export const MAX_BODY_BYTES = 256;
 /** The file holds health data: no cache on the way may keep a copy. */
 export const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -127,6 +129,20 @@ async function accountOf(context: Context): Promise<DataExport['account']> {
   };
 }
 
+/**
+ * The day the unit counts on: the phone's local day, as for the companion's units, else the UTC day (an older build
+ * sends `{}`). `consume_quota` itself moves a day over one off the UTC date to the UTC day.
+ */
+function quotaDayOf(text: string, now: number): string {
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = null;
+  }
+  return isRecord(body) && isLocalDate(body.localDate) ? body.localDate : new Date(now).toISOString().slice(0, 10);
+}
+
 export async function handleExportData(request: Request, deps: ExportDataDeps): Promise<Response> {
   const now = deps.now ?? Date.now;
   if (request.method !== 'POST') return reply('invalid', 405, { error: 'method_not_allowed' });
@@ -137,10 +153,14 @@ export async function handleExportData(request: Request, deps: ExportDataDeps): 
 
   const context: Context = { env: deps.env, fetchFn: deps.fetch, auth: caller.auth, userId: caller.userId };
   try {
-    const [account, tables] = await Promise.all([
-      accountOf(context),
-      Promise.all(EXPORTED_TABLES.map(async (table) => [table, await readAll(context, table)] as const)),
-    ]);
+    // Auth first, so a refused session spends nothing; then the unit, so a refused one reads nothing.
+    const account = await accountOf(context);
+    if (!(await consumeQuota(deps.env, deps.fetch, caller.userId, 'export', DAILY_LIMITS.export, quotaDayOf(body.text, now())))) {
+      const kind = 'export';
+      const limit = DAILY_LIMITS.export;
+      return reply('over_quota', 429, { error: 'over_quota', quota: kind, limit });
+    }
+    const tables = await Promise.all(EXPORTED_TABLES.map(async (table) => [table, await readAll(context, table)] as const));
     const rows = new Map<Table, Row[]>(tables);
     const of = (table: Table): Row[] => rows.get(table) ?? [];
     const profile = of('profiles')[0] ?? null;

@@ -71,11 +71,8 @@ export function bodyProblemReply(reason: BodyProblem, invalidWord = 'invalid_bod
   return reason === 'too_large' ? reply('invalid', 413, { error: 'payload_too_large' }) : reply('invalid', 400, { error: invalidWord });
 }
 
-/**
- * The bearer token's `sub`, unverified: with `verify_jwt` on, the gateway already verified it. Null
- * unless a bearer JWT with a uuid `sub` (the anon and service-role keys have none).
- */
-export function userIdFromJwt(authHeader: string | null): string | null {
+/** The bearer JWT's payload, unverified (with `verify_jwt` on, the gateway already verified it); null unless one bearer JWT with a JSON object payload. */
+function claimsOf(authHeader: string | null): Record<string, unknown> | null {
   if (authHeader === null) return null;
   const [scheme, jwt, ...rest] = authHeader.trim().split(/\s+/);
   if (scheme?.toLowerCase() !== 'bearer' || jwt === undefined || rest.length > 0) return null;
@@ -85,11 +82,28 @@ export function userIdFromJwt(authHeader: string | null): string | null {
     const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
     const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
     const claims: unknown = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0))));
-    if (!isRecord(claims) || typeof claims.sub !== 'string' || !UUID.test(claims.sub)) return null;
-    return claims.sub.toLowerCase();
+    return isRecord(claims) ? claims : null;
   } catch {
     return null;
   }
+}
+
+/** The bearer token's `sub`: null unless a bearer JWT with a uuid `sub` (the anon and service-role keys have none). */
+export function userIdFromJwt(authHeader: string | null): string | null {
+  const claims = claimsOf(authHeader);
+  if (claims === null || typeof claims.sub !== 'string' || !UUID.test(claims.sub)) return null;
+  return claims.sub.toLowerCase();
+}
+
+/**
+ * When the token's session last signed in: the largest numeric `amr[].timestamp` (Unix seconds), whatever the method.
+ * Null when `amr` is missing, not an array or holds no numeric timestamp, so a caller can fail closed.
+ */
+export function newestSignInAt(authHeader: string): number | null {
+  const amr = claimsOf(authHeader)?.amr;
+  if (!Array.isArray(amr)) return null;
+  const times = amr.flatMap((entry: unknown) => (isRecord(entry) && typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp) ? [entry.timestamp] : []));
+  return times.length === 0 ? null : Math.max(...times);
 }
 
 /** The signed-in caller: the `Authorization` header to forward and its user id; null without one. */

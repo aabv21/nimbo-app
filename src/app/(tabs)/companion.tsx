@@ -123,7 +123,8 @@ function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
   }, []);
 
   const { state } = companion;
-  const placeholder: MessageKey = state === 'unavailable' ? 'companion.input.down' : state === 'over_quota' ? 'companion.input.quota' : 'companion.input.ph';
+  const placeholder: MessageKey =
+    state === 'outdated' ? 'companion.outdated.title' : state === 'unavailable' ? 'companion.input.down' : state === 'over_quota' ? 'companion.input.quota' : 'companion.input.ph';
 
   return (
     <View style={[styles.root, { backgroundColor: color.bg }]}>
@@ -175,7 +176,7 @@ function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
                 )
               }
               records={records}
-              retryDisabled={state === 'over_quota'}
+              retryDisabled={state === 'over_quota' || state === 'outdated'}
               onRetry={onRetry}
               onConfirm={confirm}
               onEdit={onEdit}

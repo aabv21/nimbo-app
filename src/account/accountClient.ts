@@ -11,9 +11,10 @@ export type AccountError = 'network' | 'unknown';
 
 /**
  * `reauth`: this session can't make or confirm the deletion (no session, or a 401 Auth doesn't explain as a deleted
- * user), so the user signs in again and retries for a definite answer.
+ * user), so the user signs in again and retries for a definite answer. `recent_sign_in`: the server wants a sign-in
+ * newer than its window before it deletes.
  */
-export type DeleteFailure = { ok: false; error: AccountError | 'reauth' };
+export type DeleteFailure = { ok: false; error: AccountError | 'reauth' | 'recent_sign_in' };
 
 function errorFrom(error: unknown): AccountError {
   if (error instanceof FunctionsFetchError || error instanceof TypeError || isAuthRetryableFetchError(error)) {
@@ -24,6 +25,17 @@ function errorFrom(error: unknown): AccountError {
 
 function statusOf(error: unknown): number | undefined {
   return error instanceof FunctionsHttpError && error.context instanceof Response ? error.context.status : undefined;
+}
+
+/** The `error` word of a function's error body, or null when the body isn't one. */
+async function errorWordOf(error: unknown): Promise<string | null> {
+  if (!(error instanceof FunctionsHttpError) || !(error.context instanceof Response)) return null;
+  try {
+    const body: unknown = await error.context.clone().json();
+    return isRecord(body) && typeof body.error === 'string' ? body.error : null;
+  } catch {
+    return null;
+  }
 }
 
 type SessionToken = { access_token: string; user: { id: string } };
@@ -58,6 +70,7 @@ export async function deleteAccount(client: Client = supabase): Promise<{ ok: tr
       return isRecord(response.data) && response.data.outcome === 'deleted' ? { ok: true } : { ok: false, error: 'unknown' };
     }
     if (statusOf(response.error) !== 401) return { ok: false, error: errorFrom(response.error) };
+    if ((await errorWordOf(response.error)) === 'reauth_required') return { ok: false, error: 'recent_sign_in' };
     const status = await tokenUser(client, session);
     if (status === 'gone') return { ok: true };
     return { ok: false, error: status === 'network' ? 'network' : 'reauth' };
@@ -81,15 +94,23 @@ export async function verifyAccount(userId: string, client: Client = supabase): 
   }
 }
 
+export type ExportFailure = { ok: false; error: AccountError | 'reauth' | 'over_quota' };
+
 /**
  * The signed-in account's server data as the file's text. Only a version 1 document is written: anything else (a newer
- * function's answer, an error body) is `unknown`, never a file; a 401 is `reauth`, as for a deletion.
+ * function's answer, an error body) is `unknown`, never a file; a 401 is `reauth`, as for a deletion, and a 429 is
+ * `over_quota` (the day's exports, counted on the device's local day, are spent).
  */
-export async function exportData(client: Client = supabase): Promise<{ ok: true; json: string } | { ok: false; error: AccountError | 'reauth' }> {
+export async function exportData(client: Client = supabase, now: Date = new Date()): Promise<{ ok: true; json: string } | ExportFailure> {
   try {
-    const response = await client.functions.invoke<unknown>('export-data', { body: {} });
-    // A 401 is a session Auth refused (signed out elsewhere, expired, revoked): only signing in again helps.
-    if (response.error !== null) return { ok: false, error: statusOf(response.error) === 401 ? 'reauth' : errorFrom(response.error) };
+    const response = await client.functions.invoke<unknown>('export-data', { body: { localDate: localDate(now) } });
+    if (response.error !== null) {
+      const status = statusOf(response.error);
+      // A 401 is a session Auth refused (signed out elsewhere, expired, revoked): only signing in again helps.
+      if (status === 401) return { ok: false, error: 'reauth' };
+      if (status === 429) return { ok: false, error: 'over_quota' };
+      return { ok: false, error: errorFrom(response.error) };
+    }
     const body = response.data;
     if (!isRecord(body) || body.schemaVersion !== 1) return { ok: false, error: 'unknown' };
     // NOTE: the parsed body and its text are both in memory, fine up to a few MB of records; upgrade: write the response's raw text to the file (or stream it) once an export nears that.

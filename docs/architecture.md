@@ -54,13 +54,13 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 | `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns, the consent versions and history, and the onboarding stamp; they stamp the server clock. |
 | Tracking RPCs | Postgres | The nine `security definer` writers of the tracking tables (`set_dose_helped` included), called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
 | `save_agent_note`, `delete_agent_note` | Postgres | The only writers of the agent's notes, at most 20 per user ([`database.md`](database.md#companion-data)). |
-| `consume_quota` | Postgres | Spends one AI unit per user, local day and kind; only the service role may call it ([`database.md`](database.md#ai-quotas)). |
+| `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units and `export-data`'s `export` unit; only the service role may call it ([`database.md`](database.md#ai-quotas)). |
 | `has_premium` | Postgres | Whether the caller has premium, from their own `entitlements` row ([Premium](#premium)). |
 | `keep_alive` | Postgres | A no-op the anon key may call. |
 | Condition pack | Shared code | The migraine catalogs, medication classes, overuse limits, red flags, emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions. |
 | `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
 | `push-claim`, `push-unregister` | Edge Functions | Reclaim a push token another account holds, by a code pushed to it; forget a token after a sign-out, with the device secret ([Push notifications](#push-notifications)). |
-| `export-data`, `delete-account` | Edge Functions | Answer everything the server keeps about the caller as one JSON file, read with their token (the service role only for `usage_counters`); delete the caller's auth user, whose cascade removes every row of theirs ([`api.md`](api.md#export-data), [`database.md`](database.md#account-deletion-and-export)). |
+| `export-data`, `delete-account` | Edge Functions | Answer everything the server keeps about the caller as one JSON file, read with their token (the service role only for `usage_counters` and the daily `export` unit); delete the caller's auth user, whose cascade removes every row of theirs ([`api.md`](api.md#export-data), [`database.md`](database.md#account-deletion-and-export)). |
 | `monitor` | Edge Function | Every hour, from `pg_cron`: Expo's receipts, then each user's signals computed, stored and at most one neutral push sent ([Signals and the monitor](#signals-and-the-monitor)). |
 | Insights and signal rules | Shared code | `_shared/insights.ts` and `_shared/signals.ts`, pure, run on the phone over the mirror and on the server over `record_inputs` ([Insights](#insights)). |
 | Open-Meteo, Expo push | External | The pressure forecast and the push relay to FCM and APNs, called only by `monitor` (and `push-claim` for its code push). |
@@ -70,7 +70,7 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 
 ## Data model
 
-![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates thirteen settings columns of profiles directly and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications and checkins only through the nine tracking RPCs that the outbox calls, set_dose_helped included, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row; the note RPCs write agent_notes; the companion function spends AI units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims and cached forecasts); export-data reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
+![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates thirteen settings columns of profiles directly and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications and checkins only through the nine tracking RPCs that the outbox calls, set_dose_helped included, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row; the note RPCs write agent_notes; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims and cached forecasts); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
 
 Data model: [interactive page](diagrams/data-model.html) · [source](diagrams/data-model.json)
 
@@ -85,8 +85,8 @@ tracking RPC, and only the service role writes an entitlement. The debrief lives
 `episodes.helped` and `did_not_help` (relief keys), `debriefed_at` (stamped by `update_episode`'s `debriefed`
 key), and `doses.helped` (set by `set_dose_helped`). `agent_notes` holds the agent's short notes about how the
 user likes things, written only by `save_agent_note` and `delete_agent_note`. `usage_counters` holds the daily
-AI units; it has no policy and no grant, so only `consume_quota`, called by the function's service role, touches
-it. This wave adds `signals` (one row per user and cause key, read by its owner, written only by the monitor),
+AI units and exports; it has no policy and no grant, so only `consume_quota`, called by the functions' service role,
+writes it (`export-data` reads the caller's rows with the service role). This wave adds `signals` (one row per user and cause key, read by its owner, written only by the monitor),
 `push_tokens` (written only through `register_push_token` with the device secret, with `push_claims` and
 `push_claim_starts` behind `push-claim`), and the server-only `weather_cache` and `push_tickets`. `record_inputs`
 reads a user's records for the rules, and `profiles_check_timezone` refuses a zone `private.is_time_zone` does not
@@ -174,7 +174,7 @@ strings live in `src/account/consent.ts`; the tables and contracts are in [`data
 The policy itself is [`privacy-policy.md`](privacy-policy.md) (with [`.es.md`](privacy-policy.es.md) and
 [`.pt.md`](privacy-policy.pt.md)); its "Version" date is `TERMS_VERSION`, and its section anchors include every
 `PolicySection` the app links to, which `scripts/__tests__/policy-check.test.ts` and `pnpm policy:check` check.
-Server-side, consent versions are not enforced in v1.0.0: the phone's gate is the only check, and before a second consent version ships `monitor_targets` gains a `terms_version` filter and the companion an `ai_consent_version` >= current check.
+The phone's gate re-asks for a newer text, and the server refuses an older version: the `companion` function answers `403 consent_required` to a user whose `ai_consent_version` is behind the latest `ai` text (the tab then shows the update note), and `monitor_targets` skips a user whose `terms_version` is behind the latest `terms` text. "Latest" is the newest version `consent_texts` lists, so publishing a text is what moves the bar.
 A boundary screen opened for a newer text says so above the boxes (`boundary.updated`). Declining AI leaves the app complete: `visibleTabs` in `src/profile/tabs.ts` drops the
 Companion tab, and the Profile switch can turn it on later.
 
@@ -407,9 +407,10 @@ checks the caller first). The prompt, tools, refs and reply parsing are in `_sha
 
 1. The request (`parseCompanionRequest`): the last 12 turns at most, each up to 500 characters and
    4,000 in all, the first and last the user's, plus the mode, the locale, the app's local day and
-   whether it was typed or dictated. The profile is read with the caller's token, `timezone` and
-   `ai_enabled` only, beside the premium check and the message's screening unit (`screen`, 200 a
-   day): the AI off answers 403, a failed read 503, and a missing zone reads as UTC. A refused or
+   whether it was typed or dictated. The profile is read with the caller's token, `timezone`,
+   `ai_enabled` and `ai_consent_version` only, with the latest `ai` consent version, beside the premium check and
+   the message's screening unit (`screen`, 200 a day): the AI off answers `403 ai_off`, an AI consent behind the
+   latest text `403 consent_required`, a failed read 503, and a missing zone reads as UTC. A refused or
    failed screening unit is never an error of its own.
 2. The input screen runs next, with up to 8.5 s, while the notes and the attacks are read beside it;
    without a screening unit it runs on the keywords alone, with no model call. A red flag answers at
@@ -488,7 +489,7 @@ and sleep cards add that showing up together does not prove one causes the other
 
 ## Signals and the monitor
 
-![Monitor run: at :05 pg_cron calls monitor through pg_net with the Vault secret; monitor first reads the due push receipts, asks Expo push for them, deletes the tokens Expo reports gone and forgets the checked tickets; it then reads monitor_targets, the users with a valid zone who finished onboarding, starting one place further each hour; for each user while under the time budget it reads record_inputs for 90 days, the forecast for the user's cell from weather_cache, or on a miss from Open-Meteo, saves the signals with save_signals, claims one push with claim_signal_push when decidePush sends, sends the neutral push through Expo push and saves its tickets; it answers 200 with counts. Separately, Today on the phone reads only today's pressure row and computes its other rows itself](diagrams/monitor-run.svg)
+![Monitor run: at :05 pg_cron calls monitor through pg_net with the Vault secret; monitor first reads the due push receipts, asks Expo push for them, deletes the tokens Expo reports gone and forgets the checked tickets; it then reads monitor_targets, the users with a valid zone who finished onboarding and accepted the current terms, starting one place further each hour; for each user while under the time budget it reads record_inputs for 90 days, the forecast for the user's cell from weather_cache, or on a miss from Open-Meteo, saves the signals with save_signals, claims one push with claim_signal_push when decidePush sends, sends the neutral push through Expo push and saves its tickets; it answers 200 with counts. Separately, Today on the phone reads only today's pressure row and computes its other rows itself](diagrams/monitor-run.svg)
 
 Monitor run: [interactive page](diagrams/monitor-run.html) · [source](diagrams/monitor-run.json)
 
@@ -615,7 +616,8 @@ publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
   `consent_events` keeps every one ([The consent model](#the-consent-model)).
 - **Re-consent.** A newer terms text is a gate again, with the emergency call row on the boundary screen; a newer AI text
   turns the AI off on the phone until the user answers at `/ai-consent` ([Sign-in and the gate](#sign-in-and-the-gate)).
-- **Export.** Profile → "Your data" → Export calls `export-data`, which reads every user table with the caller's token
+- **Export.** Profile → "Your data" → Export calls `export-data`, five times a day per account (an `export` unit through
+  `consume_quota` on the phone's day, spent before any read), which reads every user table with the caller's token
   (RLS applies) except `usage_counters`, read with the service role for the verified uid only, and answers one JSON
   document: the account, the profile, the records, the notes, the signals, the consent history, premium, usage counts
   and the registered phones without their tokens ([`api.md`](api.md#export-data)). The phone writes it to a file in the
@@ -679,8 +681,9 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   nor delete (`401`). `push-unregister` (the device secret) and `monitor` (the Vault secret) run without a JWT.
 - **The session on the phone.** The Supabase session lives in expo-sqlite's `localStorage` inside the app sandbox, not
   the Keychain or Keystore: accepted, with an encrypted adapter as the upgrade path ([`audits/security.md`](audits/security.md) SEC-05).
-  Deleting the account needs a live session and the confirm step, not a fresh sign-in (SEC-13, a recent sign-in check is
-  planned before the public release). Changing the password from a session older than 24 hours needs an emailed nonce
+  Deleting the account needs a live session, the confirm step and a sign-in in the last 10 minutes: `delete-account`
+  reads the token's newest `amr[].timestamp` and otherwise answers `reauth_required`, which the phone turns into "sign in
+  again" (SEC-13, [`api.md`](api.md#delete-account)). Changing the password from a session older than 24 hours needs an emailed nonce
   (`secure_password_change`, SEC-16), so a stolen token cannot also take the account over.
 - **The monitor and the push functions.** `monitor` is the only code that uses the service role for a whole request,
   runs only from the `pg_cron` job with the Vault's secret (refused while `MONITOR_SECRET` is shorter than 32 characters),

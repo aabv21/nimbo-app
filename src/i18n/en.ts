@@ -602,6 +602,8 @@ export const en = {
   'companion.offline.body': 'Nimbo needs the internet to answer. Whatever you log is saved on this phone and syncs when you’re back online.',
   'companion.quota.title': 'You’ve used today’s {limit} messages',
   'companion.quota.body': 'I’ll answer again tomorrow from 00:00. Meanwhile everything else works: attacks, doses, check-in and history.',
+  'companion.outdated.title': 'Update Nimbo to keep chatting',
+  'companion.outdated.body': 'Nimbo’s AI terms have changed. Update the app to read them. Meanwhile you can still log a dose or a check-in.',
   'companion.manual.dose': 'Log a dose',
   'companion.manual.checkin': 'Do the check-in',
   'companion.safe.dose': 'I can’t tell you whether to take a medication or how much. Follow your prescription or the leaflet, and if you’re unsure, ask your doctor or pharmacist.',
@@ -748,6 +750,7 @@ export const en = {
   'export.share': 'Share the file',
   'export.error': 'We couldn’t prepare your file. Please try again.',
   'export.error.reauth': 'Please sign in again, then export your data.',
+  'export.error.limit': 'You’ve exported your data several times today. Try again tomorrow.',
   'delete.title': 'Delete your account and data',
   'delete.body': 'Your attacks, doses, check-ins, medications, Nimbo’s notes and your account are deleted for good. The conversation on this phone is deleted too.',
   'delete.export_first': 'If you want a copy, export your data first.',
@@ -756,5 +759,6 @@ export const en = {
   'delete.busy': 'Deleting…',
   'delete.error.network': 'We couldn’t reach Nimbo. Your account is still here. Try again when you’re online.',
   'delete.error.reauth': 'Please sign in again, then delete your account.',
+  'delete.error.recent_sign_in': 'For your safety, deleting your account needs a recent sign-in. Sign in again, then go to Profile → Delete my account within 10 minutes. Signing out clears the companion conversation on this phone; your records are kept.',
   'delete.error.unknown': 'Something went wrong. Your account is still here. Please try again.',
 } as const;

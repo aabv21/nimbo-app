@@ -1,19 +1,24 @@
-// Deletes the caller's account; every user table cascades from auth.users, and why a retry is safe: docs/api.md#delete-account.
+// Deletes the caller's account after a recent sign-in; the order of checks and why a retry is safe: docs/api.md#delete-account.
 // The uid is always the verified JWT's `sub`. Logs carry outcome words only.
 
 // NOTE: no Apple token revoke while iOS is parked; upgrade: copy Dressing Room's `_shared/apple.ts` step when Sign in with Apple ships.
 
 import type { SupabaseEnv } from '../_shared/env.ts';
 import { isRecord } from '../_shared/guards.ts';
-import { bodyProblemReply, callerOf, fetchWithDeadline, readBodyCapped, reply } from '../_shared/http.ts';
+import { bodyProblemReply, callerOf, fetchWithDeadline, newestSignInAt, readBodyCapped, reply } from '../_shared/http.ts';
 import { RefusedSession, serviceHeaders, sessionRefused, UpstreamError, userHeaders } from '../_shared/rest.ts';
 
-export type DeleteAccountDeps = { env: SupabaseEnv; fetch: typeof fetch };
+/** `now` is the function's clock in ms (tests pin it). */
+export type DeleteAccountDeps = { env: SupabaseEnv; fetch: typeof fetch; now?: () => number };
 
 /** Each Auth call, the body included. */
 export const AUTH_TIMEOUT_MS = 10_000;
 /** The phone sends no body; anything past this is refused unread. */
 export const MAX_BODY_BYTES = 256;
+/** How long after the session's newest sign-in a deletion is still allowed. */
+export const RECENT_SIGN_IN_S = 600;
+/** How far ahead of the function's clock a sign-in may be (clock skew); past it the value isn't trusted (a unit change, say). */
+export const MAX_CLOCK_SKEW_S = 300;
 
 /**
  * False only on Auth's `user_not_found`; throws `RefusedSession` when Auth refuses this session (signed out, expired).
@@ -58,9 +63,13 @@ export async function handleDeleteAccount(request: Request, deps: DeleteAccountD
   if (!body.ok) return bodyProblemReply(body.reason);
   const { auth, userId } = caller;
 
-  const { env, fetch: fetchFn } = deps;
+  const { env, fetch: fetchFn, now = Date.now } = deps;
   try {
     if (!(await callerExists(env, fetchFn, auth, userId))) return reply('already_deleted', 200, { outcome: 'deleted' });
+    // Fails closed: no timestamp, or one too far ahead to be seconds on a skewed clock, needs a sign-in too.
+    const signedInAt = newestSignInAt(auth);
+    const age = signedInAt === null ? null : now() / 1000 - signedInAt;
+    if (age === null || age > RECENT_SIGN_IN_S || age < -MAX_CLOCK_SKEW_S) return reply('reauth_required', 401, { error: 'reauth_required' });
     if (!(await deleteUser(env, fetchFn, userId))) return reply('already_deleted', 200, { outcome: 'deleted' });
   } catch (error) {
     if (error instanceof RefusedSession) return reply('refused', 401, { error: 'unauthorized' });

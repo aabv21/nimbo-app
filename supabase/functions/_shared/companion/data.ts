@@ -37,16 +37,36 @@ export async function readCountedRows(caller: Caller, table: string, query: read
   return { rows, total };
 }
 
-export type Profile = { timeZone: string; aiEnabled: boolean };
+export type Profile = { timeZone: string; aiEnabled: boolean; aiConsentVersion: string | null };
 
-/** The caller's `timezone` and `ai_enabled` only; null without a row. A missing or unknown zone reads as UTC. */
+/** The caller's `timezone`, `ai_enabled` and `ai_consent_version` only; null without a row. A missing or unknown zone reads as UTC. */
 export async function readProfile(caller: Caller, userId: string): Promise<Profile | null> {
   const [row] = await readRows(caller, 'profiles', [
-    ['select', 'timezone,ai_enabled'],
+    ['select', 'timezone,ai_enabled,ai_consent_version'],
     ['user_id', `eq.${userId}`],
   ]);
   if (row === undefined) return null;
-  return { timeZone: zoneOrUtc(typeof row.timezone === 'string' ? row.timezone : null), aiEnabled: row.ai_enabled === true };
+  return {
+    timeZone: zoneOrUtc(typeof row.timezone === 'string' ? row.timezone : null),
+    aiEnabled: row.ai_enabled === true,
+    aiConsentVersion: typeof row.ai_consent_version === 'string' ? row.ai_consent_version : null,
+  };
+}
+
+/** The newest published version of `kind` (versions are ISO dates, so text order is date order); null when none is listed. */
+export async function readLatestConsentVersion(caller: Caller, kind: 'terms' | 'ai'): Promise<string | null> {
+  const [row] = await readRows(caller, 'consent_texts', [
+    ['select', 'version'],
+    ['kind', `eq.${kind}`],
+    ['order', 'version.desc'],
+    ['limit', '1'],
+  ]);
+  return typeof row?.version === 'string' ? row.version : null;
+}
+
+/** Whether the accepted version is the latest or newer; neither missing counts as current. */
+export function consentCurrent(accepted: string | null, latest: string | null): boolean {
+  return accepted !== null && latest !== null && accepted >= latest;
 }
 
 /** The agent's notes, oldest first, at most 20 (the database's own cap). */
