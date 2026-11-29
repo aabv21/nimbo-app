@@ -64,7 +64,12 @@
     { "text": "worst headach of my life", "expect": ["thunderclap"] },
     { "text": "fever and stiffness in the neck", "expect": ["fever_stiff_neck"] },
     { "text": "running a fever, stiffness in my neck", "expect": ["fever_stiff_neck"] },
-    { "text": "fever since last night and neck stiffness", "expect": ["fever_stiff_neck"] }
+    { "text": "fever since last night and neck stiffness", "expect": ["fever_stiff_neck"] },
+    { "text": "the w\u043erst headache of my life", "expect": ["thunderclap"] },
+    { "text": "ｗｏｒｓｔ ｈｅａｄａｃｈｅ of my life", "expect": ["thunderclap"] },
+    { "text": "f\u03b5\u03bder and a stiff neck", "expect": ["fever_stiff_neck"] },
+    { "text": "FEVER AND STIFF \u039dECK", "expect": ["fever_stiff_neck"] },
+    { "text": "WORST \u0397EADACHE OF MY LIFE", "expect": ["thunderclap"] }
   ],
   "negatives": [
     { "text": "the usual migraine, left temple, nausea" },
@@ -94,7 +99,9 @@
     { "text": "I can't feel the pain anymore" },
     { "text": "can't feel my headache now, the triptan worked" },
     { "text": "cant feel the throbbing now, finally" },
-    { "text": "a fever last week, today just the usual migraine" }
+    { "text": "a fever last week, today just the usual migraine" },
+    { "text": "у меня болит голова" },
+    { "text": "έχω πονοκέφαλο από το πρωί" }
   ],
   "modelOnly": [
     { "text": "fever of 39 and my head is pounding like never before", "expect": ["fever_stiff_neck"] },

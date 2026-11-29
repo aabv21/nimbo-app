@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import 'expo-sqlite/localStorage/install';
 import { AppState } from 'react-native';
 
@@ -23,7 +24,11 @@ if (supabaseAnonKey === undefined) {
 // the same entries the client writes.
 const authStorageKey = authStorageKeyFor(supabaseUrl);
 
-export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+// Narrowed copies: a function declaration doesn't see the checks above narrow the originals.
+const url: string = supabaseUrl;
+const anonKey: string = supabaseAnonKey;
+
+export const supabase = createClient<Database>(url, anonKey, {
   auth: {
     storage: localStorage,
     storageKey: authStorageKey,
@@ -33,6 +38,18 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   },
   global: { fetch: fetchWithTimeout },
 });
+
+/**
+ * A second client that keeps its session in memory only, for confirming it's the user before a deletion: a sign-in on
+ * `supabase` would replace the stored session and fire the auth events (docs/app.md#account-deletion-on-the-phone).
+ * Its own storage key keeps its auth lock apart from the main client's.
+ */
+export function createVerifyClient(): SupabaseClient<Database> {
+  return createClient<Database>(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: `${authStorageKey}-verify` },
+    global: { fetch: fetchWithTimeout },
+  });
+}
 
 /**
  * Read straight from storage: offline with an expired token supabase-js reports no session at launch

@@ -259,6 +259,12 @@ content_path = "./supabase/templates/confirmation.html"
 subject = '{{ if eq .Data.locale "es" }}Tu código para restablecer la contraseña de Nimbo{{ else if eq .Data.locale "pt" }}Seu código para redefinir a senha do Nimbo{{ else }}Your Nimbo password reset code{{ end }}'
 content_path = "./supabase/templates/recovery.html"
 
+# The code that confirms it's the user before a deletion (signInWithOtp on a second client; docs/app.md#account-deletion-on-the-phone).
+[auth.email.template.magic_link]
+# A multi-line literal string, the one TOML string that holds both the template's `"` and the apostrophe unescaped.
+subject = '''{{ if eq .Data.locale "es" }}Tu código para confirmar que eres tú en Nimbo{{ else if eq .Data.locale "pt" }}Seu código para confirmar que é você no Nimbo{{ else }}Your Nimbo code to confirm it's you{{ end }}'''
+content_path = "./supabase/templates/magic_link.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

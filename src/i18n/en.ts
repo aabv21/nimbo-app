@@ -761,4 +761,12 @@ export const en = {
   'delete.error.reauth': 'Please sign in again, then delete your account.',
   'delete.error.recent_sign_in': 'For your safety, deleting your account needs a recent sign-in. Sign in again, then go to Profile → Delete my account within 10 minutes. Signing out clears the companion conversation on this phone; your records are kept.',
   'delete.error.unknown': 'Something went wrong. Your account is still here. Please try again.',
+  'delete.verify.title': 'Confirm it’s you',
+  'delete.verify.password_body': 'You signed in more than 10 minutes ago. Enter your password to delete your account. You stay signed in on this phone.',
+  'delete.verify.code_body': 'We sent a 6-digit code to {email}. Enter it to delete your account.',
+  'delete.verify.code_unsent': 'Send a code to {email}, then enter it here.',
+  'delete.verify.use_code': 'Email me a code instead',
+  'delete.verify.submit': 'Confirm and delete',
+  'delete.verify.use_password': 'Use my password instead',
+  'delete.verify.checking': 'Checking…',
 } as const;

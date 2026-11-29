@@ -3,9 +3,11 @@
 import { router, Stack } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 
+import { ReverifyFields } from '../account/ReverifyFields';
 import { usePrivacyActions } from '../account/usePrivacyActions';
+import { useReverify } from '../account/useReverify';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../i18n';
 import { BackButton } from '../ui/BackButton';
@@ -27,8 +29,12 @@ export default function DeleteAccount(): React.JSX.Element | null {
 function DeleteScreen({ userId }: { userId: string }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
+  const { email } = useAuth();
   const { deleting } = usePrivacyActions(userId);
+  const form = useReverify(userId, email ?? '', deleting.runVerified);
   const [understood, setUnderstood] = useState(false);
+  // A stale sign-in on an email account: the same danger button confirms with the password or code, then deletes.
+  const verifying = deleting.verifying && email !== null;
 
   // While the deletion runs the screen can't be left (back button, swipe or Android back), so its result is always seen.
   useEffect(() => {
@@ -40,61 +46,66 @@ function DeleteScreen({ userId }: { userId: string }): React.JSX.Element {
   }, [deleting.busy]);
 
   return (
-    <DockedScreen
-      dock={
-        <View style={styles.dockRow}>
-          <Button
-            variant="secondary"
-            label={t('common.cancel')}
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <DockedScreen
+        dock={
+          <View style={styles.dockRow}>
+            <Button
+              variant="secondary"
+              label={t('common.cancel')}
+              disabled={deleting.busy}
+              onPress={() => {
+                router.back();
+              }}
+            />
+            <Button
+              testID="delete-run"
+              variant="danger"
+              label={t(verifying ? 'delete.verify.submit' : 'delete.cta')}
+              icon={Trash2}
+              disabled={!understood || (verifying && !form.ready)}
+              loading={form.busy || deleting.busy}
+              // Only the deletion itself is "Deleting…"; checking the password or code first is not.
+              loadingLabel={t(form.busy && !deleting.busy ? 'delete.verify.checking' : 'delete.busy')}
+              onPress={verifying ? form.submit : deleting.run}
+              style={styles.grow}
+            />
+          </View>
+        }
+      >
+        <Stack.Screen options={{ gestureEnabled: !deleting.busy }} />
+        <View testID="screen-profile-delete">
+          <BackButton
+            testID="delete-back"
             disabled={deleting.busy}
+            label={t('common.back')}
             onPress={() => {
               router.back();
             }}
           />
-          <Button
-            testID="delete-run"
-            variant="danger"
-            label={t('delete.cta')}
-            icon={Trash2}
-            disabled={!understood}
-            loading={deleting.busy}
-            loadingLabel={t('delete.busy')}
-            onPress={deleting.run}
-            style={styles.grow}
-          />
         </View>
-      }
-    >
-      <Stack.Screen options={{ gestureEnabled: !deleting.busy }} />
-      <View testID="screen-profile-delete">
-        <BackButton
-          testID="delete-back"
+        <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>
+          {t('delete.title')}
+        </Text>
+        <Text style={[styles.body, { color: color.text }]}>{t('delete.body')}</Text>
+        <TextLink
+          testID="delete-export-first"
+          label={t('delete.export_first')}
           disabled={deleting.busy}
-          label={t('common.back')}
           onPress={() => {
-            router.back();
+            router.push('/export');
           }}
         />
-      </View>
-      <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>
-        {t('delete.title')}
-      </Text>
-      <Text style={[styles.body, { color: color.text }]}>{t('delete.body')}</Text>
-      <TextLink
-        testID="delete-export-first"
-        label={t('delete.export_first')}
-        disabled={deleting.busy}
-        onPress={() => {
-          router.push('/export');
-        }}
-      />
-      <CheckRow testID="delete-confirm" label={t('delete.confirm')} checked={understood} onChange={setUnderstood} />
-      {deleting.error === undefined ? null : <Notice tone="danger" title={t(deleting.error)} />}
-    </DockedScreen>
+        <CheckRow testID="delete-confirm" label={t('delete.confirm')} checked={understood} onChange={setUnderstood} />
+        {verifying ? <ReverifyFields form={form} email={email} disabled={form.busy || deleting.busy} /> : null}
+        {deleting.error === undefined ? null : <Notice tone="danger" title={t(deleting.error)} />}
+      </DockedScreen>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   title: { fontFamily: fonts.display, fontSize: type.display, lineHeight: 34 },
   body: { fontFamily: fonts.body, fontSize: type.body, lineHeight: 24 },
   dockRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },

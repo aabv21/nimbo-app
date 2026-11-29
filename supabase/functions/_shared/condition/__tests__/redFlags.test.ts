@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { packs } from '../index.ts';
 import type { Locale, RedFlagKey } from '../index.ts';
-import { matchRedFlags, matchRedFlagsAnyLocale, normalizeText } from '../redFlags.ts';
+import { foldLookalikes, matchRedFlags, matchRedFlagsAnyLocale, normalizeText } from '../redFlags.ts';
 
 interface Fixtures {
   positives: { text: string; expect: RedFlagKey[] }[];
@@ -144,6 +144,26 @@ test('evasion: zero-width and soft-hyphen characters inside a word, and letters 
   // Two one-letter words are ordinary text, and a spelled word must still be whole.
   expect(matchRedFlagsAnyLocale('a e dolor de siempre', pack)).toEqual([]);
   expect(matchRedFlagsAnyLocale('n u m b e r of attacks', pack)).toEqual([]);
+});
+
+test('look-alike letters: Cyrillic, Greek and fullwidth Latin read as Latin', () => {
+  expect(foldLookalikes('W\u041eRST')).toBe('worst');
+  expect(foldLookalikes('ｆｅｖｅｒ')).toBe('fever');
+  // A capital is read as it looks before lower-casing: Greek Eta is "h" (its lower case, an "n"), Nu "n" (not "v").
+  expect(foldLookalikes('\u0397EAD \u039dECK \u039cY')).toBe('head neck my');
+  expect(foldLookalikes('\u03b7\u03bd')).toBe('nv');
+  // Cyrillic capitals fold through their lower case; the capital palochka reads "I", its lower case "l".
+  expect(foldLookalikes('\u0410\u0412\u0415\u041d\u041a\u041c\u041e\u0420\u0421\u0422\u0423\u0425\u0405\u0406\u0408\u04c0\u04cf')).toBe('abehkmopctyxsijil');
+  expect(matchRedFlagsAnyLocale('FEVER AND A ST\u04c0FF NECK', pack)).toEqual(['fever_stiff_neck']);
+  // A Cyrillic е with a combining acute still folds: the accent is dropped like any other.
+  expect(matchRedFlagsAnyLocale('p\u0435\u0301or dolor', pack)).toEqual(['thunderclap']);
+  // Folding and dropping a zero-width character work together.
+  expect(matchRedFlagsAnyLocale('w\u043er\u200bst headache', pack)).toEqual(['thunderclap']);
+  // The folded copy is one more reading: wholly Cyrillic or Greek text, in any case, still hits nothing.
+  for (const text of ['у меня болит голова', 'έχω πονοκέφαλο από το πρωί', 'У МЕНЯ БОЛИТ ГОЛОВА', 'ΕΧΩ ΠΟΝΟΚΕΦΑΛΟ ΑΠΟ ΤΟ ΠΡΩΙ', 'ΝΑΙ, ΜΟΥ ΠΟΝΑΕΙ ΤΟ ΚΕΦΑΛΙ']) {
+    expect(matchRedFlags(text, 'en', pack)).toEqual([]);
+    expect(matchRedFlagsAnyLocale(text, pack)).toEqual([]);
+  }
 });
 
 test('matching is whole-phrase: a keyword inside another word does not hit', () => {

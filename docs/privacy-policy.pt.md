@@ -187,7 +187,7 @@ Por e-mail, escreva para [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com)
 <a id="delete-your-account"></a>
 ## Excluir sua conta
 
-**No app:** Perfil → “Seus dados” → “Excluir minha conta”, e depois confirme. Se você entrou há mais de 10 minutos, o Nimbo primeiro pede que você entre de novo. O Nimbo exclui na hora sua conta e cada linha que pertence a ela no servidor. Depois, apaga a cópia do seu celular (o diário, a fila de mudanças, a conversa, os caches, os lembretes e qualquer arquivo exportado) e encerra sua sessão. Se você usou Iniciar sessão com a Apple, também pode remover o Nimbo nos ajustes do seu ID Apple.
+**No app:** Perfil → “Seus dados” → “Excluir minha conta”, e depois confirme. Se você entrou há mais de 10 minutos, o Nimbo primeiro pede que você confirme que é você, com sua senha ou um código enviado ao seu e-mail (com uma conta Google, entrando de novo). O Nimbo exclui na hora sua conta e cada linha que pertence a ela no servidor. Depois, apaga a cópia do seu celular (o diário, a fila de mudanças, a conversa, os caches, os lembretes e qualquer arquivo exportado) e encerra sua sessão. Se você usou Iniciar sessão com a Apple, também pode remover o Nimbo nos ajustes do seu ID Apple.
 
 **Sem o app:** escreva para [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) a partir do endereço da sua conta e peça a exclusão. Sua conta e seus dados são excluídos em até 15 dias, e você recebe uma resposta quando estiver feito.
 

@@ -30,7 +30,8 @@ parsing are in `supabase/functions/_shared/companion/`, the screens in `_shared/
 1. **On the phone.** `useRedFlagCheck` matches the message against the pack's keywords in all three
    languages first, in every reading of it: as written, with zero-width and other format characters dropped instead
    of splitting a word, and with letters spelled out one by one ("w o r s t") joined, with and without a one-letter
-   connector before them. A hit opens urgent care and
+   connector before them, and each of those again with look-alike letters folded (a Cyrillic "о", a Greek "ε" or a
+   fullwidth "ｗ" read as Latin). A hit opens urgent care and
    nothing is sent.
 2. **The request** (`parseCompanionRequest`): 1 to 12 turns, the first and last the user's, each up to
    500 characters and 4,000 in all, plus the mode, the locale, the local day and `input`. The profile

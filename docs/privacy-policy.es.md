@@ -189,7 +189,7 @@ Por correo, escribe a [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) de
 <a id="delete-your-account"></a>
 ## Eliminar tu cuenta
 
-**En la app:** Perfil → “Tus datos” → “Eliminar mi cuenta”, y luego confirma. Si iniciaste sesión hace más de 10 minutos, Nimbo primero te pide que vuelvas a iniciar sesión. Nimbo elimina al instante tu cuenta y cada fila que le pertenece en el servidor. Después borra la copia de tu teléfono (el diario, la cola de cambios, la conversación, las cachés, los recordatorios y cualquier archivo exportado) y cierra tu sesión. Si usaste Iniciar sesión con Apple, también puedes quitar Nimbo en los ajustes de tu Apple ID.
+**En la app:** Perfil → “Tus datos” → “Eliminar mi cuenta”, y luego confirma. Si iniciaste sesión hace más de 10 minutos, Nimbo primero te pide que confirmes que eres tú, con tu contraseña o un código enviado a tu correo (con una cuenta de Google, volviendo a iniciar sesión). Nimbo elimina al instante tu cuenta y cada fila que le pertenece en el servidor. Después borra la copia de tu teléfono (el diario, la cola de cambios, la conversación, las cachés, los recordatorios y cualquier archivo exportado) y cierra tu sesión. Si usaste Iniciar sesión con Apple, también puedes quitar Nimbo en los ajustes de tu Apple ID.
 
 **Sin la app:** escribe a [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) desde la dirección de tu cuenta y pide la eliminación. Tu cuenta y tus datos se eliminan en un plazo de 15 días, y recibes una respuesta cuando esté hecho.
 

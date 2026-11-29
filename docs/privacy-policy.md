@@ -187,7 +187,7 @@ By email, write to [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) from 
 <a id="delete-your-account"></a>
 ## Deleting your account
 
-**In the app:** Profile → “Your data” → “Delete my account”, then confirm. If you signed in more than 10 minutes ago, Nimbo first asks you to sign in again. Nimbo deletes your account and every row that belongs to it on the server at once. Then it clears the copy on your phone (the diary, the queue of changes, the conversation, the caches, the reminders and any export file) and signs you out. If you used Sign in with Apple, you can also remove Nimbo from your Apple ID settings.
+**In the app:** Profile → “Your data” → “Delete my account”, then confirm. If you signed in more than 10 minutes ago, Nimbo first asks you to confirm it’s you, with your password or a code sent to your email (with a Google account, by signing in again). Nimbo deletes your account and every row that belongs to it on the server at once. Then it clears the copy on your phone (the diary, the queue of changes, the conversation, the caches, the reminders and any export file) and signs you out. If you used Sign in with Apple, you can also remove Nimbo from your Apple ID settings.
 
 **Without the app:** email [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) from your account’s address and ask for deletion. Your account and data are deleted within 15 days, and you get a reply when it is done.
 

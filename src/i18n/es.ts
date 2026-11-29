@@ -762,4 +762,12 @@ export const es: Record<keyof typeof en, string> = {
   'delete.error.reauth': 'Vuelve a iniciar sesión y luego elimina tu cuenta.',
   'delete.error.recent_sign_in': 'Por seguridad, para eliminar tu cuenta tienes que haber iniciado sesión hace poco. Vuelve a iniciar sesión y luego ve a Perfil → Eliminar mi cuenta en los próximos 10 minutos. Al cerrar sesión se borra la conversación con el compañero en este teléfono; tus registros se conservan.',
   'delete.error.unknown': 'Algo salió mal. Tu cuenta sigue aquí. Inténtalo de nuevo.',
+  'delete.verify.title': 'Confirma que eres tú',
+  'delete.verify.password_body': 'Iniciaste sesión hace más de 10 minutos. Escribe tu contraseña para eliminar tu cuenta. Tu sesión sigue abierta en este teléfono.',
+  'delete.verify.code_body': 'Enviamos un código de 6 dígitos a {email}. Escríbelo para eliminar tu cuenta.',
+  'delete.verify.code_unsent': 'Envía un código a {email} y escríbelo aquí.',
+  'delete.verify.use_code': 'Envíame un código por correo',
+  'delete.verify.submit': 'Confirmar y eliminar',
+  'delete.verify.use_password': 'Usar mi contraseña',
+  'delete.verify.checking': 'Comprobando…',
 };

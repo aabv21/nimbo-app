@@ -8,17 +8,23 @@ import { cacheFiles, resetFiles } from '../../test/fileSystemMock';
 import { clearLocalDb, insertEpisode } from '../../test/localDbTest';
 import { deleteAccount, verifyAccount } from '../accountClient';
 import { confirmPendingDeletion, deletionMessage, runDeletion } from '../deletionFlow';
-import { DELETION_SETTLE_MS, deletionState, markDeletion } from '../deletionMarker';
+import { clearDeletionMarker, DELETION_SETTLE_MS, deletionState, markDeletion } from '../deletionMarker';
 
 jest.mock('expo-sqlite', () => require('../../test/sqliteNode'));
 jest.mock('../accountClient', () => ({ deleteAccount: jest.fn(), verifyAccount: jest.fn() }));
 jest.mock('../../auth/emailAuth', () => ({ signOutLocally: jest.fn(() => Promise.resolve()) }));
 jest.mock('../../lib/supabase', () => ({ readStoredSession: jest.fn(() => null) }));
+// The real marker, with `clearDeletionMarker` spied on so a test can make it fail.
+jest.mock('../deletionMarker', () => {
+  const actual = jest.requireActual<typeof import('../deletionMarker')>('../deletionMarker');
+  return { ...actual, clearDeletionMarker: jest.fn(actual.clearDeletionMarker) };
+});
 
 const mockedDelete = jest.mocked(deleteAccount);
 const mockedVerify = jest.mocked(verifyAccount);
 const mockedSignOut = jest.mocked(signOutLocally);
 const mockedSession = jest.mocked(readStoredSession);
+const mockedClearMarker = jest.mocked(clearDeletionMarker);
 
 const U1 = '0b7f6d7e-1111-4c4c-9a9a-000000000001';
 const MARKER = `account.deleting.${U1}`;
@@ -137,6 +143,64 @@ test('a stale sign-in is recent_sign_in on the reauth path: marker reauth, sign-
   expect(deletionState(U1)).toBeNull();
   expect(outbox.resume).toHaveBeenCalledWith();
   expect(outbox.clear).not.toHaveBeenCalled();
+});
+
+describe('verify (an email account asked to confirm it is them)', () => {
+  const VERIFIED = { access_token: 'fresh-token', user: { id: U1 } };
+
+  test('clears the marker, signs nothing out, keeps the queue and resumes the outbox with a run', async () => {
+    const outbox = fakeOutbox();
+    mockedDelete.mockResolvedValue({ ok: false, error: 'verify' });
+
+    expect(await runDeletion(U1, outbox)).toBe('verify');
+
+    expect(deletionState(U1)).toBeNull();
+    expect(mockedSignOut).not.toHaveBeenCalled();
+    expect(outbox.clear).not.toHaveBeenCalled();
+    expect(outbox.resume).toHaveBeenCalledTimes(1);
+    expect(outbox.resume).toHaveBeenCalledWith();
+    expect(kvGet(`profile.${U1}`)).toBe('x');
+    expect(rowsOf(U1)).toBe(1);
+  });
+
+  test('a failing marker clear is unknown, and the outbox resumes without a run', async () => {
+    const outbox = fakeOutbox();
+    mockedDelete.mockResolvedValue({ ok: false, error: 'verify' });
+    mockedClearMarker.mockImplementationOnce(() => {
+      throw new Error('sqlite');
+    });
+
+    expect(await runDeletion(U1, outbox)).toBe('unknown');
+
+    expect(deletionState(U1)).toBe('deleting');
+    expect(mockedSignOut).not.toHaveBeenCalled();
+    expect(outbox.resume).toHaveBeenCalledWith({ run: false });
+  });
+
+  test('the verified retry sends that session and, on success, runs the purge', async () => {
+    const outbox = fakeOutbox();
+    mockedDelete.mockResolvedValue({ ok: true });
+
+    expect(await runDeletion(U1, outbox, VERIFIED)).toBe('deleted');
+
+    expect(mockedDelete).toHaveBeenCalledWith(undefined, VERIFIED);
+    expect(outbox.clear).toHaveBeenCalledTimes(1);
+    expect(mockedSignOut).toHaveBeenCalledTimes(1);
+    expect(kvKeys()).toEqual(['locale-preference']);
+    expect(rowsOf(U1)).toBe(0);
+  });
+
+  test("a verified retry that fails on the network keeps the account's data", async () => {
+    const outbox = fakeOutbox();
+    mockedDelete.mockResolvedValue({ ok: false, error: 'network' });
+
+    expect(await runDeletion(U1, outbox, VERIFIED)).toBe('network');
+
+    expect(mockedSignOut).not.toHaveBeenCalled();
+    expect(outbox.clear).not.toHaveBeenCalled();
+    expect(kvGet(`profile.${U1}`)).toBe('x');
+    expect(rowsOf(U1)).toBe(1);
+  });
 });
 
 test.each(['network', 'unknown'] as const)(
@@ -260,6 +324,7 @@ test('maps each result to its message', () => {
   expect(deletionMessage('recent_sign_in')).toBe('delete.error.recent_sign_in');
   expect(deletionMessage('network')).toBe('delete.error.network');
   expect(deletionMessage('unknown')).toBe('delete.error.unknown');
+  expect(deletionMessage('verify')).toBeUndefined();
   expect(deletionMessage('deleted')).toBeUndefined();
   expect(deletionMessage('busy')).toBeUndefined();
 });

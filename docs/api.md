@@ -271,8 +271,12 @@ discloses them as sign-in security logs.
 
 Errors: `405`, `401` (a refused session included, logged `refused`, with no admin call), `401 { "error": "reauth_required" }`
 for a sign-in older than 10 minutes (step 2), `413` and `400` as for `export-data`, and `500 { "error": "internal" }` with
-no detail. The phone reads `reauth_required` as `recent_sign_in` and any other `401` as "sign in again" unless Auth says
-the user is gone ([`app.md`](app.md#account-deletion-on-the-phone)). The log line is the outcome word only: `deleted`,
+no detail. The phone reads `reauth_required` as `verify` for an email account (it asks for the password or an emailed
+code in the delete screen, signs in on a second client that keeps its session in memory only, and calls again with that
+fresh token), and as `recent_sign_in` (an alert and a sign-out) for a Google or Apple account or a token that was itself
+just verified; any other `401` is "sign in again" unless Auth says the user is gone
+([`app.md`](app.md#account-deletion-on-the-phone)). The function does not change for the in-place path: a fresh password
+or code sign-in stamps a new `amr` entry (`password` or `otp`), which step 2 accepts. The log line is the outcome word only: `deleted`,
 `already_deleted`, `refused`, `reauth_required` or `error`.
 
 ## `monitor`
