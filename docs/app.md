@@ -685,8 +685,11 @@ Medications and doses live in the local mirrors and reach the server through the
   says it too, so colour is never the only signal), a check-in day a dot, today a ring and later days are dimmed. The next
   month is disabled at the current one. Tapping an attack day lists its attacks below. The summary counts the attacks and the
   days with a dose in the month, each in its own plural form.
-- `history/HistoryList.tsx` is a `FlatList` of month headings and rows, newest first, under the search field and the Filters
-  button. Rows already there at first render do not animate; one that arrives later rises in. There is no layout animation.
+- `history/HistoryList.tsx` is a FlashList (`@shopify/flash-list` 2) of month headings and rows, newest first, under the
+  search field and the Filters button. Items are keyed by attack id and month, and `getItemType` gives each kind (`month`,
+  `episode`) its own recycled cells; FlashList measures each item, so neither kind needs a size estimate. Its
+  `maintainVisibleContentPosition` is disabled, so a newly logged attack shows at the top rather than above the view.
+  Rows have no entrance (a recycled cell cannot promise one plays once) and there is no layout animation.
   `history/EpisodeRow.tsx` is the row (date, times and intensity, main tags).
 - `history/FilterSheet.tsx` edits a copy of the filter and names how many attacks it leaves on its Apply button. It draws its
   own scrim and bottom sheet inside a transparent `Modal` (no native sheet) with `ui/useSheetMotion.ts`, which

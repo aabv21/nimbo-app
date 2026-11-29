@@ -34,6 +34,8 @@ const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m
 );
 
 beforeEach(async () => {
+  // Frozen just before midnight: a clock that ticks over it would name the file for the next day.
+  jest.useFakeTimers({ now: new Date(2026, 10, 29, 23, 59, 59, 990) });
   jest.clearAllMocks();
   resetAuth();
   resetFiles();
@@ -42,6 +44,10 @@ beforeEach(async () => {
   // An earlier export, and an unrelated cache file that stays.
   await new File(Paths.cache, 'nimbo-data-2026-11-01.json').write('{"old":true}');
   await new File(Paths.cache, 'image-cache.bin').write('x');
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 afterAll(() => {
@@ -59,8 +65,8 @@ test('run removes the earlier export, writes one file named for today, and shows
     expect(screen.getByTestId('export-ready')).toBeOnTheScreen();
   });
   expect(screen.getByText(t('export.ready'))).toBeOnTheScreen();
-  expect(cacheFiles()).toEqual(['image-cache.bin', exportFileName()].sort());
-  expect(cacheFileText(exportFileName())).toBe(JSON_TEXT);
+  expect(cacheFiles()).toEqual(['image-cache.bin', 'nimbo-data-2026-11-29.json'].sort());
+  expect(cacheFileText('nimbo-data-2026-11-29.json')).toBe(JSON_TEXT);
 });
 
 test('share opens the share sheet with that file as JSON', async () => {
@@ -74,7 +80,7 @@ test('share opens the share sheet with that file as JSON', async () => {
 
   await waitFor(() => {
     expect(Sharing.shareAsync).toHaveBeenCalledWith(
-      `${Paths.cache.uri}${exportFileName()}`,
+      `${Paths.cache.uri}nimbo-data-2026-11-29.json`,
       expect.objectContaining({ mimeType: 'application/json', dialogTitle: t('export.title') }),
     );
   });
@@ -230,7 +236,9 @@ describe('an answer that lands after the account left', () => {
 
     await view.unmount();
     finish({ ok: true, json: JSON_TEXT });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
 
     expect(cacheFiles()).not.toContain(exportFileName());
   });

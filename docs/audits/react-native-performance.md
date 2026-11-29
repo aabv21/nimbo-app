@@ -12,15 +12,15 @@
 cost, `deferred` needs a device or a native build.
 
 **Method.** A read of each scope area against the skill's rules, with render counts in Jest where a re-render was in
-question. No dependency was added: this wave adds only `expo-file-system` and `expo-sharing`, so a list library swap is
-an upgrade path, not a fix.
+question. No dependency was added: this wave adds only `expo-file-system` and `expo-sharing`, so a list library swap was
+an upgrade path, not a fix. RNP-02 was closed later with `@shopify/flash-list` 2.3.2, the version SDK 58 pins.
 
 ## Findings
 
 | ID | Severity | Location | Finding | Evidence | Fix or rationale | Test | Status |
 |---|---|---|---|---|---|---|---|
-| RNP-01 | medium | `src/history/HistoryList.tsx`, `EpisodeRow.tsx`, `HistoryCalendar.tsx`, `src/app/(tabs)/history.tsx` | Every minute tick re-rendered every mounted History row: the list rebuilt its items and an inline `renderItem` each render, the rows were not memoized, every row took the minute clock (only an open attack's row uses it), the open handler and the late-row entrance were new functions each render. | `list-performance-item-memo`, `-callbacks`, `-function-references`. A render count (the day title each row computes) showed both rows rendering again on a tick. | `EpisodeRow` is memoized; an ended attack's row gets `now = null`, so a tick re-renders only the open attack's row; items are memoized on the attacks and the language, `renderItem` is a `useCallback`, the open handler is module-level and the late-row entrance is memoized on the motion level. | `src/history/__tests__/HistoryList.test.tsx` "a minute tick re-renders only the open attack's row; an ended row is left alone" | fixed |
-| RNP-02 | low | `HistoryList.tsx` | Virtualization of History. | A `FlatList` keyed by attack id and month, with the defaults' windowing; no `getItemLayout`, since a row's height varies with its tags line and the text size; no FlashList or LegendList in the app. | Accepted. Cost: a fast fling through hundreds of attacks on a low-end phone can show blank cells for a moment. Upgrade path: FlashList (or LegendList) with an estimated item size, a new native dependency. Trigger: the mid-range Android check shows dropped frames or blank cells. | `HistoryList.test.tsx` | accepted |
+| RNP-01 | medium | `src/history/HistoryList.tsx`, `EpisodeRow.tsx`, `HistoryCalendar.tsx`, `src/app/(tabs)/history.tsx` | Every minute tick re-rendered every mounted History row: the list rebuilt its items and an inline `renderItem` each render, the rows were not memoized, every row took the minute clock (only an open attack's row uses it), the open handler and the late-row entrance were new functions each render. | `list-performance-item-memo`, `-callbacks`, `-function-references`. A render count (the day title each row computes) showed both rows rendering again on a tick. | `EpisodeRow` is memoized; an ended attack's row gets `now = null`, so a tick re-renders only the open attack's row; items are memoized on the attacks and the language, `renderItem` is a `useCallback`, the open handler is module-level and the late-row entrance was memoized on the motion level (History's rows have had no entrance since RNP-02). | `src/history/__tests__/HistoryList.test.tsx` "a minute tick re-renders only the open attack's row; an ended row is left alone" | fixed |
+| RNP-02 | low | `HistoryList.tsx` | Virtualization of History. | A `FlatList` keyed by attack id and month, with the defaults' windowing; no `getItemLayout`, since a row's height varies with its tags line and the text size. A fast fling through hundreds of attacks on a low-end phone could show blank cells for a moment. | FlashList 2 with an item type per row kind; it measures rows, so a varying height needs no estimate. Keys, the memoized rows and the minute tick (RNP-01) are unchanged; `maintainVisibleContentPosition` is disabled, since its default anchors the first visible row by key even at the top and a newly logged attack would land above the view; rows lost their entrance, which a recycled cell cannot promise to play once; the chat keeps its `FlatList` (RNP-03). | `src/history/__tests__/HistoryList.test.tsx` "History is a FlashList with one item type per row kind" | fixed |
 | RNP-03 | low | `src/companion/MessageList.tsx`, `src/app/(tabs)/companion.tsx` | The chat list. | An inverted `FlatList` keyed by message id and day; `MessageItem` is memoized; `renderItem` is a `useCallback`; the records the rows read are keyed on the day, not the minute, so the clock does not re-render the messages; only a new message gets an entrance. | Accepted as in place. | `src/companion/__tests__/MessageList.test.tsx`, `src/__tests__/companion.test.tsx` | accepted |
 | RNP-04 | low | `src/lib/sync/SyncProvider.tsx` | The sync context's value changed on every outbox write, even one that left the counts alone (a retry time moving after a failed send), so every consumer (the sync notice on Today and Profile, the privacy actions) re-rendered. | `react-state-minimize`. The memo depended on the whole outbox snapshot, a new object per table version. | The value depends on `pending` and `failed` only. | `src/lib/sync/__tests__/SyncProvider.test.tsx` "an outbox change that leaves the counts as they were hands consumers the same value …" | fixed |
 | RNP-05 | low | `AuthProvider`, `I18nProvider`, `ThemeProvider`, `useI18n`, `useTheme` | Context value fan-out. | Each provider's value is a `useMemo` over its state; `useI18n` memoizes `t` and `tp` on the locale; `useTheme` reads the static token objects for the theme's name. A profile change re-renders the auth consumers, as it should. | Accepted as in place. | `src/auth/__tests__/AuthProvider.test.tsx`, `src/ui/__tests__/ThemeProvider.test.tsx` | accepted |
@@ -39,10 +39,10 @@ an upgrade path, not a fix.
 |---|---|---|---|---|
 | high | 0 | 0 | 0 | 0 |
 | medium | 1 | 0 | 0 | 1 |
-| low | 1 | 9 | 2 | 12 |
-| **Total** | **2** | **9** | **2** | **13** |
+| low | 2 | 8 | 2 | 12 |
+| **Total** | **3** | **8** | **2** | **13** |
 
 ## Deferred live checks
 
-- On a mid-range Android, release build: History scrolled fast through a year of attacks (blank cells, dropped frames), the chat with a long history, and Today left open across a minute tick (no visible hitch).
+- On a mid-range Android, release build: History's FlashList scrolled fast through a year of attacks (blank cells, dropped frames), the chat with a long history, and Today left open across a minute tick (no visible hitch).
 - Cold start to Today, before and after embedding the fonts with the `expo-font` config plugin (RNP-10), and the Hermes bundle size of the preview APK.

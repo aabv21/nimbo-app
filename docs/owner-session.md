@@ -266,7 +266,8 @@ options → "Profile HWUI rendering" (or read `adb shell dumpsys gfxinfo com.aab
 |---|---|---|
 | The crisis countdown's minute cross-fade, crisis mode opening and closing over Day (the 600 ms fade), the Dim transition | No visible dropped frames | Pending |
 | Today's first render and its row stagger, and Today across a minute tick | No visible dropped frames | Pending |
-| History scrolled fast through more than 200 attacks; the chat list over 200 messages | No visible dropped frames, no blank rows | Pending |
+| History scrolled fast through more than 200 attacks (FlashList), and an attack logged while History is open | No blank rows; the new attack's row shows at the top of the list; no visible dropped frames | Pending |
+| The chat list over 200 messages | No visible dropped frames, no blank rows | Pending |
 | The same with reduce motion on and off, with TalkBack on, and at font scale 200 % | Still smooth; nothing clipped | Pending |
 | Cold start to Today, and the APK's Hermes bundle size | Recorded in [`audits/react-native-performance.md`](audits/react-native-performance.md) | Pending |
 

@@ -1,3 +1,4 @@
+import { FlashList } from '@shopify/flash-list';
 import { render, screen } from '@testing-library/react-native';
 import { View } from 'react-native';
 
@@ -8,6 +9,12 @@ import { HistoryList } from '../HistoryList';
 jest.mock('../dateLabels', () => {
   const actual = jest.requireActual<typeof import('../dateLabels')>('../dateLabels');
   return { ...actual, dayTitle: jest.fn(actual.dayTitle) };
+});
+// RNTL 14 renders host elements only, so a pass-through spy is what shows the list is a FlashList and with which props.
+jest.mock('@shopify/flash-list', () => {
+  const { FlashList: Actual } = jest.requireActual<typeof import('@shopify/flash-list')>('@shopify/flash-list');
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  return { FlashList: jest.fn((props: React.ComponentProps<typeof Actual>) => createElement(Actual, props)) };
 });
 
 const NOW = new Date(2026, 10, 26, 14, 20);
@@ -66,4 +73,15 @@ test('a minute tick re-renders only the open attack’s row; an ended row is lef
   await view.rerender(list(new Date(NOW.getTime() + 60_000), onOpen));
   expect(renders(OPEN)).toBe(open + 1);
   expect(renders(ENDED)).toBe(ended);
+});
+
+test('History is a FlashList with one item type per row kind', async () => {
+  await render(list(NOW, jest.fn()));
+  const props = jest.mocked(FlashList).mock.lastCall?.[0];
+  const items = props?.data ?? [];
+  expect(items.map((item, index) => props?.getItemType?.(item, index))).toEqual(['month', 'episode', 'episode']);
+  // A newly logged attack goes in at the top and must show there, so the list keeps no anchor on the old first row.
+  expect(props?.maintainVisibleContentPosition).toEqual({ disabled: true });
+  expect(screen.getByRole('header')).toBeOnTheScreen();
+  expect(screen.getByTestId('episode-row-ep-ended')).toBeOnTheScreen();
 });

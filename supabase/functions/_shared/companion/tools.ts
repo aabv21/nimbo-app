@@ -324,7 +324,8 @@ const nextMonthStart = (localDate: string): string => {
 };
 
 async function getCabinet(env: ToolEnv): Promise<ToolOutcome> {
-  const today = localDateIn(new Date(env.now()), env.timeZone);
+  // The request's day: the phone's calendar wins over this clock in a stale zone.
+  const today = env.localDate;
   const monthStart = `${today.slice(0, 8)}01`;
   const [medications, doses] = await Promise.all([
     readRows(env, 'medications', [
@@ -369,7 +370,7 @@ async function getCabinet(env: ToolEnv): Promise<ToolOutcome> {
     doseDaysForMonth(
       monthDoses,
       [...acuteClass].map(([id, medicationClass]) => ({ id, kind: 'acute' as const, medicationClass })),
-      new Date(env.now()),
+      new Date(zonedMidnight(env.localDate, env.timeZone)),
       env.timeZone,
     ),
     env.pack,

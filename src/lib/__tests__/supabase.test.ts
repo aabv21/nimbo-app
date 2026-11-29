@@ -117,3 +117,18 @@ describe('startAuthAutoRefresh', () => {
     expect(remove).toHaveBeenCalledTimes(1);
   });
 });
+
+test('createVerifyClient keeps its session in memory under a storage key of its own', async () => {
+  process.env.EXPO_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54521';
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
+  const { createVerifyClient } = await import('../supabase');
+  const mainAuth = (mockCreateClient.mock.calls[0] as unknown as [string, string, { auth: { storageKey: string } }])[2].auth;
+
+  createVerifyClient();
+
+  expect(mockCreateClient).toHaveBeenCalledTimes(2);
+  const [, , options] = mockCreateClient.mock.calls[1] as unknown as [string, string, { auth: Record<string, unknown> }];
+  expect(options.auth).toMatchObject({ persistSession: false, autoRefreshToken: false, detectSessionInUrl: false });
+  expect(options.auth['storageKey']).toEqual(expect.any(String));
+  expect(options.auth['storageKey']).not.toBe(mainAuth.storageKey);
+});

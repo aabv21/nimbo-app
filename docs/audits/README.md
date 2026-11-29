@@ -13,7 +13,7 @@ row needs a hosted project, an account or a device and is a step of [`../owner-s
 | [`database.md`](database.md) | RLS, grants, functions, indexes, constraints, the jobs, retention against the privacy policy and `supabase db lint` | 10 | 10 | 2 |
 | [`accessibility.md`](accessibility.md) | Tab labels, large text, contrast in the three themes, targets, screen-reader names and announcements, reduce motion | 11 | 7 | 1 |
 | [`motion.md`](motion.md) | Every animation against the motion spec, on the UI thread, with its reduced and Dim variants | 5 | 3 | 2 |
-| [`react-native-performance.md`](react-native-performance.md) | The lists, the local store's reads, context fan-out, the minute clock, startup and assets | 2 | 9 | 2 |
+| [`react-native-performance.md`](react-native-performance.md) | The lists, the local store's reads, context fan-out, the minute clock, startup and assets | 3 | 8 | 2 |
 | [`over-engineering.md`](over-engineering.md) | Dead code, hand-rolled standard library, speculative layers | 4 | 13 | 0 |
 
 The pins each audit added run in the gate and CI ([`../testing.md`](../testing.md)). A new finding goes into its audit's

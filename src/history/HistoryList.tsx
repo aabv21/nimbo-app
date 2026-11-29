@@ -1,12 +1,12 @@
 // The attacks grouped by month, newest first, under the search field and the Filters button.
-import { useCallback, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
-import type { ListRenderItem } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
+import type { ListRenderItem } from '@shopify/flash-list';
+import { useCallback, useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
 import { Button } from '../ui/Button';
-import { entrance, useMotion } from '../ui/motion';
 import { TextField } from '../ui/TextField';
 import { fonts, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
@@ -33,10 +33,6 @@ interface HistoryListProps {
 export function HistoryList({ episodes, now, header, empty, query, onQuery, onOpenFilters, onOpen, bottomPadding }: HistoryListProps): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
-  const motion = useMotion();
-  // Rows already there when the list first showed do not animate; one that arrives later rises in.
-  const [initial] = useState(() => new Set(episodes.map((episode) => episode.id)));
-  const rise = useMemo(() => entrance(motion, motion.level === 'subtle' ? 4 : 8), [motion]);
 
   // The screen hands a new filtered array each minute, so this rebuilds then too; the row memo is what spares the rows.
   const items = useMemo(() => {
@@ -66,16 +62,19 @@ export function HistoryList({ episodes, now, header, empty, query, onQuery, onOp
           // Only an open attack counts up; an ended row keeps its props, so the memo skips it each minute.
           now={item.episode.endedAt === null ? now : null}
           onPress={onOpen}
-          {...(initial.has(item.episode.id) ? {} : { entering: rise })}
         />
       ),
-    [color.text, now, onOpen, initial, rise],
+    [color.text, now, onOpen],
   );
 
+  // FlashList measures each row, so headers and rows of any height need no size estimate; the type keeps their cells apart.
+  // Its default anchoring would hold the first visible row in place even at the top, so a new attack would land above view.
   return (
-    <FlatList
+    <FlashList
       data={items}
       keyExtractor={(item) => item.key}
+      getItemType={(item) => item.kind}
+      maintainVisibleContentPosition={{ disabled: true }}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: bottomPadding }}
       ListHeaderComponent={

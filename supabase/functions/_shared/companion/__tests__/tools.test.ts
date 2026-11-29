@@ -5,6 +5,7 @@ import { doseDaysForMonth, MAX_AHEAD_MS, overuseStatus, packs } from '../../cond
 import { json } from '../../__tests__/fakeFetch.ts';
 import type { SupabaseEnv } from '../../env.ts';
 import type { RecordEpisode, RecordInputs } from '../../records.ts';
+import { zonedMidnight } from '../data.ts';
 import { createRefs } from '../refs.ts';
 import { runTool, type ToolEnv, type ToolOutcome } from '../tools.ts';
 import { fakePostgrest, type Row, SUPABASE_URL, type Tables, USER_AUTH } from './fakePostgrest.ts';
@@ -151,6 +152,21 @@ describe('get_cabinet', () => {
     const evidence = outcome.evidence ?? [];
     expect(evidence.find((item) => item.ref === 'o1')).toMatchObject({ source: 'overuse', count: 8, of: 10, episodeIds: [] });
     expect(evidence.find((item) => item.ref === 'o1')?.doseIds).toHaveLength(8);
+  });
+
+  test("the month is the request's local date, not the server's clock in the zone", async () => {
+    // 23:00 on 30 November in Bogotá, while the phone's calendar already says 1 December.
+    const { env, run, calls } = setup({ doses: [{ ...dose(SUMATRIPTAN, 30), taken_at: '2026-11-30T20:00:00.000Z' }] });
+    env.localDate = '2026-12-01';
+    env.now = () => Date.parse('2026-12-01T04:00:00.000Z');
+    const outcome = await run('get_cabinet', {});
+    const read = calls.find((call) => call.url.pathname === '/rest/v1/doses');
+    expect(read?.url.searchParams.getAll('taken_at')).toEqual([
+      `gte.${new Date(zonedMidnight('2026-12-01', TZ)).toISOString()}`,
+      `lt.${new Date(zonedMidnight('2027-01-01', TZ)).toISOString()}`,
+    ]);
+    const overuse = (outcome.content as { overuse: { combined: Row } }).overuse;
+    expect(overuse.combined).toMatchObject({ days: 0 });
   });
 
   test('5 triptan days and 4 other simple-analgesic days make a combined warning, classes in pack order', async () => {
