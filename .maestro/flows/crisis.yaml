@@ -34,7 +34,6 @@ appId: com.aabv21.nimbo
     element:
       id: "dose-log"
     direction: DOWN
-    centerElement: true
     timeout: 10000
 - tapOn:
     id: "dose-log"

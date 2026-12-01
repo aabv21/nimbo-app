@@ -4,7 +4,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { needsAiReconsent } from '../../account/consent';
@@ -128,7 +129,7 @@ function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
 
   return (
     <View style={[styles.root, { backgroundColor: color.bg }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
+      <KeyboardAvoidingView behavior="padding" style={styles.root}>
         <View style={[styles.head, { paddingTop: insets.top + space[2], paddingLeft: insets.left + space[3], paddingRight: insets.right + space[2] }]}>
           <View style={styles.headText}>
             <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>

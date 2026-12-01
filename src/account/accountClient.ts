@@ -1,10 +1,11 @@
 // The account's data rights: thin wrappers over the `export-data` and `delete-account` functions (docs/api.md) that map
 // every failure to a small error union the screens translate. Never throw.
-import { FunctionsFetchError, FunctionsHttpError, isAuthApiError, isAuthRetryableFetchError } from '@supabase/supabase-js';
+import { FunctionsFetchError, isAuthApiError, isAuthRetryableFetchError } from '@supabase/supabase-js';
 
 import type { Client } from '../auth/emailAuth';
 import { canVerifyInPlace } from '../auth/reverify';
 import type { VerifiedSession } from '../auth/reverify';
+import { functionResponse } from '../lib/functionResponse';
 import { isRecord } from '../lib/guards';
 import { localDate } from '../lib/localDate';
 import { supabase } from '../lib/supabase';
@@ -26,14 +27,15 @@ function errorFrom(error: unknown): AccountError {
 }
 
 function statusOf(error: unknown): number | undefined {
-  return error instanceof FunctionsHttpError && error.context instanceof Response ? error.context.status : undefined;
+  return functionResponse(error)?.status;
 }
 
 /** The `error` word of a function's error body, or null when the body isn't one. */
 async function errorWordOf(error: unknown): Promise<string | null> {
-  if (!(error instanceof FunctionsHttpError) || !(error.context instanceof Response)) return null;
+  const response = functionResponse(error);
+  if (response === null) return null;
   try {
-    const body: unknown = await error.context.clone().json();
+    const body: unknown = await response.json();
     return isRecord(body) && typeof body.error === 'string' ? body.error : null;
   } catch {
     return null;

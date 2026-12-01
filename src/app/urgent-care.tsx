@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { Clock, OctagonAlert, TriangleAlert } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { emergencyNumber, packs } from '../condition';
@@ -31,12 +31,15 @@ export default function UrgentCare(): React.JSX.Element {
   const [request] = useState(currentUrgentCare);
   const [region] = useState(phoneRegion);
   const [leaving, setLeaving] = useState(false);
-  const opacity = useSharedValue(1);
+  const opacity = useSharedValue(0);
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.get() }));
 
   useEffect(() => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-  }, []);
+    // The fade in runs on the same shared value as the leaving fade: an `entering` animation on this view fought the
+    // animated opacity, and a dev build's warning toast then covered Call and "I'm safe" (docs/audits/motion.md).
+    opacity.set(withTiming(1, { duration: fade, easing: easing.linear, reduceMotion: ReduceMotion.Never }));
+  }, [opacity, fade]);
   // Read once above, forgotten when the screen goes; not in the initializer, which StrictMode runs twice.
   useEffect(() => clearUrgentCare, []);
 
@@ -65,7 +68,6 @@ export default function UrgentCare(): React.JSX.Element {
   return (
     <Animated.View
       accessibilityViewIsModal
-      entering={FadeIn.duration(fade).easing(easing.linear).reduceMotion(ReduceMotion.Never)}
       style={[styles.root, fadeStyle]}
     >
       <Screen scroll={false} contentStyle={styles.frame}>

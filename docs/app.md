@@ -230,6 +230,10 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
 - `motion.ts`: motion tokens per theme and reduce-motion setting, `useMotion()`, easings and springs,
   `entrance(motion, dy, delay)` (a rise, or the reduced fade) and `crossFade(motion)` (a value changing in place);
   `usePressFeedback.ts`: press feedback; `useAccessibilityFlag.ts`: reduce motion and reduce transparency.
+- Keyboard: Android draws edge to edge, so the window no longer shrinks for the keyboard. `react-native-keyboard-controller`'s
+  `KeyboardProvider` wraps the root layout; `Screen` scrolls with its `KeyboardAwareScrollView`, which keeps a focused field
+  above the keyboard, and so does crisis mode's form. A screen whose field sits outside a scroll (the companion's composer,
+  account deletion's dock) uses its `KeyboardAvoidingView` with `behavior="padding"` on both platforms.
 - Components: `Screen`, `DockedScreen` (a scrolling screen with its actions docked at the bottom, outside the
   scroll, so they stay in the thumb zone at every text size; Today and the onboarding steps use it; `scrollRef` lets
   a screen scroll to one of its parts), `Button`,
@@ -249,7 +253,8 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
 - `kv.ts`: the only caller of the on-device key-value store, with `kvKeys()` and the post-deletion guard
   (`refuseUserKeys`, `allowUserKeys`, `kvUserRefused`); `storedSession.ts` parses the persisted
   session; `guards.ts` re-exports the functions' `isRecord` and `UUID`; `fetchWithTimeout.ts`; `requestResult.ts` (the
-  `network`, `invalid` and `unknown` kinds);
+  `network`, `invalid` and `unknown` kinds); `functionResponse.ts` (an Edge Function's error answer read by its shape,
+  since the phone's expo/fetch response is never `instanceof Response`);
   `useOnResume.ts` (a retry hook for foreground and network return, told which it is); `useOncePerFocus.ts` (a press
   that opens another screen runs once until this screen is focused again, so a double tap never pushes twice, used by
   Today's dock and the check-in card); `localDate.ts` (the phone's

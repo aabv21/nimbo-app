@@ -37,6 +37,12 @@ describe('askCompanion', () => {
     expect(await askCompanion(REQUEST, client)).toEqual({ ok: false, error: 'over_quota', quota: 'dictation', limit: 20 });
   });
 
+  test("a 429 in the phone's own response class (expo/fetch, not a global Response) still names its quota", async () => {
+    const response = { status: 429, json: () => Promise.resolve({ error: 'over_quota', quota: 'dictation', limit: 20 }) };
+    const client = fakeClient(() => Promise.resolve({ data: null, error: new FunctionsHttpError(response) }));
+    expect(await askCompanion(REQUEST, client)).toEqual({ ok: false, error: 'over_quota', quota: 'dictation', limit: 20 });
+  });
+
   test('a 429 naming the export quota is unknown: the companion never spends it', async () => {
     const response = new Response(JSON.stringify({ error: 'over_quota', quota: 'export', limit: 5 }), { status: 429 });
     const client = fakeClient(() => Promise.resolve({ data: null, error: new FunctionsHttpError(response) }));

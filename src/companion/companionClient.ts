@@ -4,6 +4,8 @@ import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@s
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '../lib/database.types';
+import { functionResponse } from '../lib/functionResponse';
+import type { FunctionResponse } from '../lib/functionResponse';
 import { deviceTimeZone } from '../lib/localDate';
 import { supabase } from '../lib/supabase';
 import type { ChatMessage } from './chatStore';
@@ -46,7 +48,7 @@ export function historyForRequest(chat: readonly ChatMessage[]): Turn[] {
   return kept;
 }
 
-async function quotaOf(response: Response): Promise<{ quota: ClientQuotaKind; limit: number } | null> {
+async function quotaOf(response: FunctionResponse): Promise<{ quota: ClientQuotaKind; limit: number } | null> {
   let body: unknown;
   try {
     body = await response.json();
@@ -59,7 +61,7 @@ async function quotaOf(response: Response): Promise<{ quota: ClientQuotaKind; li
 }
 
 /** A 403's word: `consent_required` when the server says this build's AI consent is behind, else `ai_off` (an older server sends no body word). */
-async function refusalOf(response: Response): Promise<'ai_off' | 'consent_required'> {
+async function refusalOf(response: FunctionResponse): Promise<'ai_off' | 'consent_required'> {
   try {
     const body: unknown = await response.json();
     return isRecord(body) && body.error === 'consent_required' ? 'consent_required' : 'ai_off';
@@ -70,7 +72,7 @@ async function refusalOf(response: Response): Promise<'ai_off' | 'consent_requir
 
 async function failure(error: unknown): Promise<Extract<CompanionOutcome, { ok: false }>> {
   if (error instanceof FunctionsHttpError) {
-    const response = error.context instanceof Response ? error.context : null;
+    const response = functionResponse(error);
     switch (response?.status) {
       case 429: {
         const over = await quotaOf(response);

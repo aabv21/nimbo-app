@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useCanGoBack } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { resendSignUpCode, signInWithEmail } from '../../auth/authService';
 import { authErrorMessage } from '../../auth/errors';
@@ -20,6 +20,7 @@ import { TextLink } from '../../ui/TextLink';
 
 export default function SignIn(): React.JSX.Element {
   const { t } = useI18n();
+  const canGoBack = useCanGoBack();
   const { color } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -68,97 +69,94 @@ export default function SignIn(): React.JSX.Element {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
-        {/* The landing screen of a signed-out launch has nowhere to go back to. */}
-        {router.canGoBack() ? (
-          <BackButton
-            label={t('common.back')}
-            onPress={() => {
-              router.back();
-            }}
-          />
-        ) : null}
-        <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>{t('auth.signIn.title')}</Text>
+    <Screen>
+      {/* The landing screen of a signed-out launch has nowhere to go back to. */}
+      {canGoBack ? (
+        <BackButton
+          label={t('common.back')}
+          onPress={() => {
+            router.back();
+          }}
+        />
+      ) : null}
+      <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>{t('auth.signIn.title')}</Text>
+      <TextField
+        testID="sign-in-email"
+        label={t('auth.signIn.email')}
+        value={email}
+        onChangeText={setEmail}
+        placeholder={t('auth.emailPlaceholder')}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+        {...(emailError === undefined ? {} : { error: t(emailError) })}
+      />
+      <View style={styles.passwordGroup}>
         <TextField
-          testID="sign-in-email"
-          label={t('auth.signIn.email')}
-          value={email}
-          onChangeText={setEmail}
-          placeholder={t('auth.emailPlaceholder')}
-          keyboardType="email-address"
+          label={t('auth.signIn.password')}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPassword}
           autoCapitalize="none"
           autoCorrect={false}
-          autoComplete="email"
-          textContentType="emailAddress"
-          {...(emailError === undefined ? {} : { error: t(emailError) })}
-        />
-        <View style={styles.passwordGroup}>
-          <TextField
-            label={t('auth.signIn.password')}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="current-password"
-            textContentType="password"
-            onSubmitEditing={() => {
-              void submit();
-            }}
-          />
-          <TextLink
-            label={t('auth.showPassword')}
-            onPress={() => {
-              setShowPassword((shown) => !shown);
-            }}
-          />
-        </View>
-        {error === undefined ? null : error === 'auth.error.emailNotConfirmed' && pendingEmail !== undefined ? (
-          <Notice
-            tone="warning"
-            title={t(authErrorMessage(error))}
-            action={{
-              label: t('auth.confirm.resend'),
-              onPress: () => {
-                void resend(pendingEmail);
-              },
-            }}
-          />
-        ) : (
-          <Notice tone="danger" title={t(authErrorMessage(error))} />
-        )}
-        <Button
-          label={t('auth.signIn.submit')}
-          onPress={() => {
+          autoComplete="current-password"
+          textContentType="password"
+          onSubmitEditing={() => {
             void submit();
           }}
-          loading={submitting}
-          loadingLabel={t('common.loading')}
         />
         <TextLink
-          label={t('auth.signIn.forgot')}
+          label={t('auth.showPassword')}
           onPress={() => {
-            router.push('/reset');
+            setShowPassword((shown) => !shown);
           }}
         />
-        <SocialButtons onError={setError} />
-        <View style={styles.footer}>
-          <Text style={[styles.muted, { color: color.textMuted }]}>{t('auth.signIn.noAccount')}</Text>
-          <TextLink
-            label={t('auth.signUp.submit')}
-            onPress={() => {
-              router.replace('/sign-up');
-            }}
-          />
-        </View>
-      </Screen>
-    </KeyboardAvoidingView>
+      </View>
+      {error === undefined ? null : error === 'auth.error.emailNotConfirmed' && pendingEmail !== undefined ? (
+        <Notice
+          tone="warning"
+          title={t(authErrorMessage(error))}
+          action={{
+            label: t('auth.confirm.resend'),
+            onPress: () => {
+              void resend(pendingEmail);
+            },
+          }}
+        />
+      ) : (
+        <Notice tone="danger" title={t(authErrorMessage(error))} />
+      )}
+      <Button
+        label={t('auth.signIn.submit')}
+        onPress={() => {
+          void submit();
+        }}
+        loading={submitting}
+        loadingLabel={t('common.loading')}
+      />
+      <TextLink
+        label={t('auth.signIn.forgot')}
+        onPress={() => {
+          router.push('/reset');
+        }}
+      />
+      <SocialButtons onError={setError} />
+      <View style={styles.footer}>
+        <Text style={[styles.muted, { color: color.textMuted }]}>{t('auth.signIn.noAccount')}</Text>
+        <TextLink
+          label={t('auth.signUp.submit')}
+          onPress={() => {
+            router.replace('/sign-up');
+          }}
+        />
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   title: { fontFamily: fonts.display, fontSize: type.display, lineHeight: 35 },
   passwordGroup: { gap: 0 },
   footer: { flexDirection: 'row', alignItems: 'center', gap: space[1], flexWrap: 'wrap' },

@@ -39,6 +39,7 @@ animation was read against its row of the spec.
 | MOT-08 | low | `usePressFeedback`, `Button`, `SignalRow`, `TabBar` | Dim allows only opacity and moves of 8 pt or less: no scale, no rotation. | Press scale, the saved check's settle, the chevron's turn and the sliding tab pill run only at `full`; Dim and reduced cross-fade instead; every Dim rise is 4 or 8 pt. | Accepted as in place. | `TabBar.test.tsx`, `SignalRow.test.tsx`, `Button.test.tsx` | accepted |
 | MOT-09 | low | Paint and blur | Paint-heavy animation on large surfaces. | Press fills are an overlay's `opacity`, not an animated colour; the tab bar's blur and glass are static; no animated gradient, shadow or blur; no looping animation (the typing line holds still). | Accepted as in place. | `motionScan.test.ts` (no `withRepeat`) | accepted |
 | MOT-10 | low | The countdown, the Dim transition, History scrolling, the chat | Real frame rates. | Jest settles every animation at once; only a device shows dropped frames. | Deferred to the owner session's mid-range Android check. | — | deferred |
+| MOT-11 | low | `src/app/urgent-care.tsx`, `src/app/crisis.tsx` | Each screen's root view had an `entering` fade and an animated `opacity` style (the leaving fade) at once. | Found on the Android emulator, 2026-12-01: Reanimated warns that "opacity … may be overwritten by a layout animation", and a dev build's warning toast then sat over urgent care's Call and "I'm safe", so the first tap there (and in the Maestro flows) hit the toast. A release build has no toast. | Urgent care fades in on the same shared value as its leaving fade; crisis mode's entrance moves to a wrapper view, as Reanimated advises. | `src/__tests__/motionScan.test.ts` (no view has both an entering animation and an animated style) | fixed |
 
 ## Summary
 
@@ -46,8 +47,8 @@ animation was read against its row of the spec.
 |---|---|---|---|---|
 | high | 0 | 0 | 0 | 0 |
 | medium | 0 | 0 | 0 | 0 |
-| low | 5 | 3 | 2 | 10 |
-| **Total** | **5** | **3** | **2** | **10** |
+| low | 6 | 3 | 2 | 11 |
+| **Total** | **6** | **3** | **2** | **11** |
 
 ## Deferred live checks
 

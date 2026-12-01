@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { signUpWithEmail } from '../../auth/authService';
 import { authErrorMessage } from '../../auth/errors';
@@ -55,77 +55,74 @@ export default function SignUp(): React.JSX.Element {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
-        <BackButton
-          label={t('common.back')}
+    <Screen>
+      <BackButton
+        label={t('common.back')}
+        onPress={() => {
+          router.replace('/sign-in');
+        }}
+      />
+      <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>{t('auth.signUp.title')}</Text>
+      <TextField
+        testID="sign-up-email"
+        label={t('auth.signUp.email')}
+        value={email}
+        onChangeText={setEmail}
+        placeholder={t('auth.emailPlaceholder')}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+        {...(emailError === undefined ? {} : { error: t(emailError) })}
+      />
+      <View>
+        <TextField
+          testID="sign-up-password"
+          label={t('auth.signUp.password')}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          help={t('auth.signUp.passwordHint')}
+          {...(passwordError === undefined ? {} : { error: t(passwordError) })}
+        />
+        <TextLink
+          testID="sign-up-show-password"
+          label={t('auth.showPassword')}
+          onPress={() => {
+            setShowPassword((shown) => !shown);
+          }}
+        />
+      </View>
+      {error === undefined ? null : <Notice tone="danger" title={t(authErrorMessage(error))} />}
+      <Button
+        testID="sign-up-submit"
+        label={t('auth.signUp.submit')}
+        onPress={() => {
+          void submit();
+        }}
+        loading={submitting}
+        loadingLabel={t('common.loading')}
+      />
+      <SocialButtons onError={setError} />
+      <View style={styles.footer}>
+        <Text style={[styles.muted, { color: color.textMuted }]}>{t('auth.signUp.haveAccount')}</Text>
+        <TextLink
+          label={t('auth.signIn.title')}
           onPress={() => {
             router.replace('/sign-in');
           }}
         />
-        <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>{t('auth.signUp.title')}</Text>
-        <TextField
-          testID="sign-up-email"
-          label={t('auth.signUp.email')}
-          value={email}
-          onChangeText={setEmail}
-          placeholder={t('auth.emailPlaceholder')}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="email"
-          textContentType="emailAddress"
-          {...(emailError === undefined ? {} : { error: t(emailError) })}
-        />
-        <View>
-          <TextField
-            testID="sign-up-password"
-            label={t('auth.signUp.password')}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="new-password"
-            textContentType="newPassword"
-            help={t('auth.signUp.passwordHint')}
-            {...(passwordError === undefined ? {} : { error: t(passwordError) })}
-          />
-          <TextLink
-            testID="sign-up-show-password"
-            label={t('auth.showPassword')}
-            onPress={() => {
-              setShowPassword((shown) => !shown);
-            }}
-          />
-        </View>
-        {error === undefined ? null : <Notice tone="danger" title={t(authErrorMessage(error))} />}
-        <Button
-          testID="sign-up-submit"
-          label={t('auth.signUp.submit')}
-          onPress={() => {
-            void submit();
-          }}
-          loading={submitting}
-          loadingLabel={t('common.loading')}
-        />
-        <SocialButtons onError={setError} />
-        <View style={styles.footer}>
-          <Text style={[styles.muted, { color: color.textMuted }]}>{t('auth.signUp.haveAccount')}</Text>
-          <TextLink
-            label={t('auth.signIn.title')}
-            onPress={() => {
-              router.replace('/sign-in');
-            }}
-          />
-        </View>
-      </Screen>
-    </KeyboardAvoidingView>
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   title: { fontFamily: fonts.display, fontSize: type.display, lineHeight: 35 },
   footer: { flexDirection: 'row', alignItems: 'center', gap: space[1], flexWrap: 'wrap' },
   muted: { fontFamily: fonts.body, fontSize: type.label },

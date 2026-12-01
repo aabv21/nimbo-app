@@ -40,15 +40,16 @@ environment, and no secret is in the tree. The rows below are the hardening and 
 | SEC-16 | medium | `supabase/config.toml` `[auth.email] secure_password_change` | It was `false`: any live access token could set a new password without the current one or a nonce, so a stolen token became a lasting takeover (the thief signs in with their password after the token expires). | Auth's `PUT /auth/v1/user` with a password. With the setting on, the local Auth answers `400 reauthentication_needed` when the session was created more than 24 hours ago (refreshing it does not help), and accepts a session made today, which is what the recovery flow (`verifyOtp` then `updateUser`) uses. | Set to `true`; the hosted project's Auth setting must match (owner runbook). Cost: someone who wants to change their password from an old session gets a code by email first; the app has no such screen today (only the recovery flow). | `apiAudit.int.test.ts` "a session made today changes the password …; one older than 24 h needs a nonce"; `auth.int.test.ts` "password reset" | fixed |
 | SEC-17 | low | `supabase/config.toml` `minimum_password_length = 8`, `password_requirements = ""` | Passwords need 8 characters and no character classes. NIST SP 800-63B-4 asks 15 for a password used as the only factor. | Sign-up is confirmed by an emailed code; Auth rate-limits sign-ins; Google and Apple sign-in carry no Nimbo password; the approved copy says "at least 8 characters" in three languages. | Accepted, and composition rules stay off on purpose (they push people to predictable patterns, and length is what counts). Cost: weak 8-character passwords are allowed. Upgrade path: raise the minimum (12 to 15) together with `auth.signUp.passwordHint` and `auth.signUp.error.weakPassword` in en, es and pt and the hosted setting, and turn on the hosted leaked-password check where the plan allows it. Trigger: the owner's copy review, before the public listing (owner runbook). | — | accepted |
 | SEC-18 | low | `src/app/**` | A deep link that opened a screen which wrote or deleted on mount would act without the person's tap. | Read screen by screen: every write and deletion is behind an `onPress` (export, deletion with its confirm checkbox, the check-in, crisis mode's actions); mount effects only read, play a haptic, block the back button while a deletion runs, or start a timer to close a saved sheet. | Accepted (verified by reading, not pinned: a test cannot tell a harmless mount effect from a write). Cost: a future screen could add one; review covers it. | — | accepted |
+| SEC-19 | high | `src/account/accountClient.ts`, `src/companion/companionClient.ts` | On the phone, supabase-js hands a function's error answer back as expo/fetch's own response class, never `instanceof Response`, so every status check missed it: account deletion said "Something went wrong" instead of asking for the password or a code once the sign-in was over 10 minutes old (nearly always), and an export's 401 and 429 and the companion's 403, 429 and 5xx read as unknown. | Found on the Android emulator, 2026-12-01: `delete-account` answered 401 `reauth_required` and the app held a `FetchResponse`. The integration suite runs in Node, whose answer is the global class. | `src/lib/functionResponse.ts` reads the answer by its shape (a numeric `status` and `json()`), and both clients use it. | `accountClient.test.ts`, `companionClient.test.ts` ("… the phone's own response class") | fixed |
 
 ## Summary
 
 | Severity | fixed | accepted | deferred | Total |
 |---|---|---|---|---|
-| high | 0 | 0 | 1 | 1 |
-| medium | 2 | 2 | 0 | 4 |
+| high | 1 | 0 | 1 | 2 |
+| medium | 3 | 1 | 0 | 4 |
 | low | 6 | 7 | 0 | 13 |
-| **Total** | **8** | **9** | **1** | **18** |
+| **Total** | **10** | **8** | **1** | **19** |
 
 ## Deferred live checks
 

@@ -31,7 +31,6 @@ appId: com.aabv21.nimbo
     element:
       id: "medication-interval"
     direction: DOWN
-    centerElement: true
     timeout: 10000
 - tapOn:
     id: "medication-interval"
@@ -41,7 +40,6 @@ appId: com.aabv21.nimbo
     element:
       id: "medication-save"
     direction: DOWN
-    centerElement: true
     timeout: 10000
 - tapOn:
     id: "medication-save"

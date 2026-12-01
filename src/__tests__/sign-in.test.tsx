@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { router } from 'expo-router';
+import { router, useCanGoBack } from 'expo-router';
 
 import SignIn from '../app/(auth)/sign-in';
 import { resendSignUpCode, signInWithEmail } from '../auth/authService';
@@ -13,7 +13,7 @@ jest.mock('../auth/authService', () => ({
   resendSignUpCode: jest.fn(),
   isGoogleSignInConfigured: jest.fn(() => false),
 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => false) } }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() }, useCanGoBack: jest.fn(() => false) }));
 
 const t = (key: MessageKey): string => translate('en', key);
 const mockedSignIn = jest.mocked(signInWithEmail);
@@ -26,7 +26,7 @@ async function submit(email = 'ana@example.com', password = 'correct horse'): Pr
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(router.canGoBack).mockReturnValue(false);
+  jest.mocked(useCanGoBack).mockReturnValue(false);
 });
 
 test('the screen shows the sign-in title and, as the first screen, no Back', async () => {
@@ -36,7 +36,7 @@ test('the screen shows the sign-in title and, as the first screen, no Back', asy
 });
 
 test('reached from another screen, Back returns to it', async () => {
-  jest.mocked(router.canGoBack).mockReturnValue(true);
+  jest.mocked(useCanGoBack).mockReturnValue(true);
   await render(<SignIn />);
   await fireEvent.press(screen.getByRole('button', { name: t('common.back') }));
   expect(router.back).toHaveBeenCalledTimes(1);
