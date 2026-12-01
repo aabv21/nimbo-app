@@ -33,6 +33,7 @@ import {
   signInWithApple,
   signInWithEmail,
   signOut,
+  signOutLocally,
   signUpWithEmail,
 } from '../authService';
 import type { Client } from '../authService';
@@ -80,12 +81,16 @@ beforeEach(() => {
 });
 
 describe('signUpWithEmail', () => {
-  test('forwards email and password and resolves ok with needsConfirmation false when a session comes back', async () => {
+  test('forwards email, password and locale and resolves ok with needsConfirmation false when a session comes back', async () => {
     const client = fakeClient();
 
-    const result = await signUpWithEmail('new@example.com', 'hunter22', asClient(client));
+    const result = await signUpWithEmail('new@example.com', 'hunter22', 'es', asClient(client));
 
-    expect(client.auth.signUp).toHaveBeenCalledWith({ email: 'new@example.com', password: 'hunter22' });
+    expect(client.auth.signUp).toHaveBeenCalledWith({
+      email: 'new@example.com',
+      password: 'hunter22',
+      options: { data: { locale: 'es' } },
+    });
     expect(result).toEqual({ ok: true, needsConfirmation: false });
   });
 
@@ -93,7 +98,7 @@ describe('signUpWithEmail', () => {
     const client = fakeClient();
     client.auth.signUp.mockResolvedValue({ data: { session: null }, error: null });
 
-    const result = await signUpWithEmail('new@example.com', 'hunter22', asClient(client));
+    const result = await signUpWithEmail('new@example.com', 'hunter22', 'en', asClient(client));
 
     expect(result).toEqual({ ok: true, needsConfirmation: true });
   });
@@ -105,17 +110,18 @@ describe('signUpWithEmail', () => {
       error: new AuthError('already registered', 422, 'user_already_exists'),
     });
 
-    const result = await signUpWithEmail('taken@example.com', 'hunter22', asClient(client));
+    const result = await signUpWithEmail('taken@example.com', 'hunter22', 'en', asClient(client));
 
     expect(result).toEqual({ ok: false, error: 'auth.error.emailInUse' });
   });
 
   test('falls back to the (mocked) lib/supabase client when none is passed', async () => {
-    const result = await signUpWithEmail('default-client@example.com', 'hunter22');
+    const result = await signUpWithEmail('default-client@example.com', 'hunter22', 'pt');
 
     expect(mockedDefaultClient.auth.signUp).toHaveBeenCalledWith({
       email: 'default-client@example.com',
       password: 'hunter22',
+      options: { data: { locale: 'pt' } },
     });
     expect(result).toEqual({ ok: true, needsConfirmation: false });
   });
@@ -201,6 +207,34 @@ describe('signInWithEmail before the email is confirmed', () => {
       ok: false,
       error: 'auth.error.emailNotConfirmed',
     });
+  });
+});
+
+describe('signOutLocally (after an account deletion)', () => {
+  test('signs out with the local scope only, leaving storage alone when it works', async () => {
+    const client = fakeClient();
+    const clearStoredAuth = jest.fn();
+
+    await signOutLocally(asClient(client), clearStoredAuth);
+
+    expect(client.auth.signOut).toHaveBeenCalledTimes(1);
+    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(clearStoredAuth).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['answers an error', (client: { auth: FakeAuth }) => client.auth.signOut.mockResolvedValueOnce({ error: new AuthError('x', 500, 'unexpected_failure') })],
+    ['throws', (client: { auth: FakeAuth }) => client.auth.signOut.mockRejectedValueOnce(new TypeError('Network request failed'))],
+  ])('when the local sign-out %s, clears the stored session and signs out locally again, never throwing', async (_label, fail) => {
+    const client = fakeClient();
+    fail(client);
+    const clearStoredAuth = jest.fn();
+
+    await expect(signOutLocally(asClient(client), clearStoredAuth)).resolves.toBeUndefined();
+
+    expect(clearStoredAuth).toHaveBeenCalledTimes(1);
+    expect(client.auth.signOut).toHaveBeenCalledTimes(2);
+    expect(client.auth.signOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
   });
 });
 

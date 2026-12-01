@@ -1,5 +1,10 @@
 import { Dimensions } from 'react-native';
 
+// A suite's first test pays its module loading (the whole route tree under `renderRouter`): cold and under CPU load
+// that passed Jest's default 5 s, while no test needs more than about 1 s warm. Jest reads `testTimeout` only from the
+// global config, so the app project sets it here (docs/testing.md#test-timing).
+jest.setTimeout(20_000);
+
 // jest.mock()'s factory can only reference globals (incl. `require`), not a module-scoped import: https://jestjs.io/docs/jest-object#jestmockmodulename-factory-options
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-localization', () => ({
@@ -119,9 +124,18 @@ jest.mock('expo-sqlite/kv-store', () => {
       removeItemSync: (key: string): void => {
         store.delete(key);
       },
+      getAllKeysSync: (): string[] => [...store.keys()],
     },
   };
 });
+
+// The file system and the share sheet are native: an in-memory cache directory whose files a suite can list, and a
+// share sheet that is available and settles at once.
+jest.mock('expo-file-system', () => require('./src/test/fileSystemMock'));
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(() => Promise.resolve(true)),
+  shareAsync: jest.fn(() => Promise.resolve()),
+}));
 
 // React Native's Jest preset reports a font scale of 2, so every suite would render the large-text
 // layouts; default to the standard text size and let a large-text test mock it explicitly.

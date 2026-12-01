@@ -184,6 +184,7 @@ enable_manual_linking = false
 minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
+# None on purpose: length over composition (docs/audits/security.md SEC-17).
 password_requirements = ""
 
 # Configure passkey sign-ins.
@@ -229,7 +230,9 @@ double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
 enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
-secure_password_change = false
+# On: a stolen live token from an older session cannot change the password without a nonce sent to the email
+# (docs/audits/security.md SEC-16). The hosted project's Auth setting must match.
+secure_password_change = true
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 # Number of characters used in the email OTP.
@@ -247,12 +250,13 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# The templates and subjects branch on `user_metadata.locale`, set at sign-up (docs/local-stack.md#auth-and-email).
 [auth.email.template.confirmation]
-subject = "Your Nimbo confirmation code"
+subject = '{{ if eq .Data.locale "es" }}Tu código de confirmación de Nimbo{{ else if eq .Data.locale "pt" }}Seu código de confirmação do Nimbo{{ else }}Your Nimbo confirmation code{{ end }}'
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.recovery]
-subject = "Your Nimbo password reset code"
+subject = '{{ if eq .Data.locale "es" }}Tu código para restablecer la contraseña de Nimbo{{ else if eq .Data.locale "pt" }}Seu código para redefinir a senha do Nimbo{{ else }}Your Nimbo password reset code{{ end }}'
 content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize email template
@@ -419,13 +423,19 @@ ANTHROPIC_BASE_URL = "http://host.docker.internal:54519"
 OPEN_METEO_URL = "http://host.docker.internal:54518"
 EXPO_PUSH_URL = "http://host.docker.internal:54518/--/api/v2/push"
 # Must match the Vault secret `monitor_secret` that supabase/seed.sql creates.
-MONITOR_SECRET = "local-only-not-a-secret"
+MONITOR_SECRET = "local-only-not-a-secret-local-only-not-a-secret"
 
 # The gateway verifies the caller's JWT before the function runs; the function reads `sub` from it.
 [functions.companion]
 verify_jwt = true
 
 [functions.push-claim]
+verify_jwt = true
+
+[functions.export-data]
+verify_jwt = true
+
+[functions.delete-account]
 verify_jwt = true
 
 # No session: a phone that signed out proves itself with its device secret instead (docs/api.md#push-unregister).

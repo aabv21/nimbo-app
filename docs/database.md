@@ -2,7 +2,7 @@
 
 The backend is Supabase (Postgres 17), run locally through the `db:*` scripts ([`local-stack.md`](local-stack.md)).
 This document covers what the migrations create: `public.profiles`, its policies and grants, the
-signup trigger, the consent RPCs, the tracking tables with their RPCs, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, and the hourly monitor's RPCs, receipts queue and job. Schema changes are new migration files in
+signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, and the hourly monitor's RPCs, receipts queue and job. Schema changes are new migration files in
 `supabase/migrations/`; a merged migration is never edited. The diagram [`diagrams/data-model.svg`](diagrams/data-model.svg) shows how the pieces relate, and [`architecture.md`](architecture.md#the-consent-model) explains why consent is RPC-only.
 
 ## `public.profiles`
@@ -25,10 +25,12 @@ the signup trigger. A client never inserts a row, so every client write is an up
 | `known_triggers` | `text[]` | `not null default '{}'`; every value must be a key of the triggers catalog, none repeated (`is_catalog_subset`) |
 | `track_period` | `boolean` | `not null default false`; client-writable |
 | `priority` | `text` | nullable; one of `fewer`, `triggers`, `overuse`, `logging` (narrowed by the onboarding_profile migration) |
-| `adult_confirmed_at`, `boundary_accepted_at` | `timestamptz` | nullable; set only by `accept_terms` |
+| `adult_confirmed_at`, `boundary_accepted_at` | `timestamptz` | nullable; set only by `accept_terms`, again when the terms version changes |
+| `terms_version` | `text` | nullable; the terms version last accepted; set only by `accept_terms` ([consent versions](#consent-versions)) |
 | `ai_consent_answered_at` | `timestamptz` | nullable; set by `set_ai_consent`, kept when the answer is no |
 | `ai_enabled` | `boolean` | `not null default false`; set only by `set_ai_consent` |
 | `ai_consent_at` | `timestamptz` | nullable; set when consent is given, cleared when it is withdrawn |
+| `ai_consent_version` | `text` | nullable; the AI consent version last answered, yes or no; set only by `set_ai_consent` |
 | `onboarding_completed_at` | `timestamptz` | nullable; not client-writable |
 | `created_at`, `updated_at` | `timestamptz` | `not null default now()`; `updated_at` is set by a trigger |
 
@@ -46,7 +48,7 @@ RLS is enabled. The migration revokes every default privilege on the table from 
 cannot be moved to another user. Update is granted on these columns only: `language`, `timezone`,
 `theme`, `reduce_motion`, `notify_start`, `notify_end`, `notify_daily_cap`, `lock_screen_detail`,
 `coarse_lat`, `coarse_lon`, `known_triggers`, `priority`, `track_period`. Updating any other column (every consent
-column, `condition`, `onboarding_completed_at`, `user_id`) fails with `42501`. Insert and delete are
+column and both consent versions, `condition`, `onboarding_completed_at`, `user_id`) fails with `42501`. Insert and delete are
 revoked outright, so they also fail with `42501` rather than silently matching no rows.
 
 ## Signup and update triggers
@@ -63,13 +65,30 @@ Every `security definer` function sets `search_path = ''`, qualifies every name,
 
 | Function | Contract |
 | --- | --- |
-| `accept_terms(p_adult boolean, p_boundary boolean) returns void` | Raises `22023` unless both arguments are true. Sets `adult_confirmed_at` and `boundary_accepted_at` to the server time where they are null, so a repeat call keeps the first timestamps. |
-| `set_ai_consent(p_enabled boolean) returns void` | Raises `22023` on null. Sets `ai_consent_answered_at` to the server time, `ai_enabled` to the answer, and `ai_consent_at` to the server time when true and null when false. |
-| `complete_onboarding() returns void` | Raises `22023` until `boundary_accepted_at` and `ai_consent_answered_at` are both set, then sets `onboarding_completed_at = coalesce(onboarding_completed_at, now())`, so a repeat keeps the first time. |
+| `accept_terms(p_adult boolean, p_boundary boolean, p_health boolean, p_version text, p_locale app_language) returns void` | Raises `22023` unless the three confirmations are true, `p_locale` is set and `p_version` is a `terms` row of `consent_texts`. Raises `22023` too when the stored `terms_version` is newer than `p_version` (no downgrade) or the caller has no profile row, before any event is written. Sets `terms_version = p_version`; sets `adult_confirmed_at` and `boundary_accepted_at` to the server time when the version changes, and only where they are null within the same version, so a repeat keeps the first timestamps. Inserts one `consent_events` row (`terms`, granted) per call. |
+| `set_ai_consent(p_enabled boolean, p_version text, p_locale app_language) returns void` | Raises `22023` on a null answer or locale, a `p_version` that is not an `ai` row of `consent_texts`, a grant (`p_enabled` true) when the stored `ai_consent_version` is newer than `p_version`, or no profile row, before any event is written. A withdrawal is never refused for its version: it turns the AI off and keeps the newer stored version (`greatest`). Sets `ai_consent_answered_at` to the server time, `ai_enabled` to the answer, `ai_consent_at` to the server time when true and null when false, and `ai_consent_version = p_version` on a yes and a no. Inserts one `consent_events` row with `granted = p_enabled`. |
+| `complete_onboarding() returns void` | Raises `22023` until `boundary_accepted_at`, `ai_consent_answered_at` and `terms_version` are all set, then sets `onboarding_completed_at = coalesce(onboarding_completed_at, now())`, so a repeat keeps the first time. |
 | `keep_alive() returns timestamptz` | `security invoker`, reads no table, answers the server time. The only function `anon` may execute; it lets a scheduled call keep a free hosted project from pausing. |
 
 Both consent functions raise `42501` when there is no signed-in user. The client never writes a
-consent timestamp, so a timestamp cannot be forged or back-dated.
+consent timestamp, version or event, so none can be forged or back-dated. The two-argument `accept_terms` and the
+one-argument `set_ai_consent` were dropped by the consent_versions migration, so an older build fails instead of
+recording an unversioned consent.
+
+## Consent versions
+
+`20261130120000_consent_versions.sql` makes consent provable: which text each user accepted, when and in which
+language ([`architecture.md`](architecture.md#the-consent-model)).
+
+| Table | Columns | Access |
+| --- | --- | --- |
+| `consent_texts` | `kind` (`terms` or `ai`), `version` (a `YYYY-MM-DD` date), `published_at date`; primary key `(kind, version)` | RLS on; `consent_texts_select_all` lets `authenticated` read every row; no client write; `anon` nothing. Seeded with `('terms', '2026-12-01')` and `('ai', '2026-12-01')`. |
+| `consent_events` | `id uuid`, `user_id` (references `auth.users`, `on delete cascade`), `kind`, `version` (foreign key to `consent_texts`), `locale app_language`, `granted boolean`, `created_at`; indexes `(user_id, created_at)` and `(kind, version)` (the foreign key's, added by the database audit) | RLS on; `consent_events_select_own` with `(select auth.uid())`; select granted to `authenticated`, every write revoked; written only by the two consent RPCs. |
+
+A new text version is one migration that inserts its `consent_texts` row, plus the matching constant in
+`src/account/consent.ts` (`TERMS_VERSION`, `AI_CONSENT_VERSION`); the app's gate then asks every user with an older
+version again. `consent_events` is append-only and lives as long as the account: it is the proof of each answer,
+including every switch of the AI in Profile.
 
 ## Tracking tables
 
@@ -158,7 +177,8 @@ An authenticated caller asking about another user gets `42501`; the service role
 counter per user, day and `public.quota_kind` (`companion`, `dictation`, and `screen`, added alone by
 `20261128120200_screen_quota.sql` since a new enum value cannot be used in the transaction that adds it), with primary key `(user_id, day, kind)`, `count >= 0`
 and `on delete cascade` from `auth.users`. RLS is on with no policy, and every privilege is revoked from `anon` and
-`authenticated`, so a client can neither read nor write a counter.
+`authenticated`, so a client can neither read nor write a counter. Counters are kept 30 days
+([account deletion and export](#account-deletion-and-export)); `export-data` reads them with the service role.
 
 `consume_quota(p_user_id uuid, p_kind public.quota_kind, p_limit integer, p_day date) returns boolean` is `security definer`
 with `search_path = ''`, revoked from `public`, `anon` and `authenticated` and granted to `service_role` only: the Edge
@@ -210,7 +230,7 @@ hourly monitor will). Revoked from `public` and `anon`, granted to `authenticate
 
 ## Pressure forecast cache
 
-`20261129120100_weather_cache.sql` adds the shared cache of pressure forecasts, the daily prune of the server-only
+`20261129120100_weather_cache.sql` adds the shared cache of pressure forecasts, the prune of the server-only
 caches, and the `pg_cron` extension (created in `pg_catalog`; its objects live in the `cron` schema, and its schedules
 are in GMT).
 
@@ -218,7 +238,7 @@ are in GMT).
 | --- | --- |
 | `public.weather_cache` | `location_key text` (the one-decimal cell, `'4.6,-74.1'`; a check on `^-?[0-9]{1,2}\.[0-9],-?[0-9]{1,3}\.[0-9]$` refuses anything else with `23514`), `fetched_at timestamptz` default `now()` (the functions write the UTC hour of the fetch, the forecast's first hour), `payload jsonb` (`{ hours, hPa }`, the forecast `_shared/weather.ts` parsed). Primary key `(location_key, fetched_at)`, which the read's filter on the cell uses. No user id: one row serves everyone in the cell. RLS is on with no policy and every privilege is revoked from `anon` and `authenticated`, so only the service role reads or writes it. |
 | `prune_expired_caches() returns void` | `security definer`, `search_path = ''`, owned by `postgres`, revoked from `public`, `anon` and `authenticated`. Deletes `weather_cache` rows over 2 days old (the functions read a forecast for 3 hours at most) and the `cron.job_run_details` of the jobs `prune-expired-caches` and `monitor` over 7 days old (pg_cron never deletes its run history). A later migration that adds a cache redefines it with its own delete. |
-| Job `prune-expired-caches` | `cron.schedule('prune-expired-caches', '17 3 * * *', 'select public.prune_expired_caches()')`: daily at 03:17 GMT. Scheduling under the same name again replaces the job. |
+| Job `prune-expired-caches` | `cron.schedule('prune-expired-caches', '17 * * * *', 'select public.prune_expired_caches()')`: hourly at :17 since the database audit (daily at 03:17 GMT before it), so each period the privacy policy states holds to the hour. Scheduling under the same name again replaces the job. |
 
 Edge Functions reach the cache only through `pressureFor` (`supabase/functions/_shared/weather.ts`): it reads the newest
 row for the cell no older than the age it is given (`weather_cache?location_key=eq.<cell>&fetched_at=gte.<cutoff>&order=fetched_at.desc&limit=1`),
@@ -261,7 +281,7 @@ its per-notice preferences: a row means "this phone gets the signal pushes", and
 | --- | --- |
 | `public.push_tokens` | `user_id uuid` (default `auth.uid()`, cascade from `auth.users`), `token text` (`^(ExponentPushToken\|ExpoPushToken)\[.+\]$`, at most 255 characters), `platform text` (`ios` or `android`), `updated_at timestamptz` (stamped with `clock_timestamp()` by the `push_tokens_stamp` trigger on insert and on a change of token, platform or secret), `device_secret_hash text` (SHA-256 hex of the phone's own random secret, `^[0-9a-f]{64}$`). Primary key `(user_id, token)`, plus an index on `token` (the server deletes a dead token, takes a token over and claims it by the token alone). RLS: read-own `select` and delete-own `delete`, both on `(select auth.uid())`. `anon` has nothing; `authenticated` has `select` on every column but `device_secret_hash`, and `delete`; a direct insert or update is `42501`. |
 | `register_push_token(p_token text, p_platform text, p_device_secret text) returns void` | `security definer`, `search_path = ''`, granted to `authenticated` only. `42501` without a session; `22023` for a bad token, platform, or a secret that is not 32 to 128 hex characters. Under a per-token advisory lock: another account's row for the token under a different secret is `42501` (someone who only knows the token); the same secret (that phone, a new account) deletes the other accounts' rows and takes the token over; the caller's own row may change secret. |
-| `public.push_claims` | One reclaim per `(token, user_id)`: `code_hash` and `nonce_hash` (SHA-256 hex), `expires_at` (10 minutes), `attempts` 0–5. RLS on, every privilege revoked from `anon` and `authenticated`. |
+| `public.push_claims` | One reclaim per `(token, user_id)` (the token at most 255 characters, as in every server copy of a token since the database audit): `code_hash` and `nonce_hash` (SHA-256 hex), `expires_at` (10 minutes), `attempts` 0–5. RLS on, every privilege revoked from `anon` and `authenticated`. |
 | `public.push_claim_starts` | Every claim start that sent a code (`token`, `user_id`, `started_at`), for the limits; indexes on `(user_id, started_at)` and `(token, started_at)`. RLS on, no client privilege. |
 | `start_push_claim(p_user_id, p_token, p_code_hash, p_nonce_hash) returns boolean` | Service role only. False for a token nobody holds or the caller's own (not counted), and past the limits: one start per token and account per 10 minutes, 5 per account per hour, 6 distinct accounts per token per hour. Else stores the hashes and answers true. |
 | `push_claim_attempt(p_user_id, p_token, p_nonce_hash) returns text` | Service role only. Spends one attempt on the caller's unexpired claim with that nonce and answers the code's hash for a constant-time compare in the function; null when there is nothing to attempt. |
@@ -280,7 +300,7 @@ extension (in `extensions`; its objects live in the `net` schema) and the hourly
 
 | Object | Contract |
 | --- | --- |
-| `private.is_time_zone(p text) returns boolean` | `stable`, `search_path = ''`, no client execute. True for `UTC`, `GMT` and an `Area/Location` name that `pg_timezone_names` lists, except its `posix/` and `right/` copies. Abbreviations and POSIX rules (`EST`, `EST5EDT`, `UTC+3`) are listed or parse in `AT TIME ZONE` but name no place, so they are false. Not a `CHECK`: the list changes with tzdata. |
+| `private.is_time_zone(p text) returns boolean` | `stable`, `search_path = ''`, no client execute. True for `UTC`, `GMT` and an `Area/Location` name that `pg_timezone_names` lists, except its `posix/` and `right/` copies. Abbreviations and POSIX rules (`EST`, `EST5EDT`, `UTC+3`) are listed or parse in `AT TIME ZONE` but name no place, so they are false. Not a `CHECK`: the list changes with tzdata. Each call reads the server's zone list (about 5 ms), so a check over many rows joins `pg_timezone_names` once instead of calling it per row ([database audit](audits/database.md) DB-08). |
 | Trigger `profiles_check_timezone` | `before insert or update of timezone` on `profiles`, through `profiles_check_timezone()` (`security definer`, since clients have no usage on `private`): a zone that is not null and fails `is_time_zone` raises `22023` `timezone: not an IANA zone name`. The migration first sets every stored zone that fails the check to null, so the phone sends its zone again. The app reads `22023` as `invalid` and does not resend a refused zone until the device zone changes ([`app.md`](app.md#profile-srcprofile)). |
 | `public.push_tickets` | `ticket_id text` primary key (1 to 100 characters), `token text`, `user_id uuid` (cascade from `auth.users`), `created_at timestamptz default now()`; indexes on `created_at` (the receipts read) and `user_id` (the cascade). RLS on with no policy and every privilege revoked from `anon` and `authenticated`: only the service role touches it. |
 | `monitor_targets()` | Every profile with a zone and `onboarding_completed_at`, ordered by `user_id` (the function pages it with `order=user_id`, `limit` and `offset`), whatever the time: the window only decides whether to push. Columns `user_id, timezone, notify_start, notify_end, notify_daily_cap, lock_screen_detail, language, coarse_lat, coarse_lon, known_triggers`; `known_triggers` lets a run start the forecasts its users need before it reaches them. |
@@ -304,19 +324,70 @@ and `claim_signal_push` checks the same, so the newest such row must outlive the
 one row per user. The cost: a stretch whose dated key was never pushed (a cap of 0 for months) and that follows an older
 pushed one is not pushed as `quiet:never` either, which errs on the side of fewer pushes.
 
+## Account deletion and export
+
+`export-data` and `delete-account` need no table of their own ([`api.md`](api.md#export-data)). Deletion is Auth's admin
+delete of the `auth.users` row; every `public` table with a `user_id` has an `on delete cascade` foreign key to it, so the
+rows go in the same statement. Those tables are exactly 14: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
+`agent_notes`, `entitlements`, `usage_counters`, `signals`, `push_tokens` and `consent_events`, which `export-data`
+exports, and `push_claims`, `push_claim_starts` and `push_tickets`, which it leaves out (transient security and delivery
+data). `doses.medication_id` references `medications` with NO ACTION, not cascade: its check runs at the end of the
+statement, after the cascade has removed the doses too, so the deletion succeeds; RESTRICT would refuse it.
+`consent_events` cascade too: consent records are kept as long as the account, and the policy says so.
+
+`supabase/tests/account.test.sql` pins all of it. A query over `pg_constraint` finds no `public` table with a `user_id`
+lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 14 names of its `pinned_user_tables`
+list; every `public` foreign key to `auth.users` (an `owner_id`, a second key) must cascade and sit on a pinned table; and
+deleting a user with a row in every table leaves none of theirs and every row of another user. `export-data`'s unit test
+reads `pinned_user_tables` from that file and requires `EXPORTED_TABLES` plus `EXCLUDED_TABLES` to equal it, so the two
+lists cannot drift: a new user table fails pgTAP until it is pinned, then the unit test until the function exports or
+excludes it.
+
+`20261130120100_account_data.sql` changes two functions:
+
+| Function | Change |
+| --- | --- |
+| `prune_expired_caches()` | Redefined with the earlier deletes unchanged, plus `usage_counters` whose `day` is over 30 days before today's UTC date. |
+| `save_signals(…)` | Redefined unchanged but for one exception block: when the upsert breaks `signals_user_id_fkey` (read with `get stacked diagnostics … constraint_name`), because the account was deleted after the monitor read its targets, it answers no rows instead of raising, so the run counts no failure; any other foreign key error is raised again. `claim_signal_push` then finds no token and nothing is sent. |
+
+Not in the cascade: `auth.audit_log_entries`, Auth's own log, which is not linked to the user and keeps the email; the
+privacy policy discloses it as the sign-in security logs.
+
+## Database audit
+
+`20261130120300_database_audit.sql` applies the database audit's fixes ([`audits/database.md`](audits/database.md)):
+
+| Change | Why |
+| --- | --- |
+| Index `consent_events (kind, version)` | Every foreign key has an index on its leading columns, so a change to `consent_texts` never scans the history. |
+| `revoke all on sequence push_claim_starts_id_seq from anon, authenticated` | Supabase's default privileges grant every new sequence to the API roles; no client touches the table. |
+| Checks `char_length(token) between 1 and 255` on `push_claims`, `push_claim_starts` and `push_tickets` | Server-only copies of a push token, bounded like `push_tokens.token`. |
+| `private.to_text_array` returns `'{}'::text[]` | `supabase db lint` (plpgsql_check) flagged the untyped literal; the behavior is unchanged. |
+| Job `prune-expired-caches` hourly at :17 | A claim start must live an hour for `push-claim`'s limits, so with an hourly run it is gone within two, the period the policy states; every other period holds to the hour. |
+
+`pnpm db:lint` (`supabase db lint --local --level warning --fail-on warning`) runs in CI's Database job.
+
 ## Tests
 
-pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `tracking.test.sql` (106), `onboarding_profile.test.sql` (13), `entitlements.test.sql` (29), `quota.test.sql` (20), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53) and `monitor.test.sql` (53). `profiles.test.sql` covers
+pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (13), `entitlements.test.sql` (29), `quota.test.sql` (20), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (53), `account.test.sql` (17), `api_audit.test.sql` (41) and `database_audit.test.sql` (20). `profiles.test.sql` covers
 the signup row and its defaults, own-row visibility, the update grants and each refused column,
 both RPCs including the repeat and withdrawal cases, the value checks, function privileges for
-`anon` and `authenticated`, and the refused insert and delete. `tracking.test.sql` covers RLS and the refused direct writes on the four tables, each RPC's idempotency, patch semantics (including a moved start, a start after the end as `23514`, times ten minutes ahead stored as now, a clamped start stopping at the stored end, and times two days ahead as `22023`), ownership (`P0002`), catalog and range errors, and `anon` privileges. `onboarding_profile.test.sql` covers `complete_onboarding`, the trigger catalog check, the priorities and `track_period`. `entitlements.test.sql` covers own-row reads, the `updated_at` trigger, each refused write, the boundary at exactly now, `service_role`, the grant and purchase time cases (an expired purchase beside a grant and the reverse), the `42501` for another user, and `anon`. `quota.test.sql` covers the 41st `companion` call refused, `dictation` counted apart, another user's own budget, the day rule (a day three days off and a null day count on the UTC day, one day ahead gets its own counter), a zero or null limit, RLS with no policy, and no execute or select for `anon` or `authenticated`. `companion_data.test.sql` covers the relief checks on `helped` and `did_not_help`, `debriefed` stamping once (a repeat keeps an earlier stamp) and `false` clearing it, a non-boolean `debriefed` as `22023`, a replayed debrief, `set_dose_helped` set, repeated, cleared by omitting `p_helped` and refused on another user's dose, `agent_notes` read-own and its refused direct writes, the 200-character, blank and control-character notes, the 21st note, `delete_agent_note` leaving another user's note, the signed-out `42501`s and `anon`. `record_inputs.test.sql` covers the caller's own episodes, check-ins, doses and medications
+`anon` and `authenticated`, and the refused insert and delete. `consent.test.sql` covers both consent tables (RLS, the seeded versions, the
+version and kind checks, the history index), the dropped old signatures, the RPCs' `security definer` and empty
+`search_path`, every refused `accept_terms` (a missing box, an unpublished version, no locale) leaving no version and no
+event, one event per call, the stamps kept within a version and set again for a new one, a downgrade refused for terms and for an AI grant with
+the newer version kept and no event, an AI withdrawal under an older version accepted (the AI off, the newer version
+kept, one event naming the older text), a caller with no profile row refused with no event, `set_ai_consent`'s version on a
+decline and its refusals (a terms-only version included), another user's history hidden, every refused client write to
+the history, the texts and both version columns, `complete_onboarding` refusing stamps without a version, `anon`, and
+the cascade on user delete. `tracking.test.sql` covers RLS and the refused direct writes on the four tables, each RPC's idempotency, patch semantics (including a moved start, a start after the end as `23514`, times ten minutes ahead stored as now, a clamped start stopping at the stored end, and times two days ahead as `22023`), ownership (`P0002`), catalog and range errors, and `anon` privileges. `onboarding_profile.test.sql` covers `complete_onboarding`, the trigger catalog check, the priorities and `track_period`. `entitlements.test.sql` covers own-row reads, the `updated_at` trigger, each refused write, the boundary at exactly now, `service_role`, the grant and purchase time cases (an expired purchase beside a grant and the reverse), the `42501` for another user, and `anon`. `quota.test.sql` covers the 41st `companion` call refused, `dictation` counted apart, another user's own budget, the day rule (a day three days off and a null day count on the UTC day, one day ahead gets its own counter), a zero or null limit, RLS with no policy, and no execute or select for `anon` or `authenticated`. `companion_data.test.sql` covers the relief checks on `helped` and `did_not_help`, `debriefed` stamping once (a repeat keeps an earlier stamp) and `false` clearing it, a non-boolean `debriefed` as `22023`, a replayed debrief, `set_dose_helped` set, repeated, cleared by omitting `p_helped` and refused on another user's dose, `agent_notes` read-own and its refused direct writes, the 200-character, blank and control-character notes, the 21st note, `delete_agent_note` leaving another user's note, the signed-out `42501`s and `anon`. `record_inputs.test.sql` covers the caller's own episodes, check-ins, doses and medications
 (archived included), `hasLocation` turning true once an area is saved, another user's id giving empty lists and a null zone, the
 `p_since` cut (an ended attack before it dropped, an open one kept, an older dose dropped, the check-in day before kept), no
 `coarse_lat` or `coarse_lon` key or value in the output, `anon` refused and `service_role` granted. `weather_cache.test.sql` covers
 RLS on with no policy, the primary key, `anon` and `authenticated` refused a select, insert or delete (and `authenticated` an
 update) while the service role reads and writes, the key check (`'4.62,-74.1'`, `'4,-74'` and a prefixed key are `23514`; the
 widest cells fit), the prune (a forecast 3 days old goes, one 1 day old stays; run history over 7 days old goes for
-`prune-expired-caches` and `monitor` but not another job), the one job at `17 3 * * *`, and the function's definer,
+`prune-expired-caches` and `monitor` but not another job), the one job at `17 * * * *`, and the function's definer,
 `search_path` and refused execute for `public`, `anon` and `authenticated`. `signals.test.sql` covers RLS on with only the
 read-own policy, both indexes, user A reading only A's rows (B's not even by its id), refused inserts, updates and deletes
 for `authenticated` and refused selects and inserts for `anon`, the service role inserting and stamping a push, a second
@@ -341,7 +412,19 @@ minutes old but not 5 minutes or 25 hours, forgotten once checked), `push_ticket
 monitor function refused to `anon` and `authenticated`, granted to the service role and a definer with an empty
 `search_path`, `request_monitor()` owned by `postgres`, without the Vault secrets doing nothing and with them posting once with the header and the
 30 s timeout, the job at `5 * * * *`, and the prune (signals 30 days stale go, pushed or not, but the newest pushed quiet
-stretch stays; tickets over 2 days old go).
+stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 14 user tables, every foreign key to `auth.users` cascading from a pinned table,
+`doses` → `medications` staying NO ACTION, a deletion of a user with doses on a medication, an open episode and a row in
+every table leaving none of theirs and all of another user's, `save_signals` for a deleted user answering and storing
+nothing while another foreign key error (a probe key added in the test's transaction) still raises `23503` (still
+service-role only, a definer with an empty `search_path`), and the prune of `usage_counters` (31 days old
+goes, 30 and 29 stay) with the prune's definer, grants and comment. `database_audit.test.sql` lists, for each rule of the
+[database audit](audits/database.md), the objects that break it and requires none: RLS and a primary key on every table,
+policies `to authenticated` calling `auth.uid()` only inside a select, `search_path = ''` on every function in `public` and
+`private`, no function executable by `PUBLIC`, `anon` executing only `keep_alive` and `authenticated` nothing in `private`, an
+index on every foreign key's leading columns, no sequence privilege for a client, no `anon` table or column privilege, no client
+write but the profile settings and `push_tokens` deletes, no `timestamp without time zone`, every text column bounded by a check
+or a foreign key but the two consent versions, the two jobs as `postgres` with the prune hourly, a row past and a row inside
+each period the privacy policy states, the typed `to_text_array`, and `signals.kind` bounded by one check listing exactly the seven signal kinds.
 
 ## New table checklist
 
@@ -352,9 +435,12 @@ API until these close it:
 - `alter table … enable row level security`.
 - Policies `to authenticated` that compare against `(select auth.uid())`, not a bare `auth.uid()`. An `update` policy has both `using` and `with check`.
 - No policy the app does not need: a missing policy is a denial.
-- `revoke all on <table> from anon, authenticated`, then grant back the exact privileges and columns the client needs.
+- `revoke all on <table> from anon, authenticated`, then grant back the exact privileges and columns the client needs. An identity or serial column's sequence gets the same revoke.
 - `revoke execute on function <fn> from public, anon, authenticated` for every new function, including trigger functions; grant `execute` back only to the role that calls it.
 - `security definer` functions set `search_path = ''` and qualify every name.
-- An index on the column that per-user queries filter by, unless it is already the primary key or leads another index.
+- An index on the column that per-user queries filter by, unless it is already the primary key or leads another index, and one on the leading columns of every foreign key (the cascade from `auth.users` and any other).
+- A `check` bounding every `text` column's length or values, or a foreign key; an instant is `timestamptz`.
+- A retention period goes into `prune_expired_caches()` and the three privacy policies together.
 - A pgTAP test for the policies, grants and constraints, including that user A cannot read or change user B's rows.
-- `pnpm db:types`, and commit the generated types (CI fails on drift).
+- With a `user_id` or any other key to `auth.users`: `on delete cascade`, the name in `account.test.sql`'s `pinned_user_tables`, and an entry in `export-data`'s `EXPORTED_TABLES` (and its read) or `EXCLUDED_TABLES` ([account deletion and export](#account-deletion-and-export)).
+- `pnpm db:types`, and commit the generated types (CI fails on drift); `pnpm db:lint` clean. `database_audit.test.sql` and `api_audit.test.sql` fail until the rules above hold.

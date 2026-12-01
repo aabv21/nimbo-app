@@ -3,15 +3,15 @@
 This page covers where Nimbo runs, what each part does, how the app decides which screen to show,
 how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
 the red-flag paths, the companion and its guards, the overuse guard, the insights, the signals and the hourly monitor,
-Today's companion note, the weather, push notifications, reminders, premium, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that later waves
-add are drawn as planned and marked that way.
+Today's companion note, the weather, push notifications, reminders, premium, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
+the owner's setup are drawn dashed.
 
-![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, and talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister) with the user's token, and to Apple and Google for native sign-in; companion reads the caller's rows with the caller's JWT and calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the email relay and a GitHub Actions keep-alive call are planned](diagrams/system-context.svg)
+![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
 
 System context: [interactive page](diagrams/system-context.html) · [source](diagrams/system-context.json)
 
-The diagram tool [archify](https://github.com/tt-a1i/archify) generates the six diagrams on this
-page from their JSON sources; [Regenerating the diagrams](#regenerating-the-diagrams) shows how.
+The diagram tool [archify](https://github.com/tt-a1i/archify) generates the six diagrams in this
+document from their JSON sources (the crisis-logging, companion-message and monitor-run sequences sit in their sections); [Regenerating the diagrams](#regenerating-the-diagrams) shows how.
 Each interactive page adds search, focus and both color themes; open it in a browser.
 
 ## What the system does and where it runs
@@ -34,8 +34,13 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
   mock on the host.
 - **The push service.** Expo's push service sends the monitor's pushes on to FCM (Android) and APNs (iOS)
   ([Push notifications](#push-notifications)). Locally it is a mock on the host.
-- **Planned services.** An email relay for the hosted project and a daily GitHub Actions call to
-  `keep_alive()` so a free project is not paused.
+- **The email provider.** Brevo's SMTP sends Auth's confirmation and reset codes on the hosted project (the owner sets it
+  up, [`owner-session.md`](owner-session.md#3-after-the-merges-the-supabase-project)); locally Mailpit catches them.
+- **The policy site.** The privacy policy in English, Spanish and Portuguese is published on GitHub Pages from a public
+  repository of its own (`POLICY_BASE_URL` in `src/account/consent.ts`); the app opens it in the browser.
+- **The keep-alive.** `.github/workflows/keepalive.yml` calls `keep_alive()` once a day with the anon key, so a free
+  project is not paused after a week without activity; it only logs a notice until the owner sets the repository
+  variables `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
 
 ## What each component does
 
@@ -45,8 +50,8 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 | Local store and outbox | Phone | `nimbo.db`: mirrors of the four tracking tables, which every screen reads, the queue of RPC calls that carries each change to the server, and the companion chat, kept only on this phone ([Health data offline](#health-data-offline)). |
 | Local reminders | Phone | Preventive medication reminders scheduled on the phone, with no server ([Reminders and lock-screen privacy](#reminders-and-lock-screen-privacy)). |
 | Auth | Supabase | Email and password with a 6-digit email code to confirm and to reset, and Sign in with Apple and Google through native ID tokens. |
-| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs, the tracking tables `episodes`, `medications`, `doses` and `checkins` (with the debrief columns), `entitlements`, `agent_notes` and `usage_counters` ([`database.md`](database.md)). |
-| `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns and the onboarding stamp; they stamp the server clock. |
+| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses` and `checkins` (with the debrief columns), `entitlements`, `agent_notes` and `usage_counters` ([`database.md`](database.md)). |
+| `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns, the consent versions and history, and the onboarding stamp; they stamp the server clock. |
 | Tracking RPCs | Postgres | The nine `security definer` writers of the tracking tables (`set_dose_helped` included), called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
 | `save_agent_note`, `delete_agent_note` | Postgres | The only writers of the agent's notes, at most 20 per user ([`database.md`](database.md#companion-data)). |
 | `consume_quota` | Postgres | Spends one AI unit per user, local day and kind; only the service role may call it ([`database.md`](database.md#ai-quotas)). |
@@ -55,15 +60,17 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 | Condition pack | Shared code | The migraine catalogs, medication classes, overuse limits, red flags, emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions. |
 | `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
 | `push-claim`, `push-unregister` | Edge Functions | Reclaim a push token another account holds, by a code pushed to it; forget a token after a sign-out, with the device secret ([Push notifications](#push-notifications)). |
+| `export-data`, `delete-account` | Edge Functions | Answer everything the server keeps about the caller as one JSON file, read with their token (the service role only for `usage_counters`); delete the caller's auth user, whose cascade removes every row of theirs ([`api.md`](api.md#export-data), [`database.md`](database.md#account-deletion-and-export)). |
 | `monitor` | Edge Function | Every hour, from `pg_cron`: Expo's receipts, then each user's signals computed, stored and at most one neutral push sent ([Signals and the monitor](#signals-and-the-monitor)). |
 | Insights and signal rules | Shared code | `_shared/insights.ts` and `_shared/signals.ts`, pure, run on the phone over the mirror and on the server over `record_inputs` ([Insights](#insights)). |
 | Open-Meteo, Expo push | External | The pressure forecast and the push relay to FCM and APNs, called only by `monitor` (and `push-claim` for its code push). |
 | Anthropic, TypeSafe | External | Claude Sonnet 5.5 and Haiku 5.5, and Jev, called only by `companion` with the function's secrets ([`ai.md`](ai.md)). |
-| Email relay, keep-alive workflow | Planned | Not built yet. |
+| Brevo SMTP, GitHub Pages | External | Auth's email codes on the hosted project; the published privacy policy. Both are owner setup ([`owner-session.md`](owner-session.md)). |
+| Keep-alive workflow | GitHub Actions | `keepalive.yml`: a daily `POST /rest/v1/rpc/keep_alive` with the anon key, from the repository variables. |
 
 ## Data model
 
-![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates thirteen settings columns of profiles directly and records consent and the end of onboarding only through the profile RPCs, which stamp the server time; it writes episodes, doses, medications and checkins only through the nine tracking RPCs that the outbox calls, set_dose_helped included, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row; the note RPCs write agent_notes; the companion function spends AI units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches deletes old tickets, signals and cached forecasts daily](diagrams/data-model.svg)
+![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates thirteen settings columns of profiles directly and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications and checkins only through the nine tracking RPCs that the outbox calls, set_dose_helped included, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row; the note RPCs write agent_notes; the companion function spends AI units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims and cached forecasts); export-data reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
 
 Data model: [interactive page](diagrams/data-model.html) · [source](diagrams/data-model.json)
 
@@ -83,11 +90,14 @@ it. This wave adds `signals` (one row per user and cause key, read by its owner,
 `push_tokens` (written only through `register_push_token` with the device secret, with `push_claims` and
 `push_claim_starts` behind `push-claim`), and the server-only `weather_cache` and `push_tickets`. `record_inputs`
 reads a user's records for the rules, and `profiles_check_timezone` refuses a zone `private.is_time_zone` does not
-know. The columns, policies, grants and RPC contracts are in [`database.md`](database.md).
+know. `consent_texts` lists the published consent versions and `consent_events` keeps every answer
+([The consent model](#the-consent-model)). Every table with a `user_id` cascades from `auth.users`, which is how
+`delete-account` removes an account ([Privacy and data rights](#privacy-and-data-rights)). `prune_expired_caches()` runs
+hourly at minute 17. The columns, policies, grants and RPC contracts are in [`database.md`](database.md).
 
 ## Sign-in and the gate
 
-![Gate flow: on launch the stored session and cached profile feed nextRoute, which sends the app to the loading view (retry or sign out) when the profile is unknown, to the intro on a phone that never showed it and then to the sign-in group, to the boundary and AI consent screens while either is unanswered, then through the setup steps, whose last step queues complete_onboarding in the outbox and stamps the profile on the phone, and to Today once everything is answered](diagrams/gate-flow.svg)
+![Gate flow: on launch the stored session and cached profile feed nextRoute, which sends the app to the loading view (retry or sign out) when the profile is unknown, to the intro on a phone that never showed it and then to the sign-in group, to the boundary screen while the terms are unanswered or answered to an older text (three boxes, the health-data consent included; a returning user also sees an emergency call row), to the AI consent screen while it is unanswered, then through the setup steps, whose last step queues complete_onboarding in the outbox and stamps the profile on the phone, and to Today once everything is answered; on Today a newer AI text turns the AI off on the phone and registers /ai-consent until the user answers](diagrams/gate-flow.svg)
 
 Gate flow: [interactive page](diagrams/gate-flow.html) · [source](diagrams/gate-flow.json)
 
@@ -100,8 +110,8 @@ returns one of seven routes:
 | Status `loading`, or signed in with no readable profile | `/loading` |
 | Signed out on a phone that never showed the intro | `/intro` |
 | Signed out | `/sign-in` |
-| `adultConfirmedAt` or `boundaryAcceptedAt` is null | `/welcome/boundary` |
-| `aiConsentAnsweredAt` is null | `/welcome/ai-consent` |
+| `adultConfirmedAt` or `boundaryAcceptedAt` is null, or `termsVersion` is null or older than `TERMS_VERSION` | `/welcome/boundary` |
+| `aiConsentAnsweredAt` is null, or before onboarding ends the AI is on and `aiConsentVersion` is null or older than `AI_CONSENT_VERSION` | `/welcome/ai-consent` |
 | `onboardingCompletedAt` is null (the setup steps) | `/welcome/triggers` |
 | Everything answered | `/today` |
 
@@ -123,16 +133,49 @@ answered, not skipped, and each setup step moves on with its own buttons.
 An unreadable profile is not an unanswered consent, so a signed-in user whose profile cannot be
 read stays on loading and never sees the consent screens.
 
+Versions are dates and compare as text (`needsTermsConsent` and `needsAiReconsent` in `src/account/consent.ts`); a
+stored version newer than the build's (accepted on a newer build) is never asked again, and the server refuses to
+record an older one. The two kinds are asked again differently:
+
+- **Terms** stay a gate for everyone, onboarded or not: a newer terms text sends the user to the boundary screen
+  before anything else. Accepting needs the network, so the first launch after a terms bump needs a connection once;
+  until then no other screen is registered, urgent care and the free-text fields that lead to it included, so the
+  boundary screen itself shows an emergency call row (the region's number, as urgent care dials it) while it asks
+  again. A first-time boundary does not: no access the user had is behind it.
+- **AI**, once onboarding is done, is never a gate, so it cannot lock anyone out offline. While a newer AI text awaits
+  an answer the AI is off on the phone (`aiActive`): Today, crisis mode and dictation behave as with the AI off; the
+  Companion tab, Today's AI card and Profile say it is paused and open the same consent screen at `/ai-consent`, a
+  route registered only while that answer is due. Profile's switch keeps showing the stored answer, so a withdrawal
+  works at any time, and the server always accepts one, even under an older text. A user with the
+  AI off answers no new AI text: nothing is shared with the AI providers.
+
+The `companion` function checks only `ai_enabled`; the version is enforced in the app, which sends nothing to it while
+an AI re-consent is pending.
+
 The sign-up path: sign up, then the code screen (`confirm-email`). Signing in with an unconfirmed
 address leads to the same screen, which then says no code is on its way yet and leads with sending one. A password reset uses the `reset` screen
 with its own code.
 
 ## The consent model
 
-Three answers are recorded on the profile: the adult confirmation and the boundary acceptance
-(both required, stamped together by `accept_terms`), and the AI answer (`set_ai_consent`), which
-stores the answer apart from the question having been asked, so a "no" is remembered and not asked
-again. Declining AI leaves the app complete: `visibleTabs` in `src/profile/tabs.ts` drops the
+Two consents are recorded on the profile. The boundary screen's terms consent has three required boxes: 18 or
+older, not a medical device, and storing health data. The health-data box sits apart under its own header, because
+health data is sensitive data that needs specific, highlighted consent (LGPD art. 11), and the screen links to the
+privacy policy (`policyUrl(locale)`, opened in the browser). `accept_terms` stamps the answer. The AI consent
+(`set_ai_consent`) stores the answer apart from the question having been asked, so a "no" is remembered and not asked
+again; its screen names the processors and the transfer to the United States and links to the policy's AI section, and
+the notifications step says that a push goes through Expo and Google in the United States.
+
+Each answer carries the version of the text the user read and the app's language. The server refuses a version it has
+not published (`consent_texts`), keeps the version on the profile (`terms_version`, `ai_consent_version`), sets the
+terms stamps again when the version changes, and appends every answer, the Profile switch's included, to
+`consent_events`: the profile keeps only the latest answer, the history proves each one (LGPD art. 8). The version
+strings live in `src/account/consent.ts`; the tables and contracts are in [`database.md`](database.md#consent-versions).
+The policy itself is [`privacy-policy.md`](privacy-policy.md) (with [`.es.md`](privacy-policy.es.md) and
+[`.pt.md`](privacy-policy.pt.md)); its "Version" date is `TERMS_VERSION`, and its section anchors include every
+`PolicySection` the app links to, which `scripts/__tests__/policy-check.test.ts` and `pnpm policy:check` check.
+Server-side, consent versions are not enforced in v1.0.0: the phone's gate is the only check, and before a second consent version ships `monitor_targets` gains a `terms_version` filter and the companion an `ai_consent_version` >= current check.
+A boundary screen opened for a newer text says so above the boxes (`boundary.updated`). Declining AI leaves the app complete: `visibleTabs` in `src/profile/tabs.ts` drops the
 Companion tab, and the Profile switch can turn it on later.
 
 Consent is RPC-only because a column the client can update is a column a hand-made request can set:
@@ -150,7 +193,8 @@ reports a null session at `INITIAL_SESSION` while keeping it; the provider reads
 instead and stays signed in until a real `SIGNED_OUT`. A failed profile read keeps the cached
 profile, and with none the status still leaves `loading` (the view offers Try again and Sign out). A
 profile cached by an older build, without `knownTriggers`, `priority` or `trackPeriod`, reads them as
-their defaults, so an upgraded phone opened offline still reaches its screen. A failed launch read is
+their defaults, so an upgraded phone opened offline still reaches its screen. One cached without the consent versions
+reads them as null, so it reaches the boundary screen to accept the versioned terms (online) instead of the loading view. A failed launch read is
 retried when the app resumes or the network returns (`useOnResume`). Every request has a timeout
 (`fetchWithTimeout`), so a dead connection does not hold a spinner. Health records open offline from
 the local store ([Health data offline](#health-data-offline)).
@@ -200,7 +244,13 @@ loses nothing. The modules are in [`app.md`](app.md#local-store-outbox-and-sync-
   and, once no send or pull can still write them, their rows are deleted except those still waiting to be
   sent (dirty, or with an unsent or failed call), which stay until that user signs back in; the pull
   brings the rest back then. Their chat, the cached agent notes (kv `memory.<userId>`) and the debriefs marked done (kv `debrief.done.<userId>`) are deleted in full whatever is queued, since nothing waits on them. The cached profile goes with them once nothing of theirs is queued. Signing
-  out from Profile with records not uploaded asks first, saying how many stay on this phone.
+  out from Profile with records not uploaded asks first, saying how many stay on this phone. At launch the kv keys of
+  any account but the signed-in one with nothing queued are swept too: every key an account owns carries its id.
+- **An account deletion cut in half.** The phone marks the deletion before calling `delete-account` and sends or
+  pulls nothing while the marker is there, so a lost answer is checked at the next launch, resume or reconnect, never
+  forgotten; once the account is gone it drops every row, kv key and export file of it and refuses later kv writes and
+  pulls for that id for the rest of the process, so a late answer can't bring anything back
+  ([`app.md`](app.md#account-deletion-on-the-phone)).
 - **Onboarding offline.** The last setup step queues `complete_onboarding` and stamps the profile on
   the phone, so the gate opens Today at once; the server stamp arrives with the next sync.
 
@@ -225,7 +275,7 @@ crisis mode is complete: everything is logged with taps.
 
 With the AI on, "Tell me" is a mic held in the dock. Recognition runs on the phone on iOS (and on Android when the
 language pack is installed). When the offline pack is not installed, Android sends the audio to Google's speech
-recognizer, so Google is a processor of dictated audio and the privacy policy must name it; Nimbo itself never stores
+recognizer, so Google is a processor of dictated audio, which the privacy policy names; Nimbo itself never stores
 or uploads audio, only the transcript as text. The transcript passes the phone's red-flag check before anything else. The companion
 then answers in crisis mode with at most two sentences, which can be read aloud, and a draft that Confirm saves. When
 the companion cannot answer (offline, down, or today's dictation or message quota used up), the words are appended to
@@ -243,7 +293,8 @@ neither involves a model.
 - **Text.** Every free text the user writes is matched before anything else: an attack's notes, checked
   after they are saved, every chat message and dictation, and every debrief answer. `matchRedFlagsAnyLocale` matches the pack's keywords in
   English, Spanish and Portuguese at once, whatever the app's language, with case, accents and
-  punctuation folded. A fever raises `fever_stiff_neck` only together with a stiff neck or a severe
+  punctuation folded, in every reading of the text: as written, with zero-width and other format characters dropped
+  instead of splitting a word, and with letters spelled out one by one joined ("w o r s t"). A fever raises `fever_stiff_neck` only together with a stiff neck or a severe
   headache, because either alone is common in an ordinary attack. "Can't feel" counts only with a body
   part after it ("my left arm", "the left side"), so "I can't feel the pain anymore" is relief, not
   numbness. The fixtures in `calibration/` must hit with zero misses
@@ -478,8 +529,10 @@ reason is stored and pushed once.
   `AT TIME ZONE`.
 - **Today on the phone.** Today runs `computeSignals` over the local mirror itself, without the forecast, so its rows
   work offline and follow a check-in at once. It reads only today's stored pressure row from `signals` (with the user's
-  token, kept in kv `signals.<userId>` for an offline view) and merges it by rank; a row from another day, one computed
-  more than `maxForecastAgeHours` (3 h) ago, online or kept, or one while an attack is open, is left out. A row whose
+  token, kept in kv `signals.<userId>` for an offline view; the newest for the device zone's date or the profile zone's, which
+  the monitor dates rows in) and merges it by rank; a row from another day, one computed more than
+  `maxForecastAgeHours` (3 h) ago, online or kept and re-checked on every minute tick, or one while an attack is open,
+  is left out. A row whose
   drop still holds is re-saved every hour, so only a forecast nobody re-checked ages out. Of two reads in flight for
   the same day, only the newest reply is shown and kept. Only the server pushes.
 
@@ -502,7 +555,7 @@ or plan touches one module and its mock.
   read on the server and never sent back to the phone. 28 hours cover the next 24 from a forecast up to 3 hours old.
 - **The cache.** `weather_cache` holds one row per cell and fetch, shared by everyone in the cell and readable only
   by the service role. `pressureFor` answers from a row newer than the age it is given, else fetches once (5 s
-  deadline) and stores the result stamped with the UTC hour, so writers in the same hour keep one row; a daily `pg_cron` job prunes rows over 2 days old ([`database.md`](database.md#pressure-forecast-cache)).
+  deadline) and stores the result stamped with the UTC hour, so writers in the same hour keep one row; an hourly `pg_cron` job prunes rows over 2 days old ([`database.md`](database.md#pressure-forecast-cache)).
 - **Failure.** A slow, refused, rate-limited or malformed answer, one that ends before 24 hours past the hour in
   progress, or a cache that cannot be read, gives no forecast (and nothing is cached), and the pressure signal is
   skipped for that run; an hour the provider leaves empty is dropped. No
@@ -549,6 +602,50 @@ premium with `pnpm premium` (the service role, from `scripts/` only) or in the d
 offline launch shows it, and `PremiumGate` shows a quiet invitation without a price to everyone else.
 No feature is gated yet; the server check is the authority.
 
+## Privacy and data rights
+
+The privacy policy ([`privacy-policy.md`](privacy-policy.md), [`.es.md`](privacy-policy.es.md),
+[`.pt.md`](privacy-policy.pt.md)) is the user-facing text of this section; the owner fills its placeholders and
+publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
+
+- **Two consents, versioned.** `terms` covers 18 or older, not a medical device, storing health data and the policy;
+  `ai` covers sharing with Anthropic and TypeSafe and the transfer to the United States. Both versions are dates
+  (`2026-12-01`, the policy's "Version" line), published as `consent_texts` rows and named by `TERMS_VERSION` and
+  `AI_CONSENT_VERSION` in `src/account/consent.ts`. Each answer carries the version and the app's language, and
+  `consent_events` keeps every one ([The consent model](#the-consent-model)).
+- **Re-consent.** A newer terms text is a gate again, with the emergency call row on the boundary screen; a newer AI text
+  turns the AI off on the phone until the user answers at `/ai-consent` ([Sign-in and the gate](#sign-in-and-the-gate)).
+- **Export.** Profile → "Your data" → Export calls `export-data`, which reads every user table with the caller's token
+  (RLS applies) except `usage_counters`, read with the service role for the verified uid only, and answers one JSON
+  document: the account, the profile, the records, the notes, the signals, the consent history, premium, usage counts
+  and the registered phones without their tokens ([`api.md`](api.md#export-data)). The phone writes it to a file in the
+  cache directory and opens the share sheet; the file is replaced by the next export and removed at sign-out and
+  deletion. The chat is not in it: it lives only on the phone.
+- **Deletion, on the server.** `delete-account` checks the session with Auth, then deletes the `auth.users` row; every
+  `public` table with a `user_id` cascades from it, a list pgTAP pins and the export's test mirrors
+  ([`database.md`](database.md#account-deletion-and-export), [`api.md`](api.md#delete-account)).
+- **Deletion, on the phone.** `runDeletion` writes a marker first, pauses the outbox, calls the function and, once the
+  server answers `deleted`, purges the mirror, the chat, the outbox, the kv keys, the reminders and the export file. A
+  lost answer leaves the marker, and the next launch confirms with Auth before purging
+  ([`app.md`](app.md#account-deletion-on-the-phone)).
+- **The kv guard.** Every kv key an account owns carries its user id as a dot segment, so after a deletion `kvSet`
+  refuses any key of that id for the rest of the process (a late profile read, signals cache or quota write cannot bring
+  data back), and the launch sweep removes the keys of every account that is not signed in and has nothing queued.
+
+Retention, as the policy states it and `prune_expired_caches()` (hourly at minute 17) enforces it:
+
+| Data | Kept |
+|---|---|
+| Records, notes, settings, premium, consent history | Until the user deletes them or the account |
+| Push token | Until sign-out on that phone, a new token, Expo reporting it dead, or deletion |
+| Signals | 30 days (each user's newest pushed quiet stretch longer) |
+| Usage counters | 30 days |
+| Pressure forecasts (per cell, not linked to a user) | 2 days |
+| Push receipts | 2 days |
+| Push claims and claim starts | Up to 2 hours |
+| The phone's copies | Until sign-out (queued changes until they are sent), deletion or uninstall |
+| Auth's sign-in logs | The provider's period, read from the hosted project |
+
 ## Security
 
 - **Row-level security on every table**, with `select` limited to the caller's rows. On `profiles`,
@@ -575,19 +672,39 @@ No feature is gated yet; the server check is the authority.
   opens the Companion tab with `debrief=<episode id>`); the urgent-care request stays in memory; a reminder's `data`
   is empty and a signal push's is `{ url: '/today' }`, and both are neutral unless the user turns on the
   lock-screen detail.
+- **The gateway checks every user's token.** `companion`, `push-claim`, `export-data` and `delete-account` run with
+  `verify_jwt = true`, so the gateway verifies the JWT's signature and expiry before the function reads its `sub`
+  (`callerOf`, which does not verify it again); a test fails if a function that calls `callerOf` loses the flag.
+  `export-data` and `delete-account` also ask Auth about the token first, so a signed-out session can neither export
+  nor delete (`401`). `push-unregister` (the device secret) and `monitor` (the Vault secret) run without a JWT.
+- **The session on the phone.** The Supabase session lives in expo-sqlite's `localStorage` inside the app sandbox, not
+  the Keychain or Keystore: accepted, with an encrypted adapter as the upgrade path ([`audits/security.md`](audits/security.md) SEC-05).
+  Deleting the account needs a live session and the confirm step, not a fresh sign-in (SEC-13, a recent sign-in check is
+  planned before the public release). Changing the password from a session older than 24 hours needs an emailed nonce
+  (`secure_password_change`, SEC-16), so a stolen token cannot also take the account over.
 - **The monitor and the push functions.** `monitor` is the only code that uses the service role for a whole request,
-  runs only from the `pg_cron` job with the Vault's secret, and makes no model call. Every function that takes a body
+  runs only from the `pg_cron` job with the Vault's secret (refused while `MONITOR_SECRET` is shorter than 32 characters),
+  and makes no model call. Every function that takes a body
   caps it (64 KiB, 2048 bytes and 1024 bytes; `monitor` reads none) ([`red-team.md`](red-team.md#request-bodies-push-and-the-monitor)).
 - **Health records on the phone.** `nimbo.db` keeps the user's records for offline use. On sign-out
   or an account switch the previous user's rows are deleted, and a launch deletes any other user's
   rows left by a sign-out made while the app was closed. Only rows still waiting to be sent (dirty, or
   with an unsent or failed operation) stay until that user signs back in, and the cached profile stays
-  only while something of theirs is queued. Android backup is off
-  (`allowBackup: false`); iOS iCloud backup still includes the file, an open gap
-  ([`native-config.md`](native-config.md#what-appjson-sets)).
+  only while something of theirs is queued. A deletion drops all of them, queued or not, with the chat, the kv keys,
+  the reminders and the export file, which lives only in the cache directory and also goes at every sign-out. Android backup is off
+  (`allowBackup: false`); on iOS, iCloud backup still includes `nimbo.db` and the kv store, so excluding them is a blocker
+  before the first iOS submission (Apple 5.1.3, [`native-config.md`](native-config.md#ios-backup-apple-513)).
 - **Repository.** Rulesets on `main`, `develop` and release tags require the CI checks; private
   vulnerability reporting is on ([`SECURITY.md`](../SECURITY.md)). CI also scans for secrets, audits
   dependencies, lints the workflows and runs CodeQL ([`CONTRIBUTING.md`](../CONTRIBUTING.md)).
+- **Audits.** The security audit ([`audits/security.md`](audits/security.md)), the API audit
+  ([`audits/api.md`](audits/api.md), the OWASP API Top 10 over PostgREST and the functions) and the database audit
+  ([`audits/database.md`](audits/database.md): RLS, policies, grants, functions, indexes, constraints, jobs and retention)
+  list every finding with its fix or the reason it is accepted. Their pins run in the gate and CI: `src/__tests__/securityScan.test.ts`,
+  `supabase/functions/_shared/__tests__/logScan.test.ts`, `scripts/__tests__/schema-parity.test.ts`, `supabase/tests/api_audit.test.sql`,
+  `supabase/tests/database_audit.test.sql`, `pnpm db:lint` and `integration/apiAudit.int.test.ts` ([`testing.md`](testing.md)).
+  The other five audits (agent guardrails, accessibility, motion, React Native performance and over-engineering) are
+  indexed with these in [`audits/README.md`](audits/README.md).
 
 ## Design decisions
 
@@ -667,6 +784,26 @@ No feature is gated yet; the server check is the authority.
 - **Equal notification hours are an empty window.** No push goes out, and no constraint refuses the save; Profile says so
   under equal hours.
 - **The neutral push says "You have a note from Nimbo".** The approved copy, the same line the reminders use.
+- **Consent versions are dates, and only the app asks again.** The server refuses a version it never published; the
+  app compares the stored version with its own and re-asks, so an old build keeps an older answer until it updates, and
+  a version from a newer build is never downgraded.
+- **The AI re-consent never locks anyone out.** Terms gate everything, so their re-consent screen carries an emergency
+  call; the AI only pauses, so Today and crisis mode keep working offline.
+- **Health-data consent is its own box.** LGPD art. 11 asks for specific, highlighted consent for sensitive data, so it
+  sits apart from the other two and an account needs all three.
+- **Export and deletion are Edge Functions.** The export reads with the caller's token so RLS still applies, and only
+  `usage_counters` (no client grant) needs the service role; deletion is Auth's admin delete plus the cascade, so no
+  table can be forgotten without pgTAP failing.
+- **The share sheet, not a download.** React Native's `Share` cannot attach a file on Android, so the export goes through
+  `expo-file-system` (a cache file) and `expo-sharing`.
+- **The post-deletion guard lives in memory.** A deleted account cannot sign in again, so a guard for the process is
+  enough; a sign-in of the same id lifts it.
+- **No Apple revoke and no auth-log purge in `delete-account`.** iOS is parked, and Auth's audit log is disclosed in the
+  policy instead; both are one step to add later.
+- **The session stays in expo-sqlite's `localStorage`.** It exceeds SecureStore's per-item size, Android backup is off and
+  the sandbox protects it; an encrypted adapter is the recorded upgrade ([`audits/security.md`](audits/security.md)).
+- **The policy is published apart, with placeholders.** `pnpm policy:check` fails while any owner placeholder is left,
+  so nothing is published half-filled.
 - **Commits by milestone.** Each wave's branch history has one commit per milestone, each reviewed
   before it is kept, so the history reads as the build order.
 
@@ -700,5 +837,5 @@ For one diagram, with its type and name:
 4. `node "$ARCHIFY" visual-check <copy>.html --json` checks a copy of the page in a real browser; it
    writes PNG screenshots next to the page, so run it on a copy outside the repo.
 
-Update the diagrams when the schema, the gate rules, the sync path, the companion's request, the monitor's run or a planned service changes, and
+Update the diagrams when the schema, the gate rules, the sync path, the companion's request, the monitor's run or an outside service changes, and
 keep the alt text above in step with them.

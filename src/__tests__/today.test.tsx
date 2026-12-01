@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { ScrollView } from 'react-native';
+import type { TestInstance } from 'test-renderer';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import Today from '../app/(tabs)/today';
 import { logDose } from '../cabinet/doseStore';
@@ -10,6 +13,7 @@ import { endEpisode, readOpenEpisode, startEpisode } from '../episodes/episodeSt
 import { formatClock } from '../i18n/format';
 import { translate } from '../i18n';
 import type { MessageKey, Params } from '../i18n';
+import { kvGet } from '../lib/kv';
 import { localDate } from '../lib/localDate';
 import { listOutbox } from '../lib/outbox/outbox';
 import { READY_PROFILE, resetAuth } from '../test/authMock';
@@ -34,7 +38,7 @@ jest.mock('expo-router', () => ({
     }, []);
   },
 }));
-jest.mock('../signals/signalRepository', () => ({ fetchTodayPressure: jest.fn(() => Promise.resolve(null)), readCachedPressure: () => null }));
+jest.mock('../signals/signalRepository', () => ({ fetchTodayPressure: jest.fn(() => Promise.resolve(null)), readCachedPressure: () => null, freshPressure: () => null }));
 const mockSync = { pending: 0, failed: 0, syncing: false, retry: jest.fn() };
 jest.mock('../lib/sync/SyncProvider', () => ({ useSyncState: () => mockSync }));
 
@@ -128,12 +132,14 @@ test('at 12 hours Today asks whether the attack is over, and “Yes” ends it',
 });
 
 test('“Not yet” hides the question until the next 12 hours', async () => {
-  startEpisode('user-1', new Date(NOW.getTime() - 13 * 60 * 60 * 1000));
+  const id = startEpisode('user-1', new Date(NOW.getTime() - 13 * 60 * 60 * 1000));
   const first = await render(<Today />);
 
   await fireEvent.press(screen.getByRole('button', { name: t('crisis.over.not_yet') }));
   expect(screen.queryByText(t('crisis.over.title'))).not.toBeOnTheScreen();
   expect(readOpenEpisode('user-1')).not.toBeNull();
+  // Kept under the user's id, so the sign-out and deletion sweeps find it.
+  expect(kvGet(`today.over.user-1.${id}`)).toBe('1');
 
   // Still hidden on the next visit within the same 12 hours.
   await first.unmount();
@@ -256,6 +262,24 @@ test('with the AI off, Today says where to turn it on', async () => {
   resetAuth({ profile: { ...READY_PROFILE, aiEnabled: false } });
   await render(<Today />);
   expect(screen.getByText(t('today.summary.ai_off'))).toBeOnTheScreen();
+  expect(screen.queryByText(t('consent.paused'))).not.toBeOnTheScreen();
+});
+
+test('with the AI on but a newer AI text unanswered, Today says the AI is paused and opens that screen', async () => {
+  resetAuth({ profile: { ...READY_PROFILE, aiEnabled: true, aiConsentVersion: '2026-11-01' } });
+  await render(<Today />);
+  expect(screen.getByText(t('consent.paused'))).toBeOnTheScreen();
+  expect(screen.queryByText(t('today.summary.ai_off'))).not.toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByTestId('today-ai-reconsent'));
+  const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');
+  expect(router.push).toHaveBeenCalledWith('/ai-consent');
+});
+
+test('with the AI on and answered, Today shows neither line', async () => {
+  await render(<Today />);
+  expect(screen.queryByText(t('today.summary.ai_off'))).not.toBeOnTheScreen();
+  expect(screen.queryByText(t('consent.paused'))).not.toBeOnTheScreen();
 });
 
 test('the companion note sits above the sections, and Reply opens the companion', async () => {
@@ -311,4 +335,22 @@ test('with no check-in for days, the row’s action goes to the check-in card', 
   await fireEvent.press(screen.getByRole('button', { name: t('signal.quiet.action') }));
   expect(router.push).not.toHaveBeenCalled();
   expect(screen.getByRole('header', { name: t('today.checkin.title') })).toBeOnTheScreen();
+});
+
+test('the check-in action scrolls the card to just below the status bar and notch, not under them', async () => {
+  const insets = { top: 47, bottom: 34, left: 0, right: 0 };
+  await render(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets }}>
+      <Today />
+    </SafeAreaProvider>,
+  );
+  let section: TestInstance | null = screen.getByRole('header', { name: t('today.checkin.title') });
+  while (section !== null && section.props.onLayout === undefined) section = section.parent;
+  if (section === null) throw new Error('no measured check-in section');
+  await fireEvent(section, 'layout', { nativeEvent: { layout: { x: 0, y: 900, width: 358, height: 300 } } });
+
+  await fireEvent.press(screen.getByRole('button', { name: `${t('signal.quiet.title')}. ${t('signal.quiet.reason')}` }));
+  await fireEvent.press(screen.getByRole('button', { name: t('signal.quiet.action') }));
+  // The content starts at the top inset plus the screen's 12 pt: the card lands on that same line.
+  expect(jest.mocked(ScrollView.prototype.scrollTo)).toHaveBeenLastCalledWith({ y: 900 - 47 - 12, animated: true });
 });

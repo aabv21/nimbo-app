@@ -1,11 +1,12 @@
 import { act, render } from '@testing-library/react-native';
 import { useEffect } from 'react';
 
-import { kvGet, kvSet } from '../../kv';
+import { markDeletion } from '../../../account/deletionMarker';
+import { kvGet, kvKeys, kvRemove, kvSet } from '../../kv';
 import { readStoredSession } from '../../supabase';
 import { resetAuth, setAuth } from '../../../test/authMock';
 import { clearLocalDb, insertEpisode } from '../../../test/localDbTest';
-import { localDb } from '../../local/db';
+import { localDb, notifyChanged } from '../../local/db';
 import { enqueue, listOutbox } from '../../outbox/outbox';
 import { pauseOutbox, resumeOutbox, runOutbox } from '../../outbox/runOutbox';
 import { pullAll } from '../pull';
@@ -95,6 +96,41 @@ test("an enqueue syncs again, and the counts are the signed-in user's only", asy
   expect(runOutbox).toHaveBeenCalledWith('user-1', expect.anything());
   expect(state?.pending).toBe(1);
   expect(listOutbox('other')).toHaveLength(1);
+});
+
+test('an enqueue while a pass is still sending runs one more cycle once that pass ends', async () => {
+  let finish: () => void = () => undefined;
+  jest.mocked(runOutbox).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => {
+          resolve({ sent: 0, failed: 0, waiting: 0 });
+        };
+      }),
+  );
+  await render(
+    <SyncProvider>
+      <Probe />
+    </SyncProvider>,
+  );
+  await flush();
+  expect(runOutbox).toHaveBeenCalledTimes(1);
+
+  await act(() => {
+    localDb().withTransactionSync(() => {
+      insertEpisode('user-1', 'e1');
+      enqueue('user-1', 'log_episode', { p_id: 'e1', p_started_at: '2026-11-27T10:00:00Z', p_fields: {} });
+    });
+  });
+  await flush();
+  // The running pass is not asked twice at once.
+  expect(runOutbox).toHaveBeenCalledTimes(1);
+
+  await act(() => {
+    finish();
+  });
+  await flush();
+  expect(runOutbox).toHaveBeenCalledTimes(2);
 });
 
 test("an account switch pauses the previous user's outbox and syncs the new one", async () => {
@@ -295,6 +331,78 @@ describe('rows left on the phone', () => {
   });
 });
 
+describe('kv keys left on the phone', () => {
+  const GONE = '0b7f6d7e-1111-4c4c-9a9a-000000000001';
+  const QUEUED = '0b7f6d7e-2222-4c4c-9a9a-000000000002';
+  const EPISODE = '0b7f6d7e-eeee-4c4c-9a9a-0000000000e9';
+
+  beforeEach(() => {
+    for (const key of kvKeys()) kvRemove(key);
+  });
+
+  test('startup sweeps the keys of a user with no rows and nothing queued, and keeps a queued one and the device-wide ones', async () => {
+    for (const key of [`profile.${GONE}`, `premium.${GONE}`, `signals.${GONE}`, `redflag.long.${EPISODE}`, `profile.${QUEUED}`]) {
+      kvSet(key, 'x');
+    }
+    kvSet('locale-preference', 'es');
+    kvSet('profile.user-1', 'mine');
+    localDb().withTransactionSync(() => {
+      enqueue(QUEUED, 'complete_onboarding', {});
+    });
+
+    await render(
+      <SyncProvider>
+        <Probe />
+      </SyncProvider>,
+    );
+    await flush();
+
+    expect(kvKeys().sort()).toEqual([`profile.${QUEUED}`, 'locale-preference', 'profile.user-1'].sort());
+  });
+});
+
+describe('an unconfirmed deletion', () => {
+  afterEach(() => {
+    kvRemove('account.deleting.user-1');
+  });
+
+  test('nothing is sent or pulled while the marker is there; the account is only checked', async () => {
+    markDeletion('user-1', 'deleting');
+
+    await render(
+      <SyncProvider>
+        <Probe />
+      </SyncProvider>,
+    );
+    await flush();
+
+    expect(runOutbox).not.toHaveBeenCalled();
+    expect(pullAll).not.toHaveBeenCalled();
+  });
+
+  test("outboxFor gives the deletion this user's pause, clear and resume", async () => {
+    await render(
+      <SyncProvider>
+        <Probe />
+      </SyncProvider>,
+    );
+    await flush();
+    insertEpisode('user-1', 'queued-episode');
+    localDb().withTransactionSync(() => {
+      enqueue('user-1', 'delete_episode', { p_id: 'queued-episode' });
+    });
+    const control = state?.outboxFor('user-1');
+
+    await control?.pause();
+    control?.clear();
+    control?.resume({ run: false });
+
+    expect(pauseOutbox).toHaveBeenCalledWith('user-1');
+    expect(listOutbox('user-1')).toEqual([]);
+    expect(resumeOutbox).toHaveBeenLastCalledWith('user-1');
+  });
+});
+
 describe('a reconnect', () => {
   afterEach(() => {
     jest.useRealTimers();
@@ -412,4 +520,20 @@ describe('waking up for a backoff', () => {
     await flush();
     expect(runOutbox).not.toHaveBeenCalledWith('user-1', expect.anything());
   });
+});
+
+test('an outbox change that leaves the counts as they were hands consumers the same value, so nothing re-renders', async () => {
+  await render(
+    <SyncProvider>
+      <Probe />
+    </SyncProvider>,
+  );
+  await flush();
+  const before = state;
+
+  await act(async () => {
+    notifyChanged(['outbox']);
+    await Promise.resolve();
+  });
+  expect(state).toBe(before);
 });

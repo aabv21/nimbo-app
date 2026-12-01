@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { clearPersistedAuth, supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
+import type { Locale } from '../i18n';
 import { toAuthErrorKey } from './errors';
 import type { AuthErrorKey } from './errors';
 
@@ -19,13 +20,15 @@ export type Client = SupabaseClient<Database>;
 /**
  * No Apple/Google imports (unlike `socialAuth.ts`), so this module loads under plain Node in the
  * `integration` Jest project. `client` defaults to the `supabase` singleton; tests pass their own.
+ * `locale` goes into the user metadata, where the auth email templates read it (docs/local-stack.md#auth-and-email).
  */
 export async function signUpWithEmail(
   email: string,
   password: string,
+  locale: Locale,
   client: Client = supabase,
 ): Promise<SignUpResult> {
-  const { data, error } = await client.auth.signUp({ email, password });
+  const { data, error } = await client.auth.signUp({ email, password, options: { data: { locale } } });
   if (error !== null) {
     return { ok: false, error: toAuthErrorKey(error) };
   }
@@ -102,6 +105,21 @@ async function signOutWithScope(client: Client, scope?: 'local'): Promise<Result
   } catch (error) {
     return { ok: false, error: toAuthErrorKey(error) };
   }
+}
+
+/**
+ * The sign-out after an account deletion (Auth now rejects its tokens), so there is nothing to revoke. Never fails: when
+ * supabase-js can't finish, the stored session is deleted directly and the local sign-out retried, which emits SIGNED_OUT.
+ */
+export async function signOutLocally(client: Client = supabase, clearStoredAuth: () => void = clearPersistedAuth): Promise<void> {
+  const local = await signOutWithScope(client, 'local');
+  if (local.ok) return;
+  try {
+    clearStoredAuth();
+  } catch {
+    // The retry below still clears supabase-js's in-memory session.
+  }
+  await signOutWithScope(client, 'local');
 }
 
 /**
