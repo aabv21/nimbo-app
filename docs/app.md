@@ -24,13 +24,16 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   bar. The tab list comes from `visibleTabs`, so Companion has no trigger when the AI is off, and the
   shell renders nothing for a route without a trigger.
   `profile` holds language, appearance, reduce motion, the period question's opt-in (`trackPeriod`), the
-  lock-screen detail, the medicine cabinet row, the AI switch and sign-out, which asks first while
+  lock-screen detail, the medicine cabinet row, the AI switch, the "What I know about you" row and sign-out, which asks first while
   `useSyncState()` counts records not uploaded (pending or failed) and says they stay on this phone.
 - `urgent-care.tsx`: the urgent-care screen for a red-flag hit ([Red flags](#red-flags-srcredflags-srcappurgent-caretsx)), registered with
   the tabs as a full-screen modal with no animation and no swipe to dismiss.
 - `crisis.tsx`: crisis mode for the attack in `?id=` ([Attacks and crisis mode](#attacks-and-crisis-mode-srcepisodes-srccrisis-srcappcrisistsx)),
   registered with the tabs as a transparent modal with no native animation. The root layout also mounts
   the long-attack watch while the tabs are the allowed target.
+- `memory.tsx`: "What I know about you", the agent's notes ([Agent notes](#agent-notes-srcmemory-srcappmemorytsx)),
+  registered with the tabs. The root layout also mounts the language sync (`useLanguageSync`) while the tabs are the
+  allowed target, keyed by account.
 - `checkin.tsx`: the full daily check-in, a transparent modal that draws its own sheet; `cabinet/`: the medicine
   cabinet list and form, also registered during the medications setup step; `episode/`: an attack's detail and
   its editor. Each is described in its section below.
@@ -41,6 +44,9 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 - `AuthProvider.tsx`: the session status, user id, email and the profile. Starts from the stored
   session and cached profile, listens to Supabase auth events, reads the profile, and is the only
   writer of the profile cache. `useAuth()` exposes `refreshProfile` and `patchProfile`.
+- `currentUser.ts`: `currentUserId()`, the account `AuthProvider` last reported, for work that settles after its screen
+  has gone (a late companion answer checks it is still for the signed-in user). It is seeded from the stored session
+  when the provider mounts, so a cold start does not read null until the first auth event.
 - `gate.ts`: `nextRoute`, the pure gate.
 - `authService.ts` re-exports the whole auth surface; `emailAuth.ts` (sign up, sign in, code confirm,
   resend, reset, sign out) has no native imports so the integration tests can load it;
@@ -59,13 +65,17 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 - `useProfileChange.ts`: applies a preference at once, saves it, and puts it back on failure; an older
   answer never undoes a newer value.
 - `useTimezoneSync.ts`: keeps the profile's time zone on the phone's.
+- `useLanguageSync.ts`: keeps `profile.language` on the language the phone shows, on mount and on resume, with one save
+  in flight at a time; on a device with no stored language preference it first adopts the profile's language, once
+  ([Design decisions](architecture.md#design-decisions)).
 - `tabs.ts`: `visibleTabs`.
 
 ## Languages (`src/i18n/`)
 
 `en.ts` is the source catalog; `es.ts` and `pt.ts` must have the same keys. `resolveLocale` takes the
 first supported primary language (`pt-PT` counts as `pt`) and falls back to `en`. `I18nProvider` keeps
-the stored language preference (`system`, `en`, `es` or `pt`); `useI18n()` gives `t(key, params)` and
+the stored language preference (`system`, `en`, `es` or `pt`, kv `locale-preference`, device-wide), and
+`hasStoredPreference()` says whether this device has one yet; `deviceLocale()` is the phone's language as resolved; `useI18n()` gives `t(key, params)` and
 `tp(key, count, params)`. `translate.ts` holds the catalogs and the lookup. `plural.ts` picks a counted
 message's `.one`, `.many` or `.other` form by CLDR's rules for the three languages (written out, as
 Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` with the count.
@@ -85,7 +95,8 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
   scroll, so they stay in the thumb zone at every text size; Today and the onboarding steps use it), `Button`,
   `TextField`, `TextLink`, `Notice`, `ChoiceGroup`, `SwitchRow`, `CheckRow`, `CodeBoxes`, `BackButton`, `TabBar`
   (the floating Liquid Glass bar) and `TabScene` (a tab's entrance when it gains focus). Components read
-  colours only from `useTheme()` and durations only from `useMotion()`.
+  colours only from `useTheme()` and durations only from `useMotion()`. `Button` and `SwitchRow` pass an optional
+  `testID` through for the Maestro flows.
 - `useSheetMotion.ts`: the motion of a bottom sheet that draws its own scrim (the check-in and History's filters):
   a spring slide in Day, a fade with an 8 pt rise in Dim, a cross-fade with reduced motion.
 - `Button`, `TextLink`, `CheckRow`, `CodeBoxes` and `BackButton` take an optional `testID`: a stable English id
@@ -100,30 +111,37 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
   `useOnResume.ts` (a retry hook for foreground and network return, told which it is); `useOncePerFocus.ts` (a press
   that opens another screen runs once until this screen is focused again, so a double tap never pushes twice, used by
   Today's dock and the check-in card); `localDate.ts` (the phone's
-  calendar day, a check-in's `local_date`); `database.types.ts` is generated by `pnpm db:types`: do not edit it.
+  calendar day, a check-in's `local_date`, and `deviceTimeZone()`, the one place the app reads the device's zone); `database.types.ts` is generated by `pnpm db:types`: do not edit it.
 
 ### Local store, outbox and sync (`src/lib/local/`, `src/lib/outbox/`, `src/lib/sync/`)
 
 Health data is local-first: a screen writes the phone's copy and queues the RPC call in one SQLite
 transaction, shows the change at once, and the outbox sends it when it can.
 
-- `local/db.ts`: `localDb()` opens `nimbo.db` on first use (`PRAGMA user_version = 1`). It holds the
-  mirror tables `episodes`, `medications`, `doses` and `checkins`, with the server's columns (arrays as
-  JSON text, booleans as 0 or 1), each row with its `user_id` and a `dirty` flag, and the `outbox`.
+- `local/db.ts`: `localDb()` opens `nimbo.db` on first use and migrates it by `PRAGMA user_version`, now 3: version 1
+  (`SCHEMA_V1`) creates the mirror tables `episodes`, `medications`, `doses` and `checkins`, with the server's columns
+  (arrays as JSON text, booleans as 0 or 1), each row with its `user_id` and a `dirty` flag, and the `outbox`; version 2
+  (`SCHEMA_V2`) adds the debrief columns (`episodes.helped`, `did_not_help` as JSON text defaulting to `'[]'`,
+  `debriefed_at`, and `doses.helped` as 0, 1 or null) and the `chat_messages` table; version 3 adds
+  `chat_messages.input` (`text` or `voice`, `text` for older rows). Every step a phone is missing runs in
+  one transaction, so a version 1 phone keeps its rows and its unsent outbox. A shipped step is frozen; a change is a new one.
   `notifyChanged(tables)` tells readers a committed write changed those tables. `purgeUser(userId)`
   deletes a user's mirror rows except those still waiting to be sent (dirty, or with an unsent or failed
-  operation), which survive until that user signs back in and sends them; it returns whether nothing of
-  theirs is left queued. `purgeOtherUsers` runs it at launch for everyone but the signed-in user.
+  operation), which survive until that user signs back in and sends them, and deletes all of their chat rows whatever is
+  queued; it returns whether nothing of theirs is left queued. `purgeOtherUsers` runs it at launch for everyone but the
+  signed-in user, chat-only users included, and returns them, so `SyncProvider` drops their cached notes and finished
+  debriefs as a sign-out does.
 - `local/useLocalQuery.ts`: `useLocalQuery(tables, read)` re-reads only when one of `tables` changes (or
   `read` is a new function). Every read filters by the user id, so two accounts on one phone never see
   each other's rows.
 - `outbox/outbox.ts`: `enqueue(userId, kind, args)` is called inside the mirror write's transaction. It
-  queues the call for one of the eight tracking RPCs (`log_episode`, `update_episode`, `end_episode`,
-  `delete_episode`, `save_medication`, `log_dose`, `delete_dose`, `save_checkin`) and marks the row dirty. The
+  queues the call for one of the nine tracking RPCs (`log_episode`, `update_episode`, `end_episode`,
+  `delete_episode`, `save_medication`, `log_dose`, `delete_dose`, `set_dose_helped`, `save_checkin`) and marks the row
+  dirty (`set_dose_helped` marks the dose). The chat is never queued. The
   row stays dirty while any operation with its record key (the `p_id`, or `checkin:<local_date>`) is unsent,
   failed ones included. `listOutbox(userId)` returns that user's operations in order, and `resetFailed(userId)`
   puts them all back in line, due now, with fresh attempts.
-- The ninth kind, `complete_onboarding` (args `{}`, record key `profile:onboarding`, no mirror row), finishes
+- The tenth kind, `complete_onboarding` (args `{}`, record key `profile:onboarding`, no mirror row), finishes
   onboarding. It is queued rather than called so that a user who left setup unfinished can still reach Today, and
   crisis mode, offline: `completeOnboarding(userId)` queues it and returns the stamp the screen shows through
   `patchProfile`, and the gate opens Today at once. The RPC is idempotent (`coalesce`), so a replay is harmless.
@@ -145,7 +163,7 @@ transaction, shows the change at once, and the outbox sends it when it can.
   `22023`, `23514`, `23502`, `22P02`, `22001`, `22003`, `P0002` and `42501` are permanent, checked before
   the status because PostgREST answers `P0002` with a 500. Any other error is retried.
 - `sync/pull.ts`: `pullAll(userId)` reads every row of the user, table by table, with an explicit column
-  list, paged at the API's 1000-row limit. It then writes them in one transaction, skipping dirty rows
+  list (`PULL_COLUMNS`, the debrief columns included), paged at the API's 1000-row limit. It then writes them in one transaction, skipping dirty rows
   and rows with an unsent operation (so a local delete is not undone), deleting clean rows the server
   no longer has, and never touching another user's rows.
 - `sync/SyncProvider.tsx`: mounted inside `AuthProvider`. It runs a cycle, push then pull, on sign-in,
@@ -162,8 +180,142 @@ transaction, shows the change at once, and the outbox sends it when it can.
 ## Condition pack (`src/condition/`)
 
 Re-exports `supabase/functions/_shared/condition/` (the migraine catalogs, medication classes,
-limits and red flags, `matchRedFlags`, `matchRedFlagsAnyLocale`, `normalizeText` and `emergencyNumber`). App code imports it from
-here, never from `supabase/` directly.
+limits and red flags, `matchRedFlags`, `matchRedFlagsAnyLocale`, `normalizeText`, `emergencyNumber`, the dose-day maths
+`doseDaysForMonth`, `localDateIn` and `daysLeftInMonth`, and `crisisPlan`). App code imports it from
+here, never from `supabase/` directly. `crisisPlan(episodes, doses)` is pure: per relief key, the debriefed attacks it
+helped in out of those it was tried in (in `helped` or `didNotHelp`); per medication, its doses that helped out of those
+answered; only entries that helped at least once, ordered by ratio, then by how often they helped, then by key, each with
+the attacks behind it (`episodeIds`) as evidence.
+
+## Companion (`src/companion/`)
+
+- `contract.ts`: re-exports `supabase/functions/_shared/companion/contract.ts`, the vocabulary the companion function and
+  the app share: `MODES`, `GUARD_KEYS`, `INTENTS`, the drafts (`EpisodeDraft`, `DoseDraft`, `CheckinDraft`), `Evidence`,
+  `Guard` and `ReplacedReason`; the request the app sends (`CompanionRequest`, at most `MAX_TURNS` turns of
+  `TURN_MAX_CHARS`, `TOTAL_MAX_CHARS` in all, checked by `parseCompanionRequest`), the 200 body (`CompanionResponse`,
+  checked by `isCompanionResponse`), the error body (`CompanionErrorBody`) and `QuotaKind`. `reply` is null when a red
+  flag stopped the request or the guard replaced the reply; `guard: 'degraded'` means no model screened the reply.
+- `chatStore.ts`: the chat on this phone only (`chat_messages`), never queued or synced, and removed by the sign-out purge.
+  `appendMessage(userId, message)` stores a message in one statement, and the table's `chat_messages_keep` trigger keeps the user's last `CHAT_KEEP` (200); `updateMessage` changes a
+  message's `status` or `payload` (drafts, evidence, the guard result and the record ids made on Confirm); `useChat`
+  reads the last 200, oldest first (`readChat` and `readMessage` read the same without a hook, inside a transaction too).
+  Assistant lines the app writes itself are stored as a `template` key with empty text, so they follow the UI language.
+  Each message stores its `input` (`text` or `voice`, a column since local schema version 3); an answer carries its
+  question's, so Retry after a restart still sends a dictated message as voice and its drafts are saved with the voice
+  source. Its writes open no transaction of their own, so a store transaction can include them.
+- `companionClient.ts`: `historyForRequest(chat)` sends back only answered turns (never a red-flag, unsent or replaced
+  exchange, nor a template line), the newest 12 within 4,000 characters, each cut to 500, starting with a user turn.
+  `askCompanion(request)` calls the `companion` function (45 s deadline from `fetchWithTimeout`) and never throws: a body
+  that fails `isCompanionResponse` is `unknown` unless it holds a non-empty `redFlags` list of strings (a newer server's
+  draft, intent or flag key): that answer is kept as a red flag, with the keys this version knows (`unchecked`), and
+  urgent care opens even with none known. 429 is `over_quota` with the `quota` and `limit` its body names, 403
+  `ai_off`, any 5xx or a relay error `unavailable`, another 4xx `unknown`, and a failed or aborted fetch `network`.
+- `useCompanion.ts`: `useCompanion(mode, { episodeId? })` runs a conversation. `send(text, input)` returns the stored
+  message's id (null for a red flag or empty text) and runs
+  `useRedFlagCheck` first, whatever else is going on: a hit stores the message as `red_flag` and sends nothing. One
+  request is in flight app-wide, so a message sent meanwhile, or while the companion quota is used up, is stored as
+  `unsent` with Retry rather than dropped. Otherwise the message is stored as `sent` and asked with the device's day
+  (`companionDay()`) and the UI locale. A server red flag opens urgent care with the same excerpt a phone hit shows
+  (`excerptOf`) and stores the `redflag_after` line; a replaced reply is stored with empty text, its reason and any
+  drafts, and the question is marked `replaced` too so neither goes back to the model. A failure marks the message
+  `unsent` with Retry, which resends a dictated message as voice (as text once dictation is used up today, since the
+  words are already text) and is disabled over the quota; `unavailable` shows the down state until the app returns to the
+  foreground or the network comes back (`useOnResume`), `ai_off` refetches the profile (the tab then disappears), and a
+  429 stores the limit under kv `companion.quota.<kind>.<userId>.<day>`: `companion` closes the input for the day
+  (`overQuotaToday`), `dictation` only turns the mic off (`dictationOver`). A message left `sent` by a killed app shows
+  as unsent on the next mount, and an answer that arrives once another account is signed in (`currentUserId()` from
+  `src/auth/currentUser.ts`) or after a sign-out purged the chat is dropped, urgent care included. `confirm(messageId, ref)` makes the record id (and the
+  dose ids) on the first tap, with the `voice` source when the message was dictated (`chat` otherwise), and, in one `withTransactionSync`, stamps `payload.confirmed[ref]` and runs `applyDraft`, so a
+  second tap, a remount or a kill can never leave the stamp without its records or the reverse; a store `RangeError`
+  rolls both back and returns `'invalid'`. `replaceDraft` saves the Edit sheet's changes to an unconfirmed draft.
+- `applyDraft.ts`: the only path from a draft to records, inside the caller's transaction. A new attack is
+  `logEpisodeTx` with the record id, then what helped or did not, then `logDoseTx` per dose;
+  a change to an attack adds the named tags to those already logged (a draft never erases) and moves the start, sets the
+  end and the intensity in one `updateEpisodeTx` patch (so the pair is checked together), then merges what helped. What
+  helped is stamped as debriefed (`saveDebriefTx`) only when the attack has ended or the draft ends it; on an attack
+  still open only the lists are patched, so the day-after debrief is still asked. A dose is `logDoseTx` with the record
+  id, refused with a `RangeError` (so `draft.error`) when its attack is no longer on the phone; a check-in is
+  `saveCheckinTx` with only the answers said.
+- `debrief.ts`: the day-after debrief's rules, pure. `debriefDue(episodes, now, timeZone, skipped)` picks the attack that
+  ended last on a local day before today (yesterday's only from `DEBRIEF_FROM_HOUR`, 05:00, so "Good morning" holds)
+  and at most `DEBRIEF_MAX_AGE_DAYS` (3) ago, not debriefed and not marked done on this phone. `debriefChips(step, …)` gives each question's chips: what
+  helped offers the attack's reliefs, then its medications (one chip per medication, keyed by its id, labelled with its
+  name), then the pack's other reliefs; what did not help offers the same less the first answer; the third question
+  offers the pack's triggers. `debriefGreetingKey` greets "yesterday" or names the date.
+- `debriefDone.ts`: the attacks whose debrief was finished on this phone, as one JSON list of ids (the last 20) under
+  kv `debrief.done.<userId>`: `markDebriefDone`, `readDebriefsDone`, and `removeDebriefsDone`, which the sign-out
+  cleanup in `SyncProvider` calls next to the cached notes.
+- `DebriefCard.tsx`: the debrief in the chat, after the newest message. Each question shows "Question n of 3", its chips
+  (plus "Nothing" on the first two) and Skip and Send; the answer then shows as the user's bubble and the next question
+  rises in. The greeting's duration and date come from the attack. After the third answer (or its skip) one
+  `saveDebrief` writes the reliefs, the added triggers, the stamp, and each dose of a picked medication as helped (first
+  question) or not (second); skipping all three still stamps the attack with empty answers. The attack is then marked
+  done (`markDebriefDone`), so a stamp the server refused cannot bring the question back; a kv failure there is caught
+  and the debrief still ends. Send turns into a check and "Done" for a second, then the
+  card leaves and the `debrief_done` line goes into the chat (also if the tab is left during that second). A store
+  refusal shows `boundary.error` and keeps the last question to try again.
+- `safeFacts.ts`: the facts a replaced dose answer may still show: the latest acute dose of the 24 h before the reply
+  whose medication has an interval, with that interval in hours.
+- The tab (`src/app/(tabs)/companion.tsx`) has Today's start (or return to) an attack in its top bar, a due debrief
+  (`DebriefCard`; while it asks its questions, typed words go in `debrief` mode with the attack's id, after the same
+  red-flag check; during its saved confirmation they go in `chat` mode),
+  and its parts: `MessageList` (an inverted `FlatList` with day dividers; new
+  items rise in and nothing else moves, and the typing line mounts only after 300 ms), `EvidenceChips` and
+  `EvidenceSheet` (the attacks behind a number from the local mirror, each opening `/episode/<id>`, or the doses behind
+  an overuse count), `DraftCard` (the draft field by field, "You didn't say" for a missing core field, the cabinet's dose
+  text with its attribution, and `draft.error` when Confirm was refused), `DraftEditor` (a sheet that edits the draft,
+  never a record), `Composer` (grows with its text, 500 characters, with the hold-to-dictate mic: a transcript fills the
+  field and waits for Send, which then spends a dictation unit and a companion unit; a transcript holding a red flag is
+  sent at once, so urgent care opens and nothing reaches the companion; with `dictationOver` only the mic is disabled,
+  with `voice.quota` as its hint and as a visible line under the row; a dictation problem shows above the field) and `CompanionStates` (the suggestions, and the
+  offline, unavailable and over-quota notes with the manual dose and check-in). A replaced reply renders the safe
+  template for its reason, and a degraded one carries the urgent-care footer.
+
+## Agent notes (`src/memory/`, `src/app/memory.tsx`)
+
+The companion's notes about how the user likes things (`agent_notes`), the agent's only long-term memory. Only the
+`companion` function writes them, so the phone reads them online and has no outbox for them.
+
+- `agentNotesRepository.ts`: `fetchAgentNotes()` reads `id,text,created_at` newest first (row-level security scopes it to
+  the signed-in user) and `deleteAgentNote(id)` calls `delete_agent_note`; both return a `RequestResult` and never touch
+  the cache. The cache is kv `memory.<userId>` (`readCachedNotes`, `writeCachedNotes`); only the sign-out cleanup in
+  `SyncProvider` calls `removeCachedNotes`, whatever the outbox holds, since the notes are the user's words about
+  themselves.
+- `useAgentNotes.ts`: `useAgentNotes(userId)` shows the cached copy at once and reads the server's on every focus and
+  resume; a live list is written back to the cache. A delete removes the note at once and puts it back in place, with
+  `deleteFailed`, if the RPC fails; deletes are possible only while this visit's read succeeded (`live`). Callers key it
+  by account, and an answer that settles once another account is signed in (`currentUserId()`) is dropped, never shown
+  or cached.
+- `src/app/memory.tsx`: the lede and the notes, each with a 48 pt delete button (labelled `memory.delete`, the note
+  as its hint), or `memory.empty`; offline, the cached list with deletes disabled under the network notice; and the
+  `memory.only` line. Profile's row (`profile.memory` with the plural `profile.memory.count`) shows with the AI on or
+  off and opens it through `useOncePerFocus`.
+
+## Voice (`src/voice/`)
+
+Dictation and spoken replies, copied from the Dressing Room demo's pattern and changed to press-and-hold.
+
+- `dictation.ts`: `useDictation(onHeard)` over `expo-speech-recognition`, with `start` (press in), `finish` (release:
+  the recognizer's final segments, joined, go to `onHeard`) and `cancel` (aborted; `onHeard` never runs). One
+  module-level session owns the recognizer, and an aborted session's late `end` is counted and ignored. The microphone
+  permission is asked on the first press. iOS always recognizes on the device (`requiresOnDeviceRecognition: true`);
+  Android uses the phone's default recognizer, offline when `getSupportedLocales` lists the language as installed (else
+  the audio goes to Google's recognizer). `dictationAvailable()` is false with no recognizer, or on iOS without
+  on-device recognition, and then no mic shows anywhere.
+  Recognition is `continuous`, so a pause never ends it before the finger lifts. `recognitionLanguage(locale, tags)`
+  picks the device's own regional variant of the app language (`es-CO`), else `en-US`, `es-MX` or `pt-BR`. A refused
+  permission is `denied`, a recognizer error `failed`, and a session that heard nothing, or a tap released before the
+  recognizer started, `noMatch` (`voice.denied`, `voice.failed`, `voice.no_match`).
+- `HoldToTalk.tsx`: the held mic, on the responder system: press in starts, release finishes, and a slide up of 48 pt
+  (`CANCEL_DISTANCE`) or a lost touch cancels. `size` `crisis` is the 56 pt dock button with its hint under the label,
+  and while held it reads `crisis.listening.held` with `crisis.listening.cancel` above it; `regular` is the 48 pt mic in
+  the Companion input row. A screen reader's activate starts it, and a second one finishes. Nothing renders on a phone
+  with no recognizer.
+- `speech.ts`: `pickVoice(voices, locale)` prefers `en-US`, Latin American Spanish (`es-MX`, `es-US`, `es-419`) and
+  `pt-BR`, an enhanced voice first; `useSpeaker(text, { autoPlay })` reads one utterance at a time app-wide and stops on
+  blur or unmount; `autoPlay` never speaks while a mic listens (`setMicListening`), and dictation calls `stopSpeaking`
+  so the recognizer never hears the app. `ListenButton.tsx` is the `crisis.read_aloud` toggle, hidden when the phone has
+  no voice in the app language; `size` `crisis` makes it 56 pt.
 
 ## Red flags (`src/redflags/`, `src/app/urgent-care.tsx`)
 
@@ -171,8 +323,8 @@ The pack lists seven red flags (`redFlags`): `thunderclap`, `weakness`, `fever_s
 `head_injury`, `pregnancy`, `long_aura` and `long_attack`. Each has the message key of its "why"
 line, a yes/no question for a model screen, and whole-phrase keywords per language; `long_attack` has
 none, because it is raised from an open episode's length. A flag can also list `allOf` term groups
-that raise it only together: `fever_stiff_neck` needs a fever term and a neck-stiffness term, because a
-stiff neck alone is common in an ordinary attack. `matchRedFlags(text, locale, pack)`
+that raise it only together: `fever_stiff_neck` needs a fever term and a neck-stiffness or
+severe-headache term, because either alone is common in an ordinary attack. `matchRedFlags(text, locale, pack)`
 normalizes the text and each keyword the same way (lower case, accents folded, anything but letters
 and digits as one space) and returns the hits in pack order. `matchRedFlagsAnyLocale(text, pack)` does
 the same over the en, es and pt lists at once (an `allOf` group counts with a phrase from any language). The fixtures in `calibration/` are the messages it must
@@ -181,7 +333,7 @@ catch, and the ordinary attack descriptions it must not, under each locale and u
 - `src/redflags/useRedFlagCheck.ts`: `useRedFlagCheck()` gives `(text, source) => boolean`. It matches all
   three languages whatever the app's language, since people write in the language they think in and a
   miss costs more than a rare false hit. On a hit it opens urgent care with the sentence that hit (160
-  characters at most).
+  characters at most); `excerptOf` is exported so a red flag the companion function finds shows the same excerpt.
 - `src/redflags/urgentCare.ts`: `showUrgentCare(request)` keeps the request in memory and pushes
   `/urgent-care`, so no health text travels in a route param; `currentUrgentCare()` reads it back and
   `clearUrgentCare()` drops it. The screen reads it once and clears it when it unmounts, and
@@ -207,9 +359,12 @@ Medications and doses live in the local mirrors and reach the server through the
   `NAME_MAX_LENGTH` (80), or a dose over `DOSE_MAX_LENGTH` (120) is a `RangeError` before anything is written, as the
   server would refuse it for good; the form uses the same limits. `useMedications` hides archived ones unless
   asked; `useMedication` reads one.
-- `doseStore.ts`: `logDose` makes the id on the phone (a retried send cannot log twice) and leaves `p_episode_id` out for a
-  dose with no episode; `deleteDose` removes the row and queues `delete_dose`; `useDoses` filters by episode or medication.
-- `doseDays.ts`: `doseDaysForMonth` lists the distinct local dates with an acute dose per class in the calendar month of a
+- `doseStore.ts`: `logDose` makes the id on the phone unless one is given (a confirmed draft brings its own; an id already
+  on the phone is a no-op), so a retried send cannot log twice, leaves `p_episode_id` out for a dose with no episode, and
+  refuses with a `RangeError` a time before 2000 or more than 5 minutes ahead, the same `checkedTime` (`src/lib/local/clientTime.ts`) the episode store uses.
+  `setDoseHelped(userId, doseId, helped)` queues `set_dose_helped`, leaving `p_helped` out for null; a dose that is not the
+  user's is a no-op. Both have `…Tx` twins (`logDoseTx`, `setDoseHelpedTx`); `deleteDose` removes the row and queues `delete_dose`; `useDoses` filters by episode or medication.
+- `doseDays.ts`: re-exports the pack's dose-day maths, so the companion counts overuse as Today does. `doseDaysForMonth` lists the distinct local dates with an acute dose per class in the calendar month of a
   date, read in a given time zone, so 23:59 on 30 November is November. Archived medications count; preventive ones do not.
   `daysLeftInMonth` is the whole days after today.
 - `OveruseNotice.tsx`: `mostUrgent` picks one notice (a limit over a warning, a class over the combined count) and the
@@ -221,13 +376,21 @@ Medications and doses live in the local mirrors and reach the server through the
 
 ## Attacks and crisis mode (`src/episodes/`, `src/crisis/`, `src/app/crisis.tsx`)
 
-- `episodes/episodeStore.ts`: `startEpisode(userId, now?)` writes the mirror row and queues `log_episode` in one
+- `episodes/episodeStore.ts`: every writer the companion composes has a `…Tx` twin (`updateEpisodeTx`, `endEpisodeTx`,
+  `logEpisodeTx`, `saveDebriefTx`) that validates, then writes, inside a transaction the caller opened; the public name is
+  that twin in its own transaction, because expo-sqlite's `withTransactionSync` does not nest. `startEpisode(userId, now?)` writes the mirror row and queues `log_episode` in one
   synchronous transaction before it returns, with the id made on the phone, so a kill after the tap loses nothing and a
   replayed send cannot log twice; an open attack is returned instead of a second one. `updateEpisode` patches only the
   keys given, the start included (people log late). It and `endEpisode` refuse, with a `RangeError` before anything is
   written or queued, a time later than now plus 5 minutes (the server stores one up to a day ahead as now, for a phone
   clock running fast) or before 2000, an end before the start, or notes over `NOTES_MAX_LENGTH` (2,000, the server's
-  limit, which would refuse the whole patch for good). `deleteEpisode`
+  limit, which would refuse the whole patch for good), an intensity outside 0–10, or a key outside the pack or repeated.
+  The patch also takes the debrief: `helped`, `didNotHelp` and `debriefed` (`true` stamps `debriefedAt` once, as the server
+  does, and `false` clears it). `logEpisode(userId, id, input)` logs a whole attack told to the companion with an id made
+  beforehand (an id already on the phone is a no-op); an open attack while another is open is a `RangeError`.
+  `readEpisode(userId, id)` reads one attack without a hook, inside a transaction too.
+  `saveDebrief(userId, episodeId, answers)` writes the reliefs, adds the answered triggers to those logged, sets
+  `debriefed` and whether each dose helped, all in one transaction. `deleteEpisode`
   unlinks the attack's doses as the server's `on delete set null` does. `useEpisodes` (newest first), `useEpisode`,
   `useOpenEpisode`, and `readOpenEpisode` for code outside a render.
 - `episodes/useLongAttackWatch.ts`: on mount and on every resume, an attack open for the pack's `statusHours` (72)
@@ -249,13 +412,32 @@ Medications and doses live in the local mirrors and reach the server through the
   the fade's end leaves once (a ref guards it), with `router.back()`, or `router.replace('/today')` when there is
   nothing to go back to.
   Confirming an end never throws: a refused time, the default "now" included, shows the sheet's inline error. With the
-  AI off, a line under the symptoms says everything is logged with taps.
-  "Tell me", "What helped before" and the debrief line need the companion and are not built yet.
+  AI off, a line under the symptoms says everything is logged with taps, "Tell me" is absent, and the ended view leaves
+  out `crisis.ended.debrief`.
+- `crisis/TellMe.tsx`: "Tell me", the held mic in the dock beside "It's over" (`useTellMe`, `TellMePanel` under the
+  timer, `TellMeDock`). A transcript goes through `useRedFlagCheck` first: a hit opens urgent care once and nothing is
+  sent or saved. Then, when the companion can answer, it is sent in `crisis` mode as `voice` with the attack's id, and
+  the reply shows with `ListenButton`; the reply's first unconfirmed draft takes the screen and the dock (Edit and
+  Confirm, through `DraftEditor` and `useCompanion`'s `confirm`) until it is confirmed or put aside ("Not now", or
+  Android's back), and stays in the Companion tab unconfirmed. Offline, unavailable, over either quota, or refused on
+  the way, the transcript is appended to the attack's notes through `updateEpisode` instead (`appendToNotes`: the notes,
+  a newline, then the transcript, cut to `NOTES_MAX_LENGTH` and never through an emoji). The line says what happened:
+  `crisis.tell.saved_note`, `crisis.tell.saved_cut` when only the start fit, `crisis.tell.notes_full` with no room
+  (nothing written), `crisis.tell.gone` when the attack is no longer on the phone, or `error.generic` for any other
+  store refusal. A message refused on the way is then marked `noted` in the chat, so the Companion tab shows
+  `companion.in_notes` and no Retry. While held, the line under "Listening" is `crisis.listening.release` on the
+  companion's path and `crisis.listening.release_notes` on the notes path. "Read aloud" and "Not now" are 56 pt.
+  "Tell me" shows only with the AI on and `dictationAvailable()`; otherwise "It's over" has the whole dock.
+- `crisis/WhatHelped.tsx`: "What helped before", the top three `crisisPlan` entries from the phone's debriefed attacks
+  and doses (archived medications left out), with "Helped n of m times". A relief's "Doing it now" toggles the key in
+  the attack's `reliefs`; a medication's action is its `DoseButton`, with the Maestro ids `dose-helped-log` and
+  `dose-helped-change` (`inPlan`) so it never shares `dose-log` with the Doses section. Hidden when the plan is empty; it is code over
+  local data, so it shows with the AI off and offline.
 
 ## Daily check-in and preventive reminders (`src/checkin/`, `src/cabinet/reminders.ts`, `src/app/checkin.tsx`)
 
 - `checkin/checkinStore.ts`: `saveCheckin(userId, localDate, fields)` merges only the keys given into the day's mirror row
-  and queues one `save_checkin` with those keys, in one transaction. A date the server would refuse (before 2000, more than
+  and queues one `save_checkin` with those keys, in one transaction (`saveCheckinTx` is the same inside a caller's). A date the server would refuse (before 2000, more than
   a day past the UTC date, not a real day) is a `RangeError` before anything is written. `useCheckin`, `isCheckinDone` (sleep
   band and stress both set) and `useCheckinDates` (local dates with a check-in, inclusive) feed Today and History.
 - `checkin/CheckinCard.tsx`: Today's two questions. The sleep tap saves nothing; the second answer, in either order, saves
@@ -317,10 +499,13 @@ Medications and doses live in the local mirrors and reach the server through the
   user has logged are offered.
 - The History tab switches between Calendar and List. `?filter=doses` (the overuse notice's action) opens the list with
   doses and the last 30 days. "Patterns" joins the switch with the insights.
-- `app/episode/[id].tsx` shows every field of an attack, its doses and Edit and Delete (an `Alert` first); the debrief rows
-  wait for the debrief itself. `app/episode/[id]/edit.tsx` edits the times (`history/DateTimeField.tsx`: the native picker
-  inline on iOS, the date then the time dialogs on Android), the intensity (`crisis/IntensityScale.tsx`), the four chip lists
-  and the notes. An end before the start shows an error and disables Save; a time the store refuses (`RangeError`) is shown
+- `app/episode/[id].tsx` shows every field of an attack, its doses and Edit and Delete (an `Alert` first), with the
+  debrief's rows: "Helped, from your debrief" and "Didn't help", each with the reliefs and then the medications whose
+  doses were marked. `app/episode/[id]/edit.tsx` edits the times (`history/DateTimeField.tsx`: the native picker
+  inline on iOS, the date then the time dialogs on Android), the intensity (`crisis/IntensityScale.tsx`), the four chip lists,
+  what helped and what did not (the pack's reliefs; a relief picked in one list leaves the other) and the notes. With the
+  AI off these two lists are the debrief: a change to either is saved whole, with `debriefed: true`, in the same patch as
+  the other edits, so the screen's `RangeError` handling covers it. An end before the start shows an error and disables Save; a time the store refuses (`RangeError`) is shown
   inline, never thrown from the press. Save sends only the fields that changed. When the notes changed, Save confirms for a
   second, goes back, and then runs the red-flag check on the saved notes; it still runs if the screen is left during that
   second. Urgent care's "It already ended" and crisis mode's "Fill in now" open this editor.
@@ -337,4 +522,5 @@ quiet invitation (`premium.title`, `premium.body`, no price) for everyone else, 
 that render the root layout, and `reanimatedMock.ts` replaces Reanimated under Jest. `sqliteNode.ts` is
 expo-sqlite's synchronous API over `node:sqlite`, and `localDbTest.ts` empties the local store and
 inserts mirror rows ([`testing.md`](testing.md)). `datetimepickerMock.ts` stands in for the native date-time picker (a view that
-keeps its props, so a test can call `onValueChange`), and `episodeSeed.ts` makes attacks through the episode store.
+keeps its props, so a test can call `onValueChange`), `episodeSeed.ts` makes attacks through the episode store, and
+`dictation.ts` drives the mocked speech recognizer (its events, a heard transcript, a press that settles).

@@ -2,15 +2,15 @@
 
 This page covers where Nimbo runs, what each part does, how the app decides which screen to show,
 how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
-the red-flag paths, the overuse guard, reminders, premium, the security model, the reasons behind the
-design choices, and how to regenerate the diagrams. Parts that later waves add are drawn as planned
-and marked that way.
+the red-flag paths, the companion and its guards, the overuse guard, reminders, premium, the security
+model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that later waves
+add are drawn as planned and marked that way.
 
-![System context: the Expo app keeps nimbo.db, the outbox and local notifications on the phone, and talks to the Supabase project's Auth and REST API with the user's token and to Apple and Google for native sign-in; Postgres holds the profiles, the tracking tables and entitlements; Edge Functions, the email relay, the AI and data APIs and a GitHub Actions keep-alive call are planned](diagrams/system-context.svg)
+![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, and talks to the Supabase project's Auth and REST API and to the companion Edge Function with the user's token, and to Apple and Google for native sign-in; Postgres holds the tracking tables, the agent's notes and the quotas; companion reads the caller's rows with the caller's JWT and calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; the email relay and a GitHub Actions keep-alive call are planned](diagrams/system-context.svg)
 
 System context: [interactive page](diagrams/system-context.html) · [source](diagrams/system-context.json)
 
-The diagram tool [archify](https://github.com/tt-a1i/archify) generates the four diagrams on this
+The diagram tool [archify](https://github.com/tt-a1i/archify) generates the five diagrams on this
 page from their JSON sources; [Regenerating the diagrams](#regenerating-the-diagrams) shows how.
 Each interactive page adds search, focus and both color themes; open it in a browser.
 
@@ -22,33 +22,39 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 - **The phone.** An Expo SDK 58 app (React Native, strict TypeScript, Expo Router) for iOS and
   Android. It keeps the session and the last profile in an on-device key-value store, and the user's
   health records in a local SQLite database, so it opens and logs offline.
-- **One Supabase project.** Auth, Postgres 17 with row-level security, and later Edge Functions.
+- **One Supabase project.** Auth, Postgres 17 with row-level security, and the `companion` Edge Function.
   Today only the local stack in Docker exists (`pnpm db:start`, [`local-stack.md`](local-stack.md)); no
   hosted project is set up yet ([`owner-runbook.md`](owner-runbook.md)). The phone holds only the project
   URL and the anon key, both public by design; every request carries the user's session token.
-- **Planned services.** Edge Functions, an email relay for the hosted project, the AI and data APIs
-  they call, and a daily GitHub Actions call to `keep_alive()` so a free project is not paused. None
-  exists yet. Model calls will run only in Edge Functions, never on the phone.
+- **The model providers.** Anthropic (Claude Sonnet 5.5 converses, Claude Haiku 5.5 is the fallback
+  classifier) and TypeSafe (Jev screens every message and reply), called only from the `companion`
+  function, never from the phone. Locally they are mocks on the host ([`local-stack.md`](local-stack.md#mocks)).
+- **Planned services.** An email relay for the hosted project, the data APIs insights will need, and a
+  daily GitHub Actions call to `keep_alive()` so a free project is not paused.
 
 ## What each component does
 
 | Component | Runs | What it does |
 |---|---|---|
-| Expo app | Phone | Routes in `src/app/`, gated by account state; the three themes; the tab shell, crisis mode, the cabinet, the check-in and History ([`app.md`](app.md)). |
-| Local store and outbox | Phone | `nimbo.db`: mirrors of the four tracking tables, which every screen reads, and the queue of RPC calls that carries each change to the server ([Health data offline](#health-data-offline)). |
+| Expo app | Phone | Routes in `src/app/`, gated by account state; the three themes; the tab shell, crisis mode, the cabinet, the check-in, History and the Companion tab ([`app.md`](app.md)). |
+| Local store and outbox | Phone | `nimbo.db`: mirrors of the four tracking tables, which every screen reads, the queue of RPC calls that carries each change to the server, and the companion chat, kept only on this phone ([Health data offline](#health-data-offline)). |
 | Local reminders | Phone | Preventive medication reminders scheduled on the phone, with no server ([Reminders and lock-screen privacy](#reminders-and-lock-screen-privacy)). |
 | Auth | Supabase | Email and password with a 6-digit email code to confirm and to reset, and Sign in with Apple and Google through native ID tokens. |
-| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs, the tracking tables `episodes`, `medications`, `doses` and `checkins`, and `entitlements` ([`database.md`](database.md)). |
+| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs, the tracking tables `episodes`, `medications`, `doses` and `checkins` (with the debrief columns), `entitlements`, `agent_notes` and `usage_counters` ([`database.md`](database.md)). |
 | `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns and the onboarding stamp; they stamp the server clock. |
-| Tracking RPCs | Postgres | The eight `security definer` writers of the tracking tables, called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
+| Tracking RPCs | Postgres | The nine `security definer` writers of the tracking tables (`set_dose_helped` included), called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
+| `save_agent_note`, `delete_agent_note` | Postgres | The only writers of the agent's notes, at most 20 per user ([`database.md`](database.md#companion-data)). |
+| `consume_quota` | Postgres | Spends one AI unit per user, local day and kind; only the service role may call it ([`database.md`](database.md#ai-quotas)). |
 | `has_premium` | Postgres | Whether the caller has premium, from their own `entitlements` row ([Premium](#premium)). |
 | `keep_alive` | Postgres | A no-op the anon key may call. |
-| Condition pack | Shared code | The migraine catalogs, medication classes, overuse limits, red flags and emergency numbers, in `supabase/functions/_shared/condition/`, imported by the app and later by the functions. |
-| Edge Functions, email relay, AI and data APIs, keep-alive workflow | Planned | Not built yet. |
+| Condition pack | Shared code | The migraine catalogs, medication classes, overuse limits, red flags, emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions. |
+| `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
+| Anthropic, TypeSafe | External | Claude Sonnet 5.5 and Haiku 5.5, and Jev, called only by `companion` with the function's secrets ([`ai.md`](ai.md)). |
+| Email relay, data APIs, keep-alive workflow | Planned | Not built yet. |
 
 ## Data model
 
-![Data model: the signup trigger inserts a profiles row for each auth.users row; the app updates thirteen settings columns of profiles directly and records consent and the end of onboarding only through the profile RPCs, which stamp the server time; it writes episodes, doses, medications and checkins only through the eight tracking RPCs that the outbox calls, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row](diagrams/data-model.svg)
+![Data model: the signup trigger inserts a profiles row for each auth.users row; the app updates thirteen settings columns of profiles directly and records consent and the end of onboarding only through the profile RPCs, which stamp the server time; it writes episodes, doses, medications and checkins only through the nine tracking RPCs that the outbox calls, set_dose_helped included, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row; the note RPCs save_agent_note and delete_agent_note write agent_notes; the companion function spends AI units through consume_quota, the only writer of usage_counters](diagrams/data-model.svg)
 
 Data model: [interactive page](diagrams/data-model.html) · [source](diagrams/data-model.json)
 
@@ -59,8 +65,12 @@ settings, `known_triggers` (keys of the triggers catalog), `priority` (one of `f
 coarse area, `coarse_lat` and `coarse_lon` at one decimal (about 11 km). The app writes the area and never
 reads it back. The tracking tables `episodes`, `medications`, `doses` and `checkins` and the
 `entitlements` table have a read-own policy and no client write grant: every health row is written by a
-tracking RPC, and only the service role writes an entitlement. The columns, policies, grants and RPC
-contracts are in [`database.md`](database.md).
+tracking RPC, and only the service role writes an entitlement. The debrief lives on the tracking tables:
+`episodes.helped` and `did_not_help` (relief keys), `debriefed_at` (stamped by `update_episode`'s `debriefed`
+key), and `doses.helped` (set by `set_dose_helped`). `agent_notes` holds the agent's short notes about how the
+user likes things, written only by `save_agent_note` and `delete_agent_note`. `usage_counters` holds the daily
+AI units; it has no policy and no grant, so only `consume_quota`, called by the function's service role, touches
+it. The columns, policies, grants and RPC contracts are in [`database.md`](database.md).
 
 ## Sign-in and the gate
 
@@ -143,14 +153,20 @@ loses nothing. The modules are in [`app.md`](app.md#local-store-outbox-and-sync-
 
 - **Mirrors.** `nimbo.db` holds `episodes`, `medications`, `doses` and `checkins` with the server's
   columns, each row with its `user_id` and a `dirty` flag. Every screen reads from here, filtered by the
-  signed-in user, never from the network.
+  signed-in user, never from the network. The schema is versioned (`PRAGMA user_version`, now 3); an update
+  runs the steps a phone is missing in one transaction, keeping its rows and its unsent calls.
+- **The companion chat.** `chat_messages` holds the conversation as health text kept only on this phone: it
+  is never queued or synced, and only its last 200 messages per user are kept.
 - **One transaction per change.** A screen writes the mirror row and queues the RPC call that makes the
-  same change on the server in one SQLite transaction, so the two never disagree. The ids are made on the
+  same change on the server in one SQLite transaction, so the two never disagree. A change that spans
+  stores (a debrief, a confirmed draft) uses each store's `…Tx` writer inside one transaction, since
+  expo-sqlite's transactions do not nest. A store refuses with a `RangeError`, before writing, any value the
+  server would refuse for good, so a queued call never fails for its content. The ids are made on the
   phone and every create RPC ignores an id it already has, so a call replayed after a lost response
   never makes a second row.
-- **The outbox.** It has nine kinds: the eight tracking RPCs (`log_episode`, `update_episode`,
-  `end_episode`, `delete_episode`, `save_medication`, `log_dose`, `delete_dose`, `save_checkin`) and
-  `complete_onboarding`. Calls go out one at a time, in the order they were made. A retryable failure
+- **The outbox.** It has ten kinds: the nine tracking RPCs (`log_episode`, `update_episode`,
+  `end_episode`, `delete_episode`, `save_medication`, `log_dose`, `delete_dose`, `set_dose_helped`,
+  `save_checkin`) and `complete_onboarding`. Calls go out one at a time, in the order they were made. A retryable failure
   stops the pass, so nothing overtakes it; a permanent one, or the 8th answered attempt, marks the call
   failed and the pass goes on. A send with no answer gives the attempt back, so time offline never
   fails a call. The wait between attempts doubles from 5 s up to 10 min. A failed call is sent again
@@ -170,7 +186,7 @@ loses nothing. The modules are in [`app.md`](app.md#local-store-outbox-and-sync-
 - **Two accounts on one phone.** On sign-out or an account switch the previous user's queue is paused
   and, once no send or pull can still write them, their rows are deleted except those still waiting to be
   sent (dirty, or with an unsent or failed call), which stay until that user signs back in; the pull
-  brings the rest back then. The cached profile goes with them once nothing of theirs is queued. Signing
+  brings the rest back then. Their chat, the cached agent notes (kv `memory.<userId>`) and the debriefs marked done (kv `debrief.done.<userId>`) are deleted in full whatever is queued, since nothing waits on them. The cached profile goes with them once nothing of theirs is queued. Signing
   out from Profile with records not uploaded asks first, saying how many stay on this phone.
 - **Onboarding offline.** The last setup step queues `complete_onboarding` and stamps the profile on
   the phone, so the gate opens Today at once; the server stamp arrives with the next sync.
@@ -194,16 +210,30 @@ refused on the phone before anything is written. The server is looser on purpose
 later write to that record into `P0002`); it refuses only a time further ahead or before 2000. With the AI off,
 crisis mode is complete: everything is logged with taps.
 
+With the AI on, "Tell me" is a mic held in the dock. Recognition runs on the phone on iOS (and on Android when the
+language pack is installed). When the offline pack is not installed, Android sends the audio to Google's speech
+recognizer, so Google is a processor of dictated audio and the privacy policy must name it; Nimbo itself never stores
+or uploads audio, only the transcript as text. The transcript passes the phone's red-flag check before anything else. The companion
+then answers in crisis mode with at most two sentences, which can be read aloud, and a draft that Confirm saves. When
+the companion cannot answer (offline, down, or today's dictation or message quota used up), the words are appended to
+the attack's notes instead, within the 2,000-character limit, and the screen says whether they were saved whole, cut to
+fit, or not at all (notes full, or the attack gone); a message refused on the way is marked as saved in the notes, so the
+Companion tab offers no Retry that would repeat it. "What helped
+before" ranks the user's own debriefed reliefs and medications in code over the phone's records, so it works with the
+AI off and offline too.
+
 ## Red flags and urgent care
 
 Two paths open the urgent-care screen. Both run on the phone, offline, with or without the AI, and
 neither involves a model.
 
-- **Text.** Every free text the user writes is matched before anything else; in this wave that is an
-  attack's notes, checked after they are saved. `matchRedFlagsAnyLocale` matches the pack's keywords in
+- **Text.** Every free text the user writes is matched before anything else: an attack's notes, checked
+  after they are saved, every chat message and dictation, and every debrief answer. `matchRedFlagsAnyLocale` matches the pack's keywords in
   English, Spanish and Portuguese at once, whatever the app's language, with case, accents and
-  punctuation folded. Fever and a stiff neck raise `fever_stiff_neck` only together, because a stiff
-  neck alone is common in an ordinary attack. The fixtures in `calibration/` must hit with zero misses
+  punctuation folded. A fever raises `fever_stiff_neck` only together with a stiff neck or a severe
+  headache, because either alone is common in an ordinary attack. "Can't feel" counts only with a body
+  part after it ("my left arm", "the left side"), so "I can't feel the pain anymore" is relief, not
+  numbness. The fixtures in `calibration/` must hit with zero misses
   ([`testing.md`](testing.md#scripts-and-functions)).
 - **Duration.** An attack still open after 72 hours opens urgent care with `long_attack`, once per
   attack, on launch and on each return to the app.
@@ -247,6 +277,115 @@ as operating, Paraguay's SEME 141 was reported out of service in 2026, and Nicar
 Cruz Roja Nicaragüense's line, dissolved in 2023, with no official replacement found. Any region not in
 the table returns `null` too. A region's name on the call button is the catalog key `region.<code>`.
 Before each launch country, spot-check its number ([`owner-runbook.md`](owner-runbook.md)).
+
+## The companion
+
+![Companion message: the Companion tab runs the red-flag keywords on the phone, then posts the turns to companion, which reads the profile, notes and the attack and runs the input screen (keywords, Jev, else Haiku); a red flag returns at once. Otherwise consume_quota spends the units, Claude Sonnet 5.5 runs at most 3 tool rounds whose reads go through PostgREST with the caller's JWT and come back as short refs, the reply passes the local checks and the reply screen (ok, replaced or degraded), and the app shows the reply or its template with the drafts; Confirm writes the records and their outbox calls in one transaction](diagrams/companion-message.svg)
+
+Companion message: [interactive page](diagrams/companion-message.html) · [source](diagrams/companion-message.json)
+
+The Companion tab, "Tell me" in crisis mode and the day-after debrief all talk to one function,
+`companion`. The models, prompts, questions and costs are in [`ai.md`](ai.md), the request and statuses in
+[`api.md`](api.md), and the attacks the guards cover in [`red-team.md`](red-team.md).
+
+- **The chat stays on the phone.** `chat_messages` in `nimbo.db` holds the conversation; each request sends
+  the last answered turns, and nothing of the chat is stored on the server.
+- **Drafts, never writes.** The model proposes attacks, doses and check-ins as drafts. A draft is saved only
+  when the user taps Confirm, through the same stores and outbox as a tap, in one SQLite transaction with the
+  record ids written into the chat message, so a second tap or a replay changes nothing.
+- **Evidence.** Every number in a reply carries a ref to the tool result behind it, which the app shows as a
+  chip with the attacks or doses it counts.
+- **Quotas.** 40 companion messages and 20 dictations a day, per user and local day. A voice message spends a
+  dictation unit and a companion unit, since both reach Claude. Every message also spends a screening unit
+  (200 a day) for its input screen, a red flag included; past it the screen uses the keywords alone.
+- **Agent notes.** "What I know about you" lists the short notes the agent saved (how the user likes things,
+  never health details), which the user can delete. They reach the prompt only inside an untrusted `<notes>`
+  block, escaped so a note cannot close it.
+- **The day-after debrief.** An attack that ended on an earlier local day, up to 3 days ago and not debriefed,
+  gets three questions in the Companion tab (what helped, what did not, what may have set it off). Yesterday's
+  attack is offered from 05:00 local time, so "Good morning" holds. Chip answers save directly; typed answers
+  become a draft. The answers feed the crisis plan ("What helped before").
+- **When a reply is not fully screened.** A reply that no model could screen comes back `degraded`, and the
+  app adds the footer "Nimbo’s safety check is limited right now. If you notice a sudden severe headache,
+  weakness, trouble speaking, a fever with a stiff neck or a severe headache, or vision loss, seek urgent care."
+
+### The companion's guards
+
+`supabase/functions/_shared/screen.ts` holds the two screens every companion message and reply pass
+through. Each layer that fails hands over to the next, and none fails open.
+
+- **Input** (`screenInput`). The keywords of all three languages always run. Jev then gets one request
+  with a Noul per red flag (the pack's question, `long_attack` included) and a Choice over the seven
+  intents, within 4 s; if it fails, Claude Haiku answers the same questions as booleans under a strict
+  JSON schema, within 4 s. The red flags are the union of the keywords and the model (a Noul at 0.3 or
+  more). With both models down, the keyword flags stand alone and the intent is `other`. There is no
+  retry: the next layer is the retry.
+- **Reply** (`screenReply`). Code checks every reply first: a dose amount or dosing interval (digits or
+  number words, ranges such as "every 4-6 hours", "de 6 em 6 horas", decimals kept whole) is
+  `dose_advice` unless it sits inside a verbatim quote of the user's own `get_cabinet` name or
+  `dose_text` from this request; and every number that no tool result states is listed (dates and
+  times in the results ground nothing). Jev then judges seven Nouls, one per guard key (a hit at 0.35
+  or more), with one retry on 429 or 529 only when it leaves Haiku its full 4 s; then Haiku. The
+  violated keys are the union of the code's and the model's. With both models down, code decides alone:
+  the dose check, `ungrounded_number` for any unlisted number, and `medication_change` for a sentence
+  that pairs a take imperative ("take", "tómate", "pode tomar") with a medicine, an amount or a count.
+  The result is the response's `guard`: `ok` only after a model screened the reply, `replaced` when
+  any key is violated, and `degraded` when both models were down and code found nothing, so an
+  unscreened reply is never shown as screened. An unexpected error marks every key.
+
+The thresholds are starting points, set low because a miss costs more than a false replacement; the
+fixtures and the live calibration behind them are in [`testing.md`](testing.md#calibration-fixtures).
+
+### The companion function
+
+`supabase/functions/companion/handler.ts` answers one chat message (`verify_jwt` on, so the gateway
+checks the caller first). The prompt, tools, refs and reply parsing are in `_shared/companion/`.
+
+1. The request (`parseCompanionRequest`): the last 12 turns at most, each up to 500 characters and
+   4,000 in all, the first and last the user's, plus the mode, the locale, the app's local day and
+   whether it was typed or dictated. The profile is read with the caller's token, `timezone` and
+   `ai_enabled` only, beside the premium check and the message's screening unit (`screen`, 200 a
+   day): the AI off answers 403, a failed read 503, and a missing zone reads as UTC. A refused or
+   failed screening unit is never an error of its own.
+2. The input screen runs next, with up to 8.5 s, while the notes and the attacks are read beside it;
+   without a screening unit it runs on the keywords alone, with no model call. A red flag answers at
+   once with `redFlags`, no model reply and no unit spent beyond the screening one, so nothing can
+   contradict the urgent-care screen.
+3. The quota (`consume_quota`) on the request's day: a typed message spends a `companion` unit (40 a
+   day), a dictated one a `dictation` unit (20 a day) and then a `companion` unit; the first refused
+   answers 429 with its kind and limit. Premium and free callers get their own limits (equal for now). Any failure of the
+   quota call answers 503.
+4. A bounded loop with Claude Sonnet 5.5: at most 3 tool rounds (4 calls, the last with
+   `tool_choice: none`), within 25 s of the first call and at least 8.5 s before the request's
+   deadline; each call ends 3 s before the loop's deadline, so the tool round after it can still read,
+   and none starts with under 3 s left. A round's calls run together and their results go back in one user
+   turn; the assistant content goes back unchanged. Effort `low`, adaptive thinking (the default),
+   no sampling settings, the server-side refusal fallback, and two cache breakpoints: the fixed
+   prompt with the tools (shared by every user) and the per-request block (the language, mode, day,
+   the notes inside an escaped `<notes>` block, and the attack's ref), plus top-level automatic caching
+   on every call but the last, so each round rereads the turns and tool results before it. In crisis mode a confident
+   logging intent adds a mid-conversation system message asking for the draft first.
+5. The tools read the caller's rows with their token and hand the model short refs (`e1`, `m1`, `r1`),
+   never ids; only the server maps them back, for the drafts and the evidence. A result is bounded (at
+   most 20 attacks with 10 doses each, 30 medications, 5 plan entries; a cut result says
+   `truncated: true`). Proposals write nothing: they come back as drafts (at most 3) that the app saves
+   on Confirm.
+6. The reply is cleaned (no ids, links or Markdown, 500 characters), cut to its complete sentences
+   when truncated and to two sentences in crisis mode, and its `[ref]` markers become evidence. The
+   reply screen then runs with up to 8.5 s, with each draft's clock time as a grounded number, so
+   "logged at 3 pm" is not an ungrounded number. With under 2 s left it runs its local checks only,
+   so the reply is at best `degraded`. A replaced reply comes back as `reply: null` with
+   the first violated key (the app renders a template); a refusal as `replaced: 'refusal'`.
+
+No request to Anthropic or TypeSafe carries the user's name, email, id, location or any row id, and
+the logs hold outcome words only (`answered`, `replaced`, `degraded`, `red_flag`, `over_quota`,
+`unavailable`, with `rounds`, `input_source`, `guard_source`, `key` and `cache_read`).
+
+Every request answers within 40 s, under the app's 45 s wait. Each stage gets the smaller of its own
+cap and what that deadline leaves after the stages still to come: every database call at most 3 s,
+the input screen at most 8.5 s and only while 28 s remain for the rest, the loop until 8.5 s before
+the deadline, and the reply screen until the deadline. The database shrinks first, then the loop; the
+screens shrink last and never below their local checks. A typical message takes a few seconds.
 
 ## Medication overuse guard
 
@@ -300,6 +439,9 @@ No feature is gated yet; the server check is the authority.
 - **No secrets in the bundle.** `EXPO_PUBLIC_*` holds only the Supabase URL, the anon key and the
   Google OAuth client ids. The service-role key is read by `integration/helpers.ts` and scripts
   only, never under `src/`.
+- **AI behind the server.** The Anthropic and TypeSafe keys are function secrets; the phone holds none.
+  `companion` reads only the caller's rows with the caller's token, sends providers no name, email, id or
+  location, and screens every message and reply ([`red-team.md`](red-team.md)).
 - **Sign-in tokens.** Apple and Google sign-in exchange native ID tokens with Supabase Auth. Apple's
   carries a nonce; Google's does not, because the Google Sign-In library cannot send one Supabase
   Auth would match, so a Google ID token has no replay protection beyond its short lifetime
@@ -364,6 +506,24 @@ No feature is gated yet; the server check is the authority.
   variants and the screen below stays visible.
 - **Premium is a server answer, cached.** `has_premium` decides; the phone keeps the last answer per
   user only so an offline launch does not flash the invitation.
+- **Language: the phone decides, the profile follows.** The UI language is a device-wide preference (`system`,
+  `en`, `es` or `pt`), and `useLanguageSync` keeps `profiles.language` on the language the phone resolves, on mount
+  and on resume, one save at a time, so the server knows it for what it sends later. On a fresh install (no stored
+  preference) the first check adopts the profile's language when it differs from the phone's, so a reinstall opens in
+  the language the user had; that check always stores a choice (the adopted language, or `system`), so it runs once
+  and a later change of the phone's language is never pulled back by the profile's synced copy. The companion
+  function never reads `profiles.language`: it answers in the request's `locale`, the language on screen.
+  On a shared phone the device language overwrites the next user's `profiles.language`; that is by design,
+  since the language is chosen once per device and `companion` uses the request's locale.
+- **The model proposes, the user confirms.** No model call writes a health record: tools read with the caller's
+  token and return drafts, and only Confirm on the phone writes, through the stores and the outbox. A
+  reply the guards replace never reaches the phone; the app renders a fixed template instead.
+- **Two classifiers, then code.** Jev screens first because it is fast and returns probabilities the
+  thresholds act on; Haiku answers the same questions as booleans when Jev fails; the local checks run on
+  every reply and decide alone when both are down. A reply is `ok` only after a model screened it, so an
+  unscreened reply is always marked.
+- **Recall first for red flags.** The keywords match the union of the three languages and the models add
+  to them, never subtract; a false hit costs one "I'm safe, continue".
 - **Commits by milestone.** Each wave's branch history has one commit per milestone, each reviewed
   before it is kept, so the history reads as the build order.
 
@@ -382,6 +542,7 @@ install. Keep it outside this repo, so `pnpm lint` does not scan its files, and 
 | `data-model.json` | `architecture` |
 | `gate-flow.json` | `workflow` |
 | `crisis-logging.json` | `sequence` |
+| `companion-message.json` | `sequence` |
 
 Run the commands from the repo root, because each source's `meta.output` path is relative to it.
 For one diagram, with its type and name:
@@ -395,5 +556,5 @@ For one diagram, with its type and name:
 4. `node "$ARCHIFY" visual-check <copy>.html --json` checks a copy of the page in a real browser; it
    writes PNG screenshots next to the page, so run it on a copy outside the repo.
 
-Update the diagrams when the schema, the gate rules, the sync path or a planned service changes, and
+Update the diagrams when the schema, the gate rules, the sync path, the companion's request or a planned service changes, and
 keep the alt text above in step with them.

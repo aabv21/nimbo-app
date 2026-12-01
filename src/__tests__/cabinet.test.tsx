@@ -27,6 +27,17 @@ jest.mock('../profile/profileRepository', () => ({ updateProfile: jest.fn(), set
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
   useLocalSearchParams: jest.fn(),
+  useFocusEffect: (effect: () => void) => {
+    jest.requireActual<typeof import('react')>('react').useEffect(() => {
+      effect();
+    }, []);
+  },
+}));
+// Profile's notes row reads the agent's notes online; this suite never answers it.
+jest.mock('../lib/supabase', () => ({ supabase: {} }));
+jest.mock('../memory/agentNotesRepository', () => ({
+  ...jest.requireActual<typeof import('../memory/agentNotesRepository')>('../memory/agentNotesRepository'),
+  fetchAgentNotes: jest.fn(() => new Promise(() => undefined)),
 }));
 
 const t = (key: MessageKey, params?: Params): string => translate('en', key, params);
@@ -56,11 +67,22 @@ function medicationRows(): { name: string; kind: string; class: string; min_inte
   return localDb().getAllSync('SELECT name, kind, class, min_interval_minutes, schedule FROM medications ORDER BY name;');
 }
 
+// Only the date is fixed, mid-month: `logTriptanDays` logs from the 1st, and `logDose` refuses a time ahead of now.
+const NOW = new Date(2026, 10, 20, 15);
+
 beforeEach(() => {
+  jest.useFakeTimers({
+    now: NOW,
+    doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'queueMicrotask', 'hrtime', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback'],
+  });
   jest.clearAllMocks();
   clearLocalDb();
   resetAuth();
   jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'new' });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe('the list', () => {
