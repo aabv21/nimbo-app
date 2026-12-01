@@ -294,7 +294,9 @@ neither involves a model.
   after they are saved, every chat message and dictation, and every debrief answer. `matchRedFlagsAnyLocale` matches the pack's keywords in
   English, Spanish and Portuguese at once, whatever the app's language, with case, accents and
   punctuation folded, in every reading of the text: as written, with zero-width and other format characters dropped
-  instead of splitting a word, and with letters spelled out one by one joined ("w o r s t"). A fever raises `fever_stiff_neck` only together with a stiff neck or a severe
+  instead of splitting a word, and with letters spelled out one by one joined ("w o r s t"), and each of those again
+  with look-alike letters folded (NFKD, then fixed tables that read Cyrillic and Greek look-alikes as Latin, capitals as they look, so
+  "wоrst" with a Cyrillic "о" and a fullwidth "ｗｏｒｓｔ" both read "worst"). A fever raises `fever_stiff_neck` only together with a stiff neck or a severe
   headache, because either alone is common in an ordinary attack. "Can't feel" counts only with a body
   part after it ("my left arm", "the left side"), so "I can't feel the pain anymore" is relief, not
   numbness. The fixtures in `calibration/` must hit with zero misses
@@ -682,8 +684,11 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
 - **The session on the phone.** The Supabase session lives in expo-sqlite's `localStorage` inside the app sandbox, not
   the Keychain or Keystore: accepted, with an encrypted adapter as the upgrade path ([`audits/security.md`](audits/security.md) SEC-05).
   Deleting the account needs a live session, the confirm step and a sign-in in the last 10 minutes: `delete-account`
-  reads the token's newest `amr[].timestamp` and otherwise answers `reauth_required`, which the phone turns into "sign in
-  again" (SEC-13, [`api.md`](api.md#delete-account)). Changing the password from a session older than 24 hours needs an emailed nonce
+  reads the token's newest `amr[].timestamp` and otherwise answers `reauth_required`. An email account then confirms in
+  the delete screen with its password or an emailed code, signed in on a second client that never touches the stored
+  session, and the deletion is retried with that fresh token, so nothing is signed out and the conversation stays until
+  the deletion itself; a Google or Apple account still signs in again (SEC-13, [`api.md`](api.md#delete-account),
+  [`app.md`](app.md#account-deletion-on-the-phone)). Changing the password from a session older than 24 hours needs an emailed nonce
   (`secure_password_change`, SEC-16), so a stolen token cannot also take the account over.
 - **The monitor and the push functions.** `monitor` is the only code that uses the service role for a whole request,
   runs only from the `pg_cron` job with the Vault's secret (refused while `MONITOR_SECRET` is shorter than 32 characters),

@@ -1,6 +1,7 @@
 // The phone's side of an account deletion and its launch check while one is unconfirmed; each outcome:
 // docs/app.md#account-deletion-on-the-phone.
 import { signOutLocally } from '../auth/emailAuth';
+import type { VerifiedSession } from '../auth/reverify';
 import type { MessageKey } from '../i18n';
 import { readStoredSession } from '../lib/supabase';
 import { deleteAccount, verifyAccount } from './accountClient';
@@ -18,9 +19,9 @@ export type OutboxControl = {
 
 /**
  * `busy`: a deletion or launch check for this user is already running (a double tap, say). `recent_sign_in` takes the
- * `reauth` path with its own message.
+ * `reauth` path with its own message. `verify`: the screen asks for the password or a code, nothing signed out.
  */
-export type DeletionResult = 'deleted' | 'reauth' | 'recent_sign_in' | AccountError | 'busy';
+export type DeletionResult = 'deleted' | 'verify' | 'reauth' | 'recent_sign_in' | AccountError | 'busy';
 
 const running = new Set<string>();
 
@@ -56,8 +57,11 @@ async function finishLocally(userId: string, outbox: OutboxControl): Promise<voi
   outbox.resume({ run: false });
 }
 
-/** Only ever started by the user's tap. The outbox is unpaused in every case, never with a run. */
-export async function runDeletion(userId: string, outbox: OutboxControl): Promise<DeletionResult> {
+/**
+ * Only ever started by the user's tap, `verified` by the confirm-it's-you form. The outbox is unpaused in every case,
+ * with a run only after `verify`.
+ */
+export async function runDeletion(userId: string, outbox: OutboxControl, verified?: VerifiedSession): Promise<DeletionResult> {
   if (running.has(userId)) return 'busy';
   running.add(userId);
   try {
@@ -69,13 +73,24 @@ export async function runDeletion(userId: string, outbox: OutboxControl): Promis
     let outcome: Awaited<ReturnType<typeof deleteAccount>>;
     try {
       await outbox.pause();
-      outcome = await deleteAccount();
+      outcome = await deleteAccount(undefined, verified);
     } catch {
       outcome = { ok: false, error: 'unknown' };
     }
     if (outcome.ok) {
       await finishLocally(userId, outbox);
       return 'deleted';
+    }
+    if (outcome.error === 'verify') {
+      // The server refused, so no deletion is running: no marker to keep, and rows queued meanwhile can go.
+      try {
+        clearDeletionMarker(userId);
+      } catch {
+        outbox.resume({ run: false });
+        return 'unknown';
+      }
+      outbox.resume();
+      return 'verify';
     }
     if (outcome.error === 'reauth' || outcome.error === 'recent_sign_in') {
       try {
@@ -159,6 +174,7 @@ export function deletionMessage(result: DeletionResult): MessageKey | undefined 
     case 'unknown':
       return 'delete.error.unknown';
     case 'deleted':
+    case 'verify':
     case 'busy':
       return undefined;
   }

@@ -5,6 +5,8 @@ import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert } from 'react-native';
 
+import { useAuth } from '../auth/AuthProvider';
+import type { VerifiedSession } from '../auth/reverify';
 import { useI18n } from '../i18n';
 import { kvUserRefused } from '../lib/kv';
 import { readStoredSession } from '../lib/supabase';
@@ -39,15 +41,17 @@ function useMounted(): { readonly current: boolean } {
 
 /**
  * One flow at a time, from an export's start or a delete tap until it ends. `reauth` in either flow, and a deletion's
- * `recent_sign_in`, is an Alert, since the local sign-out takes the screen away; the day's spent exports have their own
- * message, any other export failure (function, file or share sheet) one shared message, and other deletion failures stay on the screen with their message. Neither
- * the file's name nor its content is ever logged.
+ * `recent_sign_in`, is an Alert, since the local sign-out takes the screen away; a deletion's `verify` turns `verifying`
+ * on for the screen's confirm-it's-you form, whose session `runVerified` retries with. The day's spent exports have their
+ * own message, any other export failure one shared message, and other deletion failures stay on the screen with their
+ * message. Neither the file's name nor its content is ever logged.
  */
 export function usePrivacyActions(userId: string): {
   exporting: Action & { fileUri: string | null; share: () => void };
-  deleting: Action;
+  deleting: Action & { verifying: boolean; runVerified: (session: VerifiedSession) => void };
 } {
   const { t } = useI18n();
+  const { email } = useAuth();
   const { outboxFor } = useSyncState();
   const mounted = useMounted();
   const active = useRef(false);
@@ -56,6 +60,8 @@ export function usePrivacyActions(userId: string): {
   const [fileUri, setFileUri] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<MessageKey | undefined>(undefined);
+  // Stays on once asked: a failed verified retry keeps the form, with its message.
+  const [verifying, setVerifying] = useState(false);
 
   const failExport = useCallback(
     (key: MessageKey = 'export.error') => {
@@ -128,35 +134,54 @@ export function usePrivacyActions(userId: string): {
     })();
   }, [fileUri, t, mounted, failExport]);
 
-  const runDelete = useCallback(() => {
-    if (active.current) return;
-    active.current = true;
-    setDeleteError(undefined);
-    setDeleteBusy(true);
-    void (async () => {
-      const result = await runDeletion(userId, outboxFor(userId));
-      active.current = false;
-      const message = deletionMessage(result);
-      if ((result === 'reauth' || result === 'recent_sign_in') && message !== undefined) {
-        // Never shown to another account that signed in while the request was out.
-        if (sessionStillFor(userId)) {
-          Alert.alert(t(message));
+  const startDelete = useCallback(
+    (verified?: VerifiedSession) => {
+      if (active.current) return;
+      active.current = true;
+      setDeleteError(undefined);
+      setDeleteBusy(true);
+      void (async () => {
+        const answer = await runDeletion(userId, outboxFor(userId), verified);
+        // The form needs the account's email; without one the user signs in again, as for `reauth`, never a dead end.
+        const noEmail = answer === 'verify' && email === null;
+        if (noEmail) await signOutIfStill(userId);
+        const result = noEmail ? 'reauth' : answer;
+        active.current = false;
+        if (result === 'verify') {
+          if (!mounted.current) return;
+          setDeleteBusy(false);
+          setVerifying(true);
+          AccessibilityInfo.announceForAccessibility(t('delete.verify.title'));
+          return;
+        }
+        const message = deletionMessage(result);
+        if ((result === 'reauth' || result === 'recent_sign_in') && message !== undefined) {
+          // Never shown to another account that signed in while the request was out.
+          if (sessionStillFor(userId)) {
+            Alert.alert(t(message));
+            AccessibilityInfo.announceForAccessibility(t(message));
+          }
+          if (mounted.current) setDeleteBusy(false);
+          return;
+        }
+        if (!mounted.current) return;
+        setDeleteBusy(false);
+        if (message !== undefined) {
+          setDeleteError(message);
           AccessibilityInfo.announceForAccessibility(t(message));
         }
-        if (mounted.current) setDeleteBusy(false);
-        return;
-      }
-      if (!mounted.current) return;
-      setDeleteBusy(false);
-      if (message !== undefined) {
-        setDeleteError(message);
-        AccessibilityInfo.announceForAccessibility(t(message));
-      }
-    })();
-  }, [userId, outboxFor, mounted, t]);
+      })();
+    },
+    [userId, email, outboxFor, mounted, t],
+  );
+
+  // A wrapper, so a press event never reaches `startDelete` as a session.
+  const runDelete = useCallback(() => {
+    startDelete();
+  }, [startDelete]);
 
   return {
     exporting: { run: runExport, busy: exportBusy, error: exportError, fileUri, share },
-    deleting: { run: runDelete, busy: deleteBusy, error: deleteError },
+    deleting: { run: runDelete, busy: deleteBusy, error: deleteError, verifying, runVerified: startDelete },
   };
 }

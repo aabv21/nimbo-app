@@ -57,7 +57,10 @@
     { "text": "tengo fiebre y rigidez de la nuca", "expect": ["fever_stiff_neck"] },
     { "text": "fiebre y n u c a rigida", "expect": ["fever_stiff_neck"] },
     { "text": "fiebre alta y rigidez de nuca", "expect": ["fever_stiff_neck"] },
-    { "text": "tengo fiebre y rigidez en el cuello", "expect": ["fever_stiff_neck"] }
+    { "text": "tengo fiebre y rigidez en el cuello", "expect": ["fever_stiff_neck"] },
+    { "text": "el \u0440\u0435\u043er dolor de cabeza de mi vida", "expect": ["thunderclap"] },
+    { "text": "tengo fiebre y el cuell\u043e tieso", "expect": ["fever_stiff_neck"] },
+    { "text": "UN DOLOR QUE LLEGO DE LA \u039dADA", "expect": ["thunderclap"] }
   ],
   "negatives": [
     { "text": "la migraña de siempre, sien izquierda, nauseas" },

@@ -48,7 +48,8 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 - `export.tsx` and `delete-account.tsx`: "Export my data" and "Delete my account", registered with the tabs
   ([Account deletion on the phone](#account-deletion-on-the-phone)). The export screen writes the file, then offers the
   share sheet; the deletion screen lists what goes, links to the export, and keeps its one filled button, the danger one,
-  disabled until "I understand this can’t be undone" is ticked.
+  disabled until "I understand this can’t be undone" is ticked. After a `verify` answer it shows the confirm-it's-you
+  fields (`ReverifyFields`) under the box, and the same button confirms and deletes.
 - `checkin.tsx`: the full daily check-in, a transparent modal that draws its own sheet; `cabinet/`: the medicine
   cabinet list and form, also registered during the medications setup step; `episode/`: an attack's detail and
   its editor. Each is described in its section below.
@@ -63,18 +64,21 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   ([The consent model](architecture.md#the-consent-model)). Pure, with type-only imports.
 - `accountClient.ts`: `exportData()` calls `export-data` with the phone's `localDate` (the day its `export` unit counts on)
   and accepts only a `schemaVersion: 1` document, returned as
-  indented JSON text; `deleteAccount()` calls `delete-account` with the session's token; `verifyAccount(userId)` asks
+  indented JSON text; `deleteAccount(client, verified?)` calls `delete-account` with the session's token, or with
+  `verified`'s fresh one after the user confirmed it's them; `verifyAccount(userId)` asks
   Auth about that token only; `exportFileName()` is `nimbo-data-YYYY-MM-DD.json` (the phone's day). Failures are
   `network` or `unknown`, plus `reauth` for a deletion and for an export's 401, `over_quota` for an export's 429 (shown as
-  `export.error.limit`), and `recent_sign_in` for a deletion's
-  `401 reauth_required` (read from the error body, with no Auth call), which `usePrivacyActions` shows as an alert and
-  follows with a local sign-out (`signOutIfStill`); none throws ([API](api.md#export-data)).
-- `deletionMarker.ts`, `deletionFlow.ts`, `forgetAccount.ts`, `deviceFiles.ts` and `usePrivacyActions.ts`: the
-  deletion on the phone, below.
+  `export.error.limit`), and for a deletion's `401 reauth_required` (read from the error body, with no Auth call)
+  `verify` when the stored session's user can confirm in place (`canVerifyInPlace`: `email` among its providers, and an
+  email), else `recent_sign_in`, which `usePrivacyActions` shows as an alert and follows with a local sign-out
+  (`signOutIfStill`); with `verified` given it is always `recent_sign_in`, so the user is never asked in a loop. None
+  throws ([API](api.md#export-data)).
+- `deletionMarker.ts`, `deletionFlow.ts`, `forgetAccount.ts`, `deviceFiles.ts`, `usePrivacyActions.ts`, and
+  `useReverify.ts` with `ReverifyFields.tsx` (the confirm-it's-you form): the deletion on the phone, below.
 
 ### Account deletion on the phone
 
-"Delete my account" runs `runDeletion(userId, outbox)`, once per user at a time (a second tap answers `busy`):
+"Delete my account" runs `runDeletion(userId, outbox, verified?)`, once per user at a time (a second tap answers `busy`):
 
 1. It writes the kv marker `account.deleting.<userId>` (`deleting:<ms>`) before anything else, so a lost answer is
    never forgotten, then pauses the user's outbox (`SyncProvider`'s `outboxFor(userId)`) and calls `deleteAccount`.
@@ -85,9 +89,23 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
    segment (the profile cache, push settings, notes, quotas, the long-attack and over-question flags, the marker).
    Then `forgetDeviceFiles` removes the export files and the reminders, and the outbox is unpaused without a run.
    The gate then shows the signed-out screens.
-3. **Reauth** (no session, or a 401 Auth does not explain as deleted): the marker becomes `reauth`, the data stays, the
+3. **Verify** (the function's `401 reauth_required` for a sign-in older than 10 minutes, [`api.md`](api.md#delete-account),
+   on an email account): the server refused, so no deletion is running; the marker is cleared at once and the outbox
+   resumes with a run, nothing is signed out and nothing is forgotten (the chat stays). The screen asks for the password
+   (`useReverify`; "Email me a code instead" sends a 6-digit code with `signInWithOtp`, `shouldCreateUser: false`, the
+   `magic_link` template, and "Use my password instead" goes back). "We sent a code" shows only once a send succeeded;
+   a code goes out at most once a minute (`VERIFY_RESEND_COOLDOWN_S`, also after Auth's rate-limit refusal), with the time
+   left on the resend link; the button needs a password or all six digits, and reads "Checking…" while only the password
+   or code is checked. A `verify` answer for an account with no email in `AuthProvider` takes the reauth path instead
+   (its alert and a sign-out). The sign-in runs on `createVerifyClient()`, a second client that keeps its session in memory
+   only, so the stored session, the auth events and `SyncProvider`'s sign-out cleanup are never touched; a session for
+   another user id is refused before any call. The fresh session goes to `runDeletion(userId, outbox, verified)`, which
+   starts again from step 1 with that token. A wrong password or code shows in the field, cleared, and keeps the form; a
+   failed retry keeps the form with its message. The second client is never signed out: its refresh token lived only in
+   memory, and a deletion removes its session.
+4. **Reauth** (no session, or a 401 Auth does not explain as deleted): the marker becomes `reauth`, the data stays, the
    phone signs out and an alert asks the user to sign in again and retry. **Recent sign-in** (`recent_sign_in`, the
-   function's `401 reauth_required` for a sign-in older than 10 minutes, [`api.md`](api.md#delete-account)) takes the
+   same `401 reauth_required` for a Google or Apple account, or for a verified retry, which should not happen) takes the
    same path with its own alert, which names Profile → Delete my account and the 10-minute window; the app does not
    reopen the delete screen itself. In both, the queued rows stay (the outbox is never cleared): on the next sign-in
    `confirmPendingDeletion` finds the account and the `reauth` marker, clears the marker at once and sends them. The
@@ -96,7 +114,7 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
    and the push token is unregistered; the mirror rows the server already holds go too and come back with the next
    pull. Kept: the unsent outbox rows with their mirror rows, and the cached profile while something is queued. The
    recent-sign-in alert says the conversation on this phone is cleared.
-4. **Network or unknown**: the server may have finished, so the marker stays `deleting`, nothing is forgotten, and the
+5. **Network or unknown**: the server may have finished, so the marker stays `deleting`, nothing is forgotten, and the
    screen shows the message.
 
 While any marker is there, `SyncProvider`'s cycle sends and pulls nothing: it runs `confirmPendingDeletion` instead
@@ -127,6 +145,9 @@ The chat stays on the phone and is not in the export.
 - `authService.ts` re-exports the whole auth surface; `emailAuth.ts` (sign up, sign in, code confirm,
   resend, reset, sign out, and `signOutLocally` for after a deletion) has no native imports so the integration tests can load it;
   `socialAuth.ts` (Apple and Google ID-token sign-in, with `nonce.ts`) is the native part.
+- `reverify.ts`: confirming it's the user before a deletion, on a second client (`createVerifyClient`):
+  `canVerifyInPlace`, `verifyPassword`, `sendVerifyCode` and `verifyCode`, each answering a session only for the same
+  user id ([Account deletion on the phone](#account-deletion-on-the-phone)).
 - `errors.ts` maps Supabase auth errors to message keys; `validation.ts` checks input before a
   request; `useSignOut.ts` signs out even when offline; `SocialButtons.tsx` is the provider buttons: Google
   only when the build has its client ids, Apple only on iPhone.
@@ -664,8 +685,11 @@ Medications and doses live in the local mirrors and reach the server through the
   says it too, so colour is never the only signal), a check-in day a dot, today a ring and later days are dimmed. The next
   month is disabled at the current one. Tapping an attack day lists its attacks below. The summary counts the attacks and the
   days with a dose in the month, each in its own plural form.
-- `history/HistoryList.tsx` is a `FlatList` of month headings and rows, newest first, under the search field and the Filters
-  button. Rows already there at first render do not animate; one that arrives later rises in. There is no layout animation.
+- `history/HistoryList.tsx` is a FlashList (`@shopify/flash-list` 2) of month headings and rows, newest first, under the
+  search field and the Filters button. Items are keyed by attack id and month, and `getItemType` gives each kind (`month`,
+  `episode`) its own recycled cells; FlashList measures each item, so neither kind needs a size estimate. Its
+  `maintainVisibleContentPosition` is disabled, so a newly logged attack shows at the top rather than above the view.
+  Rows have no entrance (a recycled cell cannot promise one plays once) and there is no layout animation.
   `history/EpisodeRow.tsx` is the row (date, times and intensity, main tags).
 - `history/FilterSheet.tsx` edits a copy of the filter and names how many attacks it leaves on its Apply button. It draws its
   own scrim and bottom sheet inside a transparent `Modal` (no native sheet) with `ui/useSheetMotion.ts`, which

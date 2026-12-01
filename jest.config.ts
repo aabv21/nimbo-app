@@ -15,7 +15,7 @@ const config: Config = {
       setupFiles: ['<rootDir>/jest.setup.ts'],
       testMatch: ['<rootDir>/src/**/*.test.[jt]s?(x)'],
       transformIgnorePatterns: [
-        'node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg))',
+        'node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@shopify/flash-list))',
       ],
       moduleNameMapper: {
         // NOTE: lucide-react-native's `exports` map resolves the `react-native`/`browser`

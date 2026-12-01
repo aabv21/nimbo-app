@@ -14,7 +14,8 @@ jest.mock('../../lib/supabase', () => ({
 
 type InvokeResult = { data: unknown; error: unknown };
 type GetUserResult = { data: { user: unknown }; error: unknown };
-type GetSessionResult = { data: { session: { access_token: string; user: { id: string } } | null }; error: unknown };
+type SessionUser = { id: string; email?: string; app_metadata?: Record<string, unknown> };
+type GetSessionResult = { data: { session: { access_token: string; user: SessionUser } | null }; error: unknown };
 
 const TOKEN = 'access-token-1';
 
@@ -22,18 +23,23 @@ function signedIn(): Promise<GetUserResult> {
   return Promise.resolve({ data: { user: { id: 'user-1' } }, error: null });
 }
 
-function withSession(): Promise<GetSessionResult> {
-  return Promise.resolve({ data: { session: { access_token: TOKEN, user: { id: 'user-1' } } }, error: null });
+function withSession(user: SessionUser = { id: 'user-1', email: 'a@example.com', app_metadata: {} }): () => Promise<GetSessionResult> {
+  return () => Promise.resolve({ data: { session: { access_token: TOKEN, user } }, error: null });
 }
 
 /** A fake client with only the `functions.invoke` and `auth` surface the account client uses. */
 function fakeClient(
   invoke: () => Promise<InvokeResult>,
   getUser: () => Promise<GetUserResult> = signedIn,
-  getSession: () => Promise<GetSessionResult> = withSession,
+  getSession: () => Promise<GetSessionResult> = withSession(),
 ) {
   const client = { functions: { invoke: jest.fn(invoke) }, auth: { getUser: jest.fn(getUser), getSession: jest.fn(getSession) } };
-  return { client: client as unknown as Parameters<typeof deleteAccount>[0], invoke: client.functions.invoke, getUser: client.auth.getUser };
+  return {
+    client: client as unknown as Parameters<typeof deleteAccount>[0],
+    invoke: client.functions.invoke,
+    getUser: client.auth.getUser,
+    getSession: client.auth.getSession,
+  };
 }
 
 function httpError(status: number, body: string | null = null): FunctionsHttpError {
@@ -120,6 +126,21 @@ describe('deleteAccount', () => {
       expect(getUser).not.toHaveBeenCalled();
     });
 
+    const reauthRequired = (): Promise<InvokeResult> => Promise.resolve({ data: null, error: httpError(401, JSON.stringify({ error: 'reauth_required' })) });
+
+    test('naming reauth_required is verify for an email account, which can confirm in place', async () => {
+      const { client, getUser } = fakeClient(reauthRequired, signedIn, withSession({ id: 'user-1', email: 'a@example.com', app_metadata: { providers: ['email'] } }));
+
+      expect(await deleteAccount(client)).toEqual({ ok: false, error: 'verify' });
+      expect(getUser).not.toHaveBeenCalled();
+    });
+
+    test('naming reauth_required is still recent_sign_in for a Google account', async () => {
+      const { client } = fakeClient(reauthRequired, signedIn, withSession({ id: 'user-1', email: 'a@example.com', app_metadata: { providers: ['google'] } }));
+
+      expect(await deleteAccount(client)).toEqual({ ok: false, error: 'recent_sign_in' });
+    });
+
     test.each([
       ['unauthorized', JSON.stringify({ error: 'unauthorized' })],
       ['an unreadable body', 'not json'],
@@ -137,6 +158,34 @@ describe('deleteAccount', () => {
 
       expect(await deleteAccount(client)).toEqual({ ok: false, error: 'network' });
     });
+  });
+});
+
+describe('deleteAccount with a verified session', () => {
+  const VERIFIED = { access_token: 'fresh-token', user: { id: 'user-1' } };
+  const emailUser = withSession({ id: 'user-1', email: 'a@example.com', app_metadata: { providers: ['email'] } });
+
+  test("sends the verified token, never reading the stored session", async () => {
+    const { client, invoke, getSession } = fakeClient(() => Promise.resolve({ data: { outcome: 'deleted' }, error: null }), signedIn, emailUser);
+
+    expect(await deleteAccount(client, VERIFIED)).toEqual({ ok: true });
+    expect(invoke).toHaveBeenCalledWith('delete-account', { body: {}, headers: { Authorization: 'Bearer fresh-token' } });
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  test('a reauth_required answer even so is recent_sign_in, never another verify', async () => {
+    const { client } = fakeClient(() => Promise.resolve({ data: null, error: httpError(401, JSON.stringify({ error: 'reauth_required' })) }), signedIn, emailUser);
+
+    expect(await deleteAccount(client, VERIFIED)).toEqual({ ok: false, error: 'recent_sign_in' });
+  });
+
+  test("a plain 401 asks Auth about the verified token", async () => {
+    const { client, getUser } = fakeClient(unauthorized, () =>
+      Promise.resolve({ data: { user: null }, error: new AuthApiError('gone', 403, 'user_not_found') }),
+    );
+
+    expect(await deleteAccount(client, VERIFIED)).toEqual({ ok: true });
+    expect(getUser).toHaveBeenCalledWith('fresh-token');
   });
 });
 

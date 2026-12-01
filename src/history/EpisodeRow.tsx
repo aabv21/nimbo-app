@@ -2,7 +2,6 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import type { EntryOrExitLayoutType } from 'react-native-reanimated';
 
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
@@ -21,12 +20,10 @@ interface EpisodeRowProps {
   /** An attack still open counts up to here; null for an ended one, so the minute tick leaves its row alone. */
   now: Date | null;
   onPress: (id: string) => void;
-  /** Only for a row that arrived after the list was first shown. */
-  entering?: EntryOrExitLayoutType;
 }
 
 /** Memoized: a list re-renders each minute, and only an open attack's row has anything new to show. */
-export const EpisodeRow = memo(function EpisodeRow({ episode, now, onPress, entering }: EpisodeRowProps): React.JSX.Element {
+export const EpisodeRow = memo(function EpisodeRow({ episode, now, onPress }: EpisodeRowProps): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const tones = useTones();
@@ -49,7 +46,7 @@ export const EpisodeRow = memo(function EpisodeRow({ episode, now, onPress, ente
     .join(', ');
 
   return (
-    <Animated.View {...(entering === undefined ? {} : { entering })} style={scaleStyle}>
+    <Animated.View style={scaleStyle}>
       <Pressable
         testID={`episode-row-${episode.id}`}
         accessibilityRole="button"

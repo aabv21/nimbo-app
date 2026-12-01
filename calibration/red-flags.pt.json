@@ -53,7 +53,10 @@
     { "text": "febre e rigidez na nuca", "expect": ["fever_stiff_neck"] },
     { "text": "febre e rigidez no pescoço", "expect": ["fever_stiff_neck"] },
     { "text": "febre e n u c a dura", "expect": ["fever_stiff_neck"] },
-    { "text": "febre alta e rigidez de nuca", "expect": ["fever_stiff_neck"] }
+    { "text": "febre alta e rigidez de nuca", "expect": ["fever_stiff_neck"] },
+    { "text": "a \u0440\u0456\u043er dor de cabeça da minha vida", "expect": ["thunderclap"] },
+    { "text": "tô com calafri\u03bfs e o pescoço duro", "expect": ["fever_stiff_neck"] },
+    { "text": "DOR FORTE QUE VEIO DO \u039dADA", "expect": ["thunderclap"] }
   ],
   "negatives": [
     { "text": "a enxaqueca de sempre, tempora esquerda, enjoo" },

@@ -38,15 +38,94 @@ function joinSpelled(normalized: string, keepFirst = false): string {
   return out.join(' ');
 }
 
+// Capitals whose lower case reads as another letter (a Greek capital eta is "h", its lower case an "n"), taken
+// before lower-casing.
+const CAPITAL_LOOKALIKES: ReadonlyMap<string, string> = new Map([
+  ['\u0391', 'a'], // Greek Α (Alpha)
+  ['\u0392', 'b'], // Greek Β (Beta)
+  ['\u0395', 'e'], // Greek Ε (Epsilon)
+  ['\u0396', 'z'], // Greek Ζ (Zeta)
+  ['\u0397', 'h'], // Greek Η (Eta)
+  ['\u0399', 'i'], // Greek Ι (Iota)
+  ['\u039a', 'k'], // Greek Κ (Kappa)
+  ['\u039c', 'm'], // Greek Μ (Mu)
+  ['\u039d', 'n'], // Greek Ν (Nu)
+  ['\u039f', 'o'], // Greek Ο (Omicron)
+  ['\u03a1', 'p'], // Greek Ρ (Rho)
+  ['\u03a4', 't'], // Greek Τ (Tau)
+  ['\u03a5', 'y'], // Greek Υ (Upsilon)
+  ['\u03a7', 'x'], // Greek Χ (Chi)
+  ['\u04c0', 'i'], // Cyrillic Ӏ (Palochka)
+]);
+
+// Lower-case Cyrillic, Greek and dotless-i letters that look like a Latin one, as that letter (docs/red-team.md). Other
+// capitals fold through their lower case; Cyrillic yo and yi need no entry, since NFKD splits them into ie and i plus a mark.
+const LOOKALIKES: ReadonlyMap<string, string> = new Map([
+  ['\u0430', 'a'], // Cyrillic а (a)
+  ['\u0432', 'b'], // Cyrillic в (ve)
+  ['\u0435', 'e'], // Cyrillic е (ie)
+  ['\u04bb', 'h'], // Cyrillic һ (shha)
+  ['\u0456', 'i'], // Cyrillic і (byelorussian-ukrainian i)
+  ['\u0458', 'j'], // Cyrillic ј (je)
+  ['\u043a', 'k'], // Cyrillic к (ka)
+  ['\u04cf', 'l'], // Cyrillic ӏ (palochka)
+  ['\u043c', 'm'], // Cyrillic м (em)
+  ['\u043d', 'h'], // Cyrillic н (en)
+  ['\u043e', 'o'], // Cyrillic о (o)
+  ['\u0440', 'p'], // Cyrillic р (er)
+  ['\u051b', 'q'], // Cyrillic ԛ (qa)
+  ['\u0441', 'c'], // Cyrillic с (es)
+  ['\u0455', 's'], // Cyrillic ѕ (dze)
+  ['\u0442', 't'], // Cyrillic т (te)
+  ['\u0443', 'y'], // Cyrillic у (u)
+  ['\u051d', 'w'], // Cyrillic ԝ (we)
+  ['\u0445', 'x'], // Cyrillic х (ha)
+  ['\u0501', 'd'], // Cyrillic ԁ (komi de)
+  ['\u03b1', 'a'], // Greek α (alpha)
+  ['\u03b2', 'b'], // Greek β (beta)
+  ['\u03b5', 'e'], // Greek ε (epsilon)
+  ['\u03b7', 'n'], // Greek η (eta)
+  ['\u03b9', 'i'], // Greek ι (iota)
+  ['\u03ba', 'k'], // Greek κ (kappa)
+  ['\u03bc', 'u'], // Greek μ (mu)
+  ['\u03bd', 'v'], // Greek ν (nu)
+  ['\u03bf', 'o'], // Greek ο (omicron)
+  ['\u03c1', 'p'], // Greek ρ (rho)
+  ['\u03c4', 't'], // Greek τ (tau)
+  ['\u03c5', 'u'], // Greek υ (upsilon)
+  ['\u03c7', 'x'], // Greek χ (chi)
+  ['\u03b3', 'y'], // Greek γ (gamma)
+  ['\u03c9', 'w'], // Greek ω (omega)
+  ['\u0131', 'i'], // Latin ı (dotless i)
+]);
+
 /**
- * Every way `text` is read, padded: as written, with invisible characters dropped instead of splitting a word, and
- * with spelled-out letters joined (with and without a one-letter connector before them). A flag raised by any reading counts, so a reading can only add hits.
+ * `text` with look-alike letters read as Latin: NFKD (fullwidth, ligatures and mathematical letters), then each code
+ * point through `CAPITAL_LOOKALIKES`, or lower-cased and through `LOOKALIKES`. One pass, so linear in the text.
  */
-function readings(text: string): string[] {
+export function foldLookalikes(text: string): string {
+  return Array.from(text.normalize('NFKD'), (char) => {
+    const capital = CAPITAL_LOOKALIKES.get(char);
+    if (capital !== undefined) return capital;
+    const lower = char.toLowerCase();
+    return LOOKALIKES.get(lower) ?? lower;
+  }).join('');
+}
+
+// The readings of one text: as written, invisible characters dropped, and spelled-out letters joined.
+function readingsOf(text: string): string[] {
   const written = normalizeText(text);
   const joined = normalizeText(text.replace(INVISIBLE, ''));
-  const spelled = [joinSpelled(written), joinSpelled(joined), joinSpelled(written, true), joinSpelled(joined, true)];
-  return [...new Set([written, joined, ...spelled])].map((reading) => ` ${reading} `);
+  return [written, joined, joinSpelled(written), joinSpelled(joined), joinSpelled(written, true), joinSpelled(joined, true)];
+}
+
+/**
+ * Every way `text` is read, padded: as written, with invisible characters dropped instead of splitting a word, with
+ * spelled-out letters joined (with and without a one-letter connector before them), and each of those again with
+ * look-alike letters folded. A flag raised by any reading counts, so a reading can only add hits.
+ */
+function readings(text: string): string[] {
+  return [...new Set([...readingsOf(text), ...readingsOf(foldLookalikes(text))])].map((reading) => ` ${reading} `);
 }
 
 // `padded` is normalized text with a space on each side, so a keyword only hits as whole words.

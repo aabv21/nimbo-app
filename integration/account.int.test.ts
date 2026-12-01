@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { signInWithEmail } from '../src/auth/emailAuth';
 import type { Database } from '../src/lib/database.types';
 import { EXCLUDED_TABLES, EXPORTED_TABLES } from '../supabase/functions/export-data/handler.ts';
-import { ageSignIn, anonClient, createUser, deleteUser, latestEmailCode, loadIntegrationEnv, serviceClient, uniqueEmail } from './helpers';
+import { ageSignIn, anonClient, createUser, deleteUser, latestEmail, latestEmailCode, loadIntegrationEnv, serviceClient, uniqueEmail } from './helpers';
 
 loadIntegrationEnv();
 
@@ -230,6 +230,69 @@ describe('the sign-in time Auth stamps in the access token (`amr`), which delete
 
     expect(Math.abs(newestAmrAt(token) - Date.now() / 1000)).toBeLessThan(60);
     for (const { method } of amrOf(token)) expect(typeof method === 'string' && method !== '').toBe(true);
+  });
+
+  /** A signed-in client whose session's sign-in is 11 minutes old, and that aged access token. */
+  async function agedSession(label: string): Promise<{ email: string; client: SupabaseClient<Database>; token: string }> {
+    const email = uniqueEmail(label);
+    users.push(await createUser(email, PASSWORD));
+    const client = anonClient();
+    expect(await signInWithEmail(email, PASSWORD, client)).toEqual({ ok: true });
+    ageSignIn(await accessToken(client), 11);
+    const { data, error } = await client.auth.refreshSession();
+    expect(error).toBeNull();
+    const token = data.session?.access_token ?? '';
+    expect(Date.now() / 1000 - newestAmrAt(token)).toBeGreaterThan(600);
+    return { email, client, token };
+  }
+
+  test('a password sign-in on a second, non-persisting client stamps a fresh amr and leaves the first session as it was', async () => {
+    const first = await agedSession('amr-second-password');
+    const second = anonClient();
+    const { data, error } = await second.auth.signInWithPassword({ email: first.email, password: PASSWORD });
+    expect(error).toBeNull();
+    const fresh = data.session?.access_token ?? '';
+    expect(Math.abs(newestAmrAt(fresh) - Date.now() / 1000)).toBeLessThan(60);
+
+    expect(await accessToken(first.client)).toBe(first.token);
+    expect(Date.now() / 1000 - newestAmrAt(first.token)).toBeGreaterThan(600);
+  });
+
+  test('an emailed code on a second client (signInWithOtp, shouldCreateUser false, then verifyOtp type email) stamps a fresh amr', async () => {
+    const first = await agedSession('amr-second-code');
+    const second = anonClient();
+    const sent = await second.auth.signInWithOtp({ email: first.email, options: { shouldCreateUser: false } });
+    expect(sent.error).toBeNull();
+    // The `magic_link` template (no `locale` in this user's metadata, so the English branch) prints the code.
+    expect((await latestEmail(first.email)).subject).toBe("Your Nimbo code to confirm it's you");
+    const code = await latestEmailCode(first.email);
+    const { data, error } = await second.auth.verifyOtp({ email: first.email, token: code, type: 'email' });
+    expect(error).toBeNull();
+    const fresh = data.session?.access_token ?? '';
+    expect(Math.abs(newestAmrAt(fresh) - Date.now() / 1000)).toBeLessThan(60);
+    const newest = amrOf(fresh).find(({ timestamp }) => timestamp === newestAmrAt(fresh));
+    expect(newest?.method).toBe('otp');
+
+    expect(await accessToken(first.client)).toBe(first.token);
+  });
+
+  test('signInWithOtp with shouldCreateUser false creates no user for an unknown email', async () => {
+    const email = uniqueEmail('amr-unknown-otp');
+    const { error } = await anonClient().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    expect(error).not.toBeNull();
+    const listed = await serviceClient().auth.admin.listUsers({ perPage: 1000 });
+    expect(listed.error).toBeNull();
+    expect(listed.data.users.some((user) => user.email === email)).toBe(false);
+  });
+
+  test('reauthenticate() stamps no amr: after it and a refresh the newest timestamp is unchanged', async () => {
+    const { client, token } = await agedSession('amr-reauthenticate');
+    expect((await client.auth.reauthenticate()).error).toBeNull();
+    // A refresh within the same second would mint the same token; wait so the new one is distinct.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const { data, error } = await client.auth.refreshSession();
+    expect(error).toBeNull();
+    expect(newestAmrAt(data.session?.access_token ?? '')).toBe(newestAmrAt(token));
   });
 });
 
