@@ -27,7 +27,10 @@ holds the settings pnpm 11 reads instead of `.npmrc`:
 
 - `minimumReleaseAge: 4320`: no package version (transitive ones included) published less than 3
   days ago installs, so a compromised release has a window to be caught and pulled.
-- `minimumReleaseAgeExclude: []`: nothing is exempt from the age gate.
+- `minimumReleaseAgeExclude`: only `cross-spawn@7.1.0`, one exact version, the fix for a critical advisory
+  (GHSA-ghv9-86vm-4v8m) the owner chose not to wait three days for. Nothing else is exempt.
+- `overrides`: `cross-spawn@<7.1.0: ^7.1.0` lifts that fix into Expo's and React Native's tooling, whose own
+  ranges allow it, without re-resolving their trees. Drop it once they ship 7.1 or later.
 - `trustPolicy: no-downgrade`: an install fails if a package's trust evidence (provenance, trusted
   publishing) regresses from an earlier release.
 - `blockExoticSubdeps: true`: only a direct dependency may resolve from a git or tarball URL.
