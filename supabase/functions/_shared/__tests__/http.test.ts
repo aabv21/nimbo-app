@@ -1,6 +1,6 @@
 /** @jest-environment node */
 // supabase/functions/_shared/__tests__/http.test.ts
-import { bodyProblemReply, callerOf, fetchWithDeadline, readBodyCapped, readJsonCapped, reply, secretMatches } from '../http.ts';
+import { bodyProblemReply, callerOf, fetchWithDeadline, newestSignInAt, readBodyCapped, readJsonCapped, reply, secretMatches } from '../http.ts';
 import { chunkedRequest } from './fakeFetch.ts';
 
 const { jest } = import.meta;
@@ -98,6 +98,28 @@ describe('callerOf', () => {
     ['garbage', 'Bearer nope'],
   ])('null for %s', (_label, auth) => {
     expect(callerOf(request(auth))).toBeNull();
+  });
+});
+
+describe('newestSignInAt', () => {
+  const bearer = (claims: unknown): string => `Bearer ${token(claims)}`;
+
+  test('the largest amr timestamp, whatever the method', () => {
+    const amr = [
+      { method: 'password', timestamp: 100 },
+      { method: 'oauth', timestamp: 250 },
+    ];
+    expect(newestSignInAt(bearer({ sub: USER_ID, amr }))).toBe(250);
+  });
+
+  test.each([
+    ['no amr', bearer({ sub: USER_ID })],
+    ['an amr that is an object', bearer({ sub: USER_ID, amr: {} })],
+    ['an empty amr', bearer({ sub: USER_ID, amr: [] })],
+    ['a timestamp that is a string', bearer({ sub: USER_ID, amr: [{ method: 'password', timestamp: '250' }] })],
+    ['a non-JWT header', 'Bearer nope'],
+  ])('null for %s', (_label, auth) => {
+    expect(newestSignInAt(auth)).toBeNull();
   });
 });
 

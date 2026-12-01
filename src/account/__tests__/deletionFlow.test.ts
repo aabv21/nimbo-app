@@ -119,6 +119,26 @@ test('a 401 is reauth: the marker says so, the data stays, the phone signs out, 
   expect(outbox.resume).toHaveBeenCalledWith({ run: false });
 });
 
+test('a stale sign-in is recent_sign_in on the reauth path: marker reauth, sign-out, the queue kept; the next sign-in keeps the account and sends it', async () => {
+  const outbox = fakeOutbox();
+  mockedDelete.mockResolvedValue({ ok: false, error: 'recent_sign_in' });
+
+  expect(await runDeletion(U1, outbox)).toBe('recent_sign_in');
+
+  expect(deletionState(U1)).toBe('reauth');
+  expect(mockedSignOut).toHaveBeenCalledTimes(1);
+  expect(outbox.clear).not.toHaveBeenCalled();
+  expect(outbox.resume).toHaveBeenCalledWith({ run: false });
+  expect(kvGet(`profile.${U1}`)).toBe('x');
+
+  outbox.resume.mockClear();
+  mockedVerify.mockResolvedValue('exists');
+  expect(await confirmPendingDeletion(U1, outbox)).toBe('kept');
+  expect(deletionState(U1)).toBeNull();
+  expect(outbox.resume).toHaveBeenCalledWith();
+  expect(outbox.clear).not.toHaveBeenCalled();
+});
+
 test.each(['network', 'unknown'] as const)(
   'a %s failure keeps the marker at deleting (the server may have finished), forgets nothing and resumes without a run',
   async (error) => {
@@ -237,6 +257,7 @@ describe('confirmPendingDeletion (a launch, resume or reconnect with the marker 
 
 test('maps each result to its message', () => {
   expect(deletionMessage('reauth')).toBe('delete.error.reauth');
+  expect(deletionMessage('recent_sign_in')).toBe('delete.error.recent_sign_in');
   expect(deletionMessage('network')).toBe('delete.error.network');
   expect(deletionMessage('unknown')).toBe('delete.error.unknown');
   expect(deletionMessage('deleted')).toBeUndefined();

@@ -1,4 +1,4 @@
-// The tab's empty state and its notes for offline, unavailable and over the quota; records never wait on the companion.
+// The tab's empty state and its notes for offline, outdated, unavailable and over the quota; records never wait on the companion.
 import { Lock } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -71,7 +71,7 @@ interface StateNoticeProps {
   onCheckin: () => void;
 }
 
-/** One sentence on why the companion cannot answer now, and the manual forms when it is down or used up. */
+/** One sentence on why the companion cannot answer now, and the manual forms unless it is offline. */
 export function StateNotice({ state, limit, onLogDose, onCheckin }: StateNoticeProps): React.JSX.Element | null {
   const { t } = useI18n();
   const { color } = useTheme();
@@ -79,9 +79,11 @@ export function StateNotice({ state, limit, onLogDose, onCheckin }: StateNoticeP
   const copy =
     state === 'offline'
       ? { title: t('companion.offline.title'), body: t('companion.offline.body') }
-      : state === 'unavailable'
-        ? { title: t('companion.down.title'), body: t('companion.down.body') }
-        : { title: t('companion.quota.title', { limit: limit ?? 0 }), body: t('companion.quota.body') };
+      : state === 'outdated'
+        ? { title: t('companion.outdated.title'), body: t('companion.outdated.body') }
+        : state === 'unavailable'
+          ? { title: t('companion.down.title'), body: t('companion.down.body') }
+          : { title: t('companion.quota.title', { limit: limit ?? 0 }), body: t('companion.quota.body') };
   return (
     <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={[styles.notice, { backgroundColor: color.surface, borderColor: color.border }]}>
       <Text style={[styles.noticeTitle, { color: color.text }]}>{copy.title}</Text>

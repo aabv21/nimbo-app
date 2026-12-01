@@ -61,7 +61,7 @@ Nimbo collects only what each feature needs. For each kind of data, here is what
 - **The AI companion, only with your AI consent.** What it receives is described in the next section, [Nimbo’s AI](#ai). The server keeps only Nimbo’s short notes about you.
 - **Your voice, only with the AI on and only while you hold the mic.** See [Nimbo’s AI](#ai). Nimbo never records or keeps audio.
 - **Notifications, only if you allow them.** Your phone’s push token (the address push services deliver to), your phone type (iPhone or Android), when it was last registered and a fingerprint of a random code made on your phone, so only that phone can register or remove its token. If another account already holds your phone’s token, Nimbo proves your phone receives it with a one-time code sent as a silent notification; for that check the server keeps the token, your account and fingerprints of the code for up to 2 hours. To confirm delivery, the server keeps each notification’s receipt number and token for 2 days.
-- **Usage counts.** How many companion messages, safety checks and dictated messages you used each day, to apply the daily limits.
+- **Usage counts.** How many companion messages, safety checks, dictated messages and data exports you used each day, to apply the daily limits.
 - **Consent records.** Which version of this policy and of the AI text you accepted or declined, when and in which language, to prove your consent as the law requires.
 - **Premium status.** Whether you have premium access, through a purchase or a grant from the owner, and until when.
 
@@ -187,7 +187,7 @@ By email, write to [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) from 
 <a id="delete-your-account"></a>
 ## Deleting your account
 
-**In the app:** Profile → “Your data” → “Delete my account”, then confirm. Nimbo deletes your account and every row that belongs to it on the server at once. Then it clears the copy on your phone (the diary, the queue of changes, the conversation, the caches, the reminders and any export file) and signs you out. If you used Sign in with Apple, you can also remove Nimbo from your Apple ID settings.
+**In the app:** Profile → “Your data” → “Delete my account”, then confirm. If you signed in more than 10 minutes ago, Nimbo first asks you to sign in again. Nimbo deletes your account and every row that belongs to it on the server at once. Then it clears the copy on your phone (the diary, the queue of changes, the conversation, the caches, the reminders and any export file) and signs you out. If you used Sign in with Apple, you can also remove Nimbo from your Apple ID settings.
 
 **Without the app:** email [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) from your account’s address and ask for deletion. Your account and data are deleted within 15 days, and you get a reply when it is done.
 

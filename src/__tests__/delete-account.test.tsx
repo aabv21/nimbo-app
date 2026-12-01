@@ -73,17 +73,21 @@ test('a network failure shows its message and keeps the screen', async () => {
   expect(deleteButton()).toBeEnabled();
 });
 
-test('reauth is an alert, since the sign-out takes the screen away', async () => {
+test.each([
+  ['reauth', 'delete.error.reauth'],
+  ['recent_sign_in', 'delete.error.recent_sign_in'],
+] as const)('%s is an alert, since the sign-out takes the screen away', async (result, key) => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-  mockedRun.mockResolvedValue('reauth');
+  mockedRun.mockResolvedValue(result);
   await render(<DeleteAccount />);
 
   await fireEvent.press(screen.getByTestId('delete-confirm'));
   await fireEvent.press(deleteButton());
 
   await waitFor(() => {
-    expect(alert).toHaveBeenCalledWith(t('delete.error.reauth'));
+    expect(alert).toHaveBeenCalledWith(t(key));
   });
+  expect(screen.queryByText(t(key))).toBeNull();
   alert.mockRestore();
 });
 

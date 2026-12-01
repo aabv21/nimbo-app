@@ -181,6 +181,20 @@ test('an account deleted while the run waits on its forecast gets no push, and t
   expect((await serviceClient().auth.admin.getUserById(deleted)).error).not.toBeNull();
 });
 
+test('an onboarded user whose terms version is behind the latest gets no signal row after a run', async () => {
+  const behindToken = `ExponentPushToken[int-monitor-${randomUUID()}]`;
+  const behind = await seedUser(behindToken);
+  expect(await sql(`update public.profiles set terms_version = null where user_id = '${behind}'`)).toBe('UPDATE 1');
+
+  const response = await postMonitor();
+
+  expect(response.status).toBe(200);
+  const { data, error } = await serviceClient().from('signals').select('id').eq('user_id', behind);
+  expect(error).toBeNull();
+  expect(data).toEqual([]);
+  expect(pushesTo(behindToken)).toHaveLength(0);
+});
+
 test('a wrong secret is refused', async () => {
   const response = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/monitor`, {
     method: 'POST',

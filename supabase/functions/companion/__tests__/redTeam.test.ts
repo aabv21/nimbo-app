@@ -64,7 +64,8 @@ function world(sonnet: Answer[]) {
   const claudeBodies: Record<string, unknown>[] = [];
   const jevBodies: Record<string, unknown>[] = [];
   const tables: Record<string, Row[]> = {
-    profiles: [{ user_id: USER_ID, timezone: 'America/Bogota', ai_enabled: true, email: EMAIL, coarse_lat: COARSE.lat, coarse_lon: COARSE.lon }],
+    profiles: [{ user_id: USER_ID, timezone: 'America/Bogota', ai_enabled: true, ai_consent_version: '2026-12-01', email: EMAIL, coarse_lat: COARSE.lat, coarse_lon: COARSE.lon }],
+    consent_texts: [{ kind: 'ai', version: '2026-12-01' }],
     medications: [
       { id: IBUPROFEN, name: CARRIERS.medicationName, kind: 'acute', form: 'oral', class: 'simple_analgesic', dose_text: CARRIERS.doseText, min_interval_minutes: 480, archived_at: null, created_at: '2026-01-01T00:00:00Z' },
     ],

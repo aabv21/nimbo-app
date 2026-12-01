@@ -36,8 +36,8 @@ function fakeClient(
   return { client: client as unknown as Parameters<typeof deleteAccount>[0], invoke: client.functions.invoke, getUser: client.auth.getUser };
 }
 
-function httpError(status: number): FunctionsHttpError {
-  return new FunctionsHttpError(new Response(null, { status }));
+function httpError(status: number, body: string | null = null): FunctionsHttpError {
+  return new FunctionsHttpError(new Response(body, { status }));
 }
 
 function unauthorized(): Promise<InvokeResult> {
@@ -113,6 +113,23 @@ describe('deleteAccount', () => {
       expect(await deleteAccount(client)).toEqual({ ok: false, error: 'reauth' });
     });
 
+    test('naming reauth_required is recent_sign_in, without asking Auth', async () => {
+      const { client, getUser } = fakeClient(() => Promise.resolve({ data: null, error: httpError(401, JSON.stringify({ error: 'reauth_required' })) }));
+
+      expect(await deleteAccount(client)).toEqual({ ok: false, error: 'recent_sign_in' });
+      expect(getUser).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['unauthorized', JSON.stringify({ error: 'unauthorized' })],
+      ['an unreadable body', 'not json'],
+    ])('naming %s still asks Auth about the token', async (_label, body) => {
+      const { client, getUser } = fakeClient(() => Promise.resolve({ data: null, error: httpError(401, body) }));
+
+      expect(await deleteAccount(client)).toEqual({ ok: false, error: 'reauth' });
+      expect(getUser).toHaveBeenCalledWith(TOKEN);
+    });
+
     test('is network when Auth cannot be reached', async () => {
       const { client } = fakeClient(unauthorized, () =>
         Promise.resolve({ data: { user: null }, error: new AuthRetryableFetchError('Failed to fetch', 0) }),
@@ -160,16 +177,17 @@ describe('verifyAccount', () => {
 describe('exportData', () => {
   const EXPORT = { schemaVersion: 1, exportedAt: '2026-12-01T12:00:00.000Z', profile: { user_id: 'user-1' }, episodes: [] };
 
-  test("returns the function's document as indented JSON", async () => {
+  test("returns the function's document as indented JSON, asked with the device's local day", async () => {
     const { client, invoke } = fakeClient(() => Promise.resolve({ data: EXPORT, error: null }));
 
-    expect(await exportData(client)).toEqual({ ok: true, json: JSON.stringify(EXPORT, null, 2) });
-    expect(invoke).toHaveBeenCalledWith('export-data', { body: {} });
+    expect(await exportData(client, new Date(2026, 11, 1, 23, 30))).toEqual({ ok: true, json: JSON.stringify(EXPORT, null, 2) });
+    expect(invoke).toHaveBeenCalledWith('export-data', { body: { localDate: '2026-12-01' } });
   });
 
   test.each([
     ['an HTTP error', { data: null, error: httpError(500) }, 'unknown'],
     ['a 401 (the session refused)', { data: null, error: httpError(401) }, 'reauth'],
+    ['a 429 (the day’s exports spent)', { data: null, error: httpError(429, JSON.stringify({ error: 'over_quota', quota: 'export', limit: 5 })) }, 'over_quota'],
     ['a network error', { data: null, error: new FunctionsFetchError(new TypeError('x')) }, 'network'],
     ['an empty body', { data: null, error: null }, 'unknown'],
     ['a body without schemaVersion 1', { data: { ...EXPORT, schemaVersion: 2 }, error: null }, 'unknown'],

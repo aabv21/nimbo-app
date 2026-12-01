@@ -61,7 +61,7 @@ Nimbo recoge solo lo que cada función necesita. Estas son las finalidades neces
 - **El acompañante de IA, solo con tu consentimiento de IA.** Lo que recibe se describe en la sección siguiente, [La IA de Nimbo](#ai). El servidor guarda solo las notas breves de Nimbo sobre ti.
 - **Tu voz, solo con la IA encendida y solo mientras mantienes presionado el micrófono.** Ver [La IA de Nimbo](#ai). Nimbo nunca graba ni guarda audio.
 - **Avisos, solo si los permites.** El token de notificaciones de tu teléfono (la dirección a la que entregan los servicios de notificaciones), el tipo de teléfono (iPhone o Android), cuándo se registró por última vez y una huella de un código aleatorio creado en tu teléfono, para que solo ese teléfono pueda registrar o quitar su token. Si otra cuenta ya tiene el token de tu teléfono, Nimbo comprueba que tu teléfono lo recibe con un código de un solo uso enviado como notificación silenciosa; para esa comprobación el servidor guarda el token, tu cuenta y huellas del código hasta 2 horas. Para confirmar la entrega, el servidor guarda el número de recibo y el token de cada aviso durante 2 días.
-- **Conteos de uso.** Cuántos mensajes al acompañante, revisiones de seguridad y mensajes dictados usaste cada día, para aplicar los límites diarios.
+- **Conteos de uso.** Cuántos mensajes al acompañante, revisiones de seguridad, mensajes dictados y exportaciones de datos usaste cada día, para aplicar los límites diarios.
 - **Registros de consentimiento.** Qué versión de esta política y del texto de la IA aceptaste o rechazaste, cuándo y en qué idioma, para probar tu consentimiento como exige la ley.
 - **Estado premium.** Si tienes acceso premium, por una compra o por una concesión del responsable, y hasta cuándo.
 
@@ -189,7 +189,7 @@ Por correo, escribe a [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) de
 <a id="delete-your-account"></a>
 ## Eliminar tu cuenta
 
-**En la app:** Perfil → “Tus datos” → “Eliminar mi cuenta”, y luego confirma. Nimbo elimina al instante tu cuenta y cada fila que le pertenece en el servidor. Después borra la copia de tu teléfono (el diario, la cola de cambios, la conversación, las cachés, los recordatorios y cualquier archivo exportado) y cierra tu sesión. Si usaste Iniciar sesión con Apple, también puedes quitar Nimbo en los ajustes de tu Apple ID.
+**En la app:** Perfil → “Tus datos” → “Eliminar mi cuenta”, y luego confirma. Si iniciaste sesión hace más de 10 minutos, Nimbo primero te pide que vuelvas a iniciar sesión. Nimbo elimina al instante tu cuenta y cada fila que le pertenece en el servidor. Después borra la copia de tu teléfono (el diario, la cola de cambios, la conversación, las cachés, los recordatorios y cualquier archivo exportado) y cierra tu sesión. Si usaste Iniciar sesión con Apple, también puedes quitar Nimbo en los ajustes de tu Apple ID.
 
 **Sin la app:** escribe a [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) desde la dirección de tu cuenta y pide la eliminación. Tu cuenta y tus datos se eliminan en un plazo de 15 días, y recibes una respuesta cuando esté hecho.
 

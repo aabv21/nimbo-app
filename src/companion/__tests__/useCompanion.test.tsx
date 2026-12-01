@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react-native';
+import { act, render, renderHook, screen } from '@testing-library/react-native';
 
 import { kvRemove } from '../../lib/kv';
 import { localDb, purgeUser } from '../../lib/local/db';
@@ -6,8 +6,9 @@ import { listOutbox } from '../../lib/outbox/outbox';
 import { showUrgentCare } from '../../redflags/urgentCare';
 import { clearLocalDb } from '../../test/localDbTest';
 import { applyDraft } from '../applyDraft';
-import { appendMessage } from '../chatStore';
+import { appendMessage, readChat } from '../chatStore';
 import type { ChatMessage } from '../chatStore';
+import { StateNotice } from '../CompanionStates';
 import { askCompanion } from '../companionClient';
 import type { CompanionOutcome } from '../companionClient';
 import type { CompanionResponse, Draft, EpisodeDraft } from '../contract';
@@ -474,5 +475,29 @@ describe('send', () => {
     });
     expect(currentAuth().refreshProfile).toHaveBeenCalled();
     await flush();
+  });
+
+  test('consent_required is the outdated state: the message waits unsent and the profile is not refetched', async () => {
+    const { currentAuth } = jest.requireMock<typeof import('../../test/authMock')>('../../auth/AuthProvider');
+    answer({ ok: false, error: 'consent_required' });
+    const hook = await renderHook(() => useCompanion('chat'));
+    await act(async () => {
+      await hook.result.current.send('Hello', 'text');
+    });
+    expect(hook.result.current.state).toBe('outdated');
+    expect(readChat(USER).map((message) => message.status)).toEqual(['unsent']);
+    expect(currentAuth().refreshProfile).not.toHaveBeenCalled();
+    await act(() => {
+      mockNetwork.emit(false);
+      mockNetwork.emit(true);
+    });
+    expect(hook.result.current.state).toBe('ready');
+  });
+
+  test('the outdated notice asks for an update and keeps the manual forms', async () => {
+    await render(<StateNotice state="outdated" limit={null} onLogDose={jest.fn()} onCheckin={jest.fn()} />);
+    expect(screen.getByText('Update Nimbo to keep chatting')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Log a dose' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Do the check-in' })).toBeTruthy();
   });
 });

@@ -37,6 +37,12 @@ describe('askCompanion', () => {
     expect(await askCompanion(REQUEST, client)).toEqual({ ok: false, error: 'over_quota', quota: 'dictation', limit: 20 });
   });
 
+  test('a 429 naming the export quota is unknown: the companion never spends it', async () => {
+    const response = new Response(JSON.stringify({ error: 'over_quota', quota: 'export', limit: 5 }), { status: 429 });
+    const client = fakeClient(() => Promise.resolve({ data: null, error: new FunctionsHttpError(response) }));
+    expect(await askCompanion(REQUEST, client)).toEqual({ ok: false, error: 'unknown' });
+  });
+
   test('a 429 whose body names no quota is unknown', async () => {
     const response = new Response('nope', { status: 429 });
     const client = fakeClient(() => Promise.resolve({ data: null, error: new FunctionsHttpError(response) }));
@@ -53,6 +59,14 @@ describe('askCompanion', () => {
   ] as const)('a %i is %s', async (status, error) => {
     const client = fakeClient(() => Promise.resolve({ data: null, error: new FunctionsHttpError(new Response(null, { status })) }));
     expect(await askCompanion(REQUEST, client)).toEqual({ ok: false, error });
+  });
+
+  test('a 403 naming consent_required is consent_required; ai_off or no body word is ai_off', async () => {
+    const refused = (body: string | null) => fakeClient(() => Promise.resolve({ data: null, error: new FunctionsHttpError(new Response(body, { status: 403 })) }));
+    expect(await askCompanion(REQUEST, refused(JSON.stringify({ error: 'consent_required' })))).toEqual({ ok: false, error: 'consent_required' });
+    expect(await askCompanion(REQUEST, refused(JSON.stringify({ error: 'ai_off' })))).toEqual({ ok: false, error: 'ai_off' });
+    expect(await askCompanion(REQUEST, refused(null))).toEqual({ ok: false, error: 'ai_off' });
+    expect(await askCompanion(REQUEST, refused('not json'))).toEqual({ ok: false, error: 'ai_off' });
   });
 
   test('a relay error (the gateway, not the function) is unavailable', async () => {

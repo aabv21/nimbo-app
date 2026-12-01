@@ -16,8 +16,11 @@ export type OutboxControl = {
   resume: (options?: { run?: boolean }) => void;
 };
 
-/** `busy`: a deletion or launch check for this user is already running (a double tap, say). */
-export type DeletionResult = 'deleted' | 'reauth' | AccountError | 'busy';
+/**
+ * `busy`: a deletion or launch check for this user is already running (a double tap, say). `recent_sign_in` takes the
+ * `reauth` path with its own message.
+ */
+export type DeletionResult = 'deleted' | 'reauth' | 'recent_sign_in' | AccountError | 'busy';
 
 const running = new Set<string>();
 
@@ -74,7 +77,7 @@ export async function runDeletion(userId: string, outbox: OutboxControl): Promis
       await finishLocally(userId, outbox);
       return 'deleted';
     }
-    if (outcome.error === 'reauth') {
+    if (outcome.error === 'reauth' || outcome.error === 'recent_sign_in') {
       try {
         // Unless supabase-js's own sign-out (a refused refresh) already dropped the data, marker included.
         if (deletionState(userId) !== null) markDeletion(userId, 'reauth');
@@ -83,7 +86,7 @@ export async function runDeletion(userId: string, outbox: OutboxControl): Promis
       }
       await signOutIfStill(userId);
       outbox.resume({ run: false });
-      return 'reauth';
+      return outcome.error;
     }
     // The server may have finished: the marker stays `deleting`, which keeps the outbox from sending.
     outbox.resume({ run: false });
@@ -149,6 +152,8 @@ export function deletionMessage(result: DeletionResult): MessageKey | undefined 
   switch (result) {
     case 'reauth':
       return 'delete.error.reauth';
+    case 'recent_sign_in':
+      return 'delete.error.recent_sign_in';
     case 'network':
       return 'delete.error.network';
     case 'unknown':

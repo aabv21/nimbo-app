@@ -90,6 +90,11 @@ A new text version is one migration that inserts its `consent_texts` row, plus t
 version again. `consent_events` is append-only and lives as long as the account: it is the proof of each answer,
 including every switch of the AI in Profile.
 
+The server refuses an older version too ("latest" is the newest version `consent_texts` lists for the kind):
+`20261201120000_consent_enforcement.sql` replaces `monitor_targets()` so it skips a profile whose `terms_version` is
+null or behind the latest `terms` text, and the `companion` function reads the latest `ai` version beside the profile
+and answers `403 consent_required` when `ai_consent_version` is null or behind it ([`api.md`](api.md#errors)).
+
 ## Tracking tables
 
 Added by `20261127120000_tracking.sql`. Every table has `user_id uuid not null references auth.users on delete cascade`,
@@ -174,15 +179,16 @@ An authenticated caller asking about another user gets `42501`; the service role
 ## AI quotas
 
 `20261128120000_quota.sql` adds the daily limits on the AI calls. `public.usage_counters(user_id, day, kind, count)` holds one
-counter per user, day and `public.quota_kind` (`companion`, `dictation`, and `screen`, added alone by
-`20261128120200_screen_quota.sql` since a new enum value cannot be used in the transaction that adds it), with primary key `(user_id, day, kind)`, `count >= 0`
+counter per user, day and `public.quota_kind` (`companion`, `dictation`, `screen`, and `export`, each of the last two added
+alone, by `20261128120200_screen_quota.sql` and `20261201120100_export_quota.sql`, since a new enum value cannot be used in
+the transaction that adds it; `export` is `export-data`'s daily limit, not an AI unit), with primary key `(user_id, day, kind)`, `count >= 0`
 and `on delete cascade` from `auth.users`. RLS is on with no policy, and every privilege is revoked from `anon` and
 `authenticated`, so a client can neither read nor write a counter. Counters are kept 30 days
 ([account deletion and export](#account-deletion-and-export)); `export-data` reads them with the service role.
 
 `consume_quota(p_user_id uuid, p_kind public.quota_kind, p_limit integer, p_day date) returns boolean` is `security definer`
 with `search_path = ''`, revoked from `public`, `anon` and `authenticated` and granted to `service_role` only: the Edge
-Functions call it through `supabase/functions/_shared/quota.ts` (40 `companion`, 20 `dictation` and 200 `screen` a day). It adds one to the
+Functions call it through `supabase/functions/_shared/quota.ts` (40 `companion`, 20 `dictation`, 200 `screen` and 5 `export` a day). It adds one to the
 counter and returns true while the count is below `p_limit`, else false without counting; a null or zero limit is false.
 `p_day` is the app's local day: it is counted as given when within one day of the UTC date (every time zone is), and on the
 UTC day otherwise or when null, so the quota resets at the user's midnight. The day is a counter key, not a stored time, so
@@ -303,7 +309,7 @@ extension (in `extensions`; its objects live in the `net` schema) and the hourly
 | `private.is_time_zone(p text) returns boolean` | `stable`, `search_path = ''`, no client execute. True for `UTC`, `GMT` and an `Area/Location` name that `pg_timezone_names` lists, except its `posix/` and `right/` copies. Abbreviations and POSIX rules (`EST`, `EST5EDT`, `UTC+3`) are listed or parse in `AT TIME ZONE` but name no place, so they are false. Not a `CHECK`: the list changes with tzdata. Each call reads the server's zone list (about 5 ms), so a check over many rows joins `pg_timezone_names` once instead of calling it per row ([database audit](audits/database.md) DB-08). |
 | Trigger `profiles_check_timezone` | `before insert or update of timezone` on `profiles`, through `profiles_check_timezone()` (`security definer`, since clients have no usage on `private`): a zone that is not null and fails `is_time_zone` raises `22023` `timezone: not an IANA zone name`. The migration first sets every stored zone that fails the check to null, so the phone sends its zone again. The app reads `22023` as `invalid` and does not resend a refused zone until the device zone changes ([`app.md`](app.md#profile-srcprofile)). |
 | `public.push_tickets` | `ticket_id text` primary key (1 to 100 characters), `token text`, `user_id uuid` (cascade from `auth.users`), `created_at timestamptz default now()`; indexes on `created_at` (the receipts read) and `user_id` (the cascade). RLS on with no policy and every privilege revoked from `anon` and `authenticated`: only the service role touches it. |
-| `monitor_targets()` | Every profile with a zone and `onboarding_completed_at`, ordered by `user_id` (the function pages it with `order=user_id`, `limit` and `offset`), whatever the time: the window only decides whether to push. Columns `user_id, timezone, notify_start, notify_end, notify_daily_cap, lock_screen_detail, language, coarse_lat, coarse_lon, known_triggers`; `known_triggers` lets a run start the forecasts its users need before it reaches them. |
+| `monitor_targets()` | Every profile with a zone, `onboarding_completed_at` and a `terms_version` at or after the newest `terms` text in `consent_texts` (`20261201120000_consent_enforcement.sql`), ordered by `user_id` (the function pages it with `order=user_id`, `limit` and `offset`), whatever the time: the window only decides whether to push. Columns `user_id, timezone, notify_start, notify_end, notify_daily_cap, lock_screen_detail, language, coarse_lat, coarse_lon, known_triggers`; `known_triggers` lets a run start the forecasts its users need before it reaches them. |
 | `save_signals(p_user_id, p_local_date, p_signals jsonb)` | `p_signals` is `computeSignals`' list (`[{ kind, cause, causeKey, evidence }]`; not an array is `22023`). Under the user's advisory lock: upserts on `(user_id, cause_key)` setting `kind`, `cause`, `local_date`, `evidence` and `computed_at = now()` and keeping `pushed_at`, deletes the user's unpushed rows whose key is not in the set, and answers the push log `(cause_key, cause, pushed_at)`: pushed rows from the last 48 hours (the cap and the 24-hour rule), pushed rows whose key is in the set (a key is pushed once ever), and pushed quiet stretches. |
 | `claim_signal_push(p_user_id, p_cause_key, p_time_zone, p_cap, p_same_cause_hours)` | Under `pg_advisory_xact_lock(hashtextextended('signals:' \|\| user_id, 0))`, so overlapping or retried runs wait for each other, one update stamps `pushed_at = now()` only when: the zone passes `is_time_zone`, the user holds a token (as its newest holder), the key's row exists unpushed, fewer than `p_cap` rows were pushed since local midnight in `p_time_zone`, no row with the same `cause` was pushed within `p_same_cause_hours`, and, for `quiet:never`, no dated quiet stretch was pushed. Answers `(signal_id, token, language)` per token, the profile's language; no row means send nothing and nothing was stamped. |
 | `save_push_tickets(p_user_id, p_tickets jsonb)` | `[{ id, token }]` from Expo's tickets; a ticket already stored is ignored; not an array is `22023`. |
@@ -401,7 +407,7 @@ granted to the service role, each claim rule (nobody's token, the holder's own, 
 nonce, the 6th attempt, an expired claim, a bad platform, a finish that removes every other claim and row), `prune_expired_caches()`
 removing an expired claim and old starts, and the cascade from `auth.users`. `monitor.test.sql` covers the zone trigger as
 the signed-in owner writes it (`EST`, `UTC+3`, `Mars/Base` and a `posix/` name are `22023`; `America/Santiago`, `UTC` and null
-are saved), `monitor_targets` leaving out a user with no zone and one not onboarded while keeping one outside an empty window,
+are saved), `monitor_targets` leaving out a user with no zone, one not onboarded and one with no terms version or one behind a newly published terms text (and keeping one that accepted it) while keeping one outside an empty window, its grants kept by `create or replace`,
 `save_signals` keeping `pushed_at` on an upsert, deleting an unpushed row missing from the new set, keeping a pushed one and
 answering the push log (the push an hour ago, and one 3 days ago only while its key is in the set), `claim_signal_push`
 answering the token and the language once and nothing the second time, nothing for a key already pushed or with no row,

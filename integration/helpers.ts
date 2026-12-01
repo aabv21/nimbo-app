@@ -1,6 +1,7 @@
 // Shared setup for the `integration` Jest project: loads `.env.local` (plain Node, so nothing inlines
 // `EXPO_PUBLIC_*` as Metro does) and builds the anon/service-role clients for the local stack.
 
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -216,4 +217,25 @@ export async function latestEmailCode(email: string): Promise<string> {
     throw new Error(`No 6-digit code found in the Mailpit message to ${email}`);
   }
   return match[0];
+}
+
+/**
+ * Moves the session's sign-in time (Auth's `auth.mfa_amr_claims`, where `amr[].timestamp` comes from) `minutes` back;
+ * only the next refresh mints a token that carries it.
+ */
+export function ageSignIn(accessToken: string, minutes: number): void {
+  const claims: unknown = JSON.parse(Buffer.from(accessToken.split('.')[1] ?? '', 'base64url').toString('utf8'));
+  const sessionId = typeof claims === 'object' && claims !== null && 'session_id' in claims ? claims.session_id : null;
+  if (typeof sessionId !== 'string' || !/^[0-9a-f-]{36}$/.test(sessionId)) throw new Error('The access token has no session_id');
+  const output = execFileSync('docker', [
+    'exec',
+    'supabase_db_nimbo-app',
+    'psql',
+    '-U',
+    'postgres',
+    '-At',
+    '-c',
+    `update auth.mfa_amr_claims set updated_at = now() - interval '${String(minutes)} minutes' where session_id = '${sessionId}'`,
+  ], { encoding: 'utf8' });
+  if (output.trim() !== 'UPDATE 1') throw new Error(`Aging the sign-in updated no single row: ${output.trim()}`);
 }

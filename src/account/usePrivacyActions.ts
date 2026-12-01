@@ -38,9 +38,10 @@ function useMounted(): { readonly current: boolean } {
 }
 
 /**
- * One flow at a time, from an export's start or a delete tap until it ends. `reauth`, in either flow, is an Alert, since
- * the local sign-out takes the screen away; any other export failure (function, file or share sheet) shows one message,
- * and other deletion failures stay on the screen with their message. Neither the file's name nor its content is ever logged.
+ * One flow at a time, from an export's start or a delete tap until it ends. `reauth` in either flow, and a deletion's
+ * `recent_sign_in`, is an Alert, since the local sign-out takes the screen away; the day's spent exports have their own
+ * message, any other export failure (function, file or share sheet) one shared message, and other deletion failures stay on the screen with their message. Neither
+ * the file's name nor its content is ever logged.
  */
 export function usePrivacyActions(userId: string): {
   exporting: Action & { fileUri: string | null; share: () => void };
@@ -56,10 +57,13 @@ export function usePrivacyActions(userId: string): {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<MessageKey | undefined>(undefined);
 
-  const failExport = useCallback(() => {
-    setExportError('export.error');
-    AccessibilityInfo.announceForAccessibility(t('export.error'));
-  }, [t]);
+  const failExport = useCallback(
+    (key: MessageKey = 'export.error') => {
+      setExportError(key);
+      AccessibilityInfo.announceForAccessibility(t(key));
+    },
+    [t],
+  );
 
   const runExport = useCallback(() => {
     if (active.current) return;
@@ -68,6 +72,7 @@ export function usePrivacyActions(userId: string): {
     setExportBusy(true);
     void (async () => {
       let uri: string | null = null;
+      let failure: MessageKey = 'export.error';
       try {
         const outcome = await exportData();
         if (!outcome.ok && outcome.error === 'reauth') {
@@ -82,6 +87,8 @@ export function usePrivacyActions(userId: string): {
           if (mounted.current) setExportBusy(false);
           return;
         }
+        // The day's exports are spent: its own message, since a retry today cannot help.
+        if (!outcome.ok && outcome.error === 'over_quota') failure = 'export.error.limit';
         // Signed out, deleted or left meanwhile: the health data is dropped, never written to a file.
         if (outcome.ok && mounted.current && stillSignedIn(userId)) {
           // Only the newest copy of the data stays in the cache directory.
@@ -97,7 +104,7 @@ export function usePrivacyActions(userId: string): {
       if (!mounted.current) return;
       setExportBusy(false);
       setFileUri(uri);
-      if (uri === null) failExport();
+      if (uri === null) failExport(failure);
       else AccessibilityInfo.announceForAccessibility(t('export.ready'));
     })();
   }, [userId, t, mounted, failExport]);
@@ -130,7 +137,7 @@ export function usePrivacyActions(userId: string): {
       const result = await runDeletion(userId, outboxFor(userId));
       active.current = false;
       const message = deletionMessage(result);
-      if (result === 'reauth' && message !== undefined) {
+      if ((result === 'reauth' || result === 'recent_sign_in') && message !== undefined) {
         // Never shown to another account that signed in while the request was out.
         if (sessionStillFor(userId)) {
           Alert.alert(t(message));

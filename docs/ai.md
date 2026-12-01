@@ -34,7 +34,8 @@ parsing are in `supabase/functions/_shared/companion/`, the screens in `_shared/
    nothing is sent.
 2. **The request** (`parseCompanionRequest`): 1 to 12 turns, the first and last the user's, each up to
    500 characters and 4,000 in all, plus the mode, the locale, the local day and `input`. The profile
-   (`timezone, ai_enabled`) and the premium check are read with the caller's token: the AI off is 403.
+   (`timezone, ai_enabled, ai_consent_version`), the latest `ai` consent version and the premium check are read with
+   the caller's token: the AI off is `403 ai_off`, and an AI consent behind the latest text `403 consent_required`.
    Beside them, every message spends one screening unit (`screen`), before any model call.
 3. **The input screen** (`screenInput`), at most 8.5 s, while the notes, the open attack and the
    conversation's attack are read beside it. With the screening unit refused, or its RPC failing, it runs
@@ -355,7 +356,7 @@ Each layer that fails hands over to the next; none fails open.
 | Jev and Haiku on the reply screen | The local checks decide alone: a dose amount (`dose_advice`), any ungrounded number (`ungrounded_number`), or a take-advice sentence (`medication_change`) replaces the reply; anything else is `degraded`. |
 | Under 2 s left for the reply screen | Local checks only, so the reply is at best `degraded`. |
 | The screen itself throws | Every key is violated: the reply is replaced. |
-| The profile, context or quota read | 503 before any Claude call. The profile and context fail before the quota, so they cost nothing. |
+| The profile, consent version, context or quota read | 503 before any Claude call (`stage: profile` for the profile and the latest consent version). The profile and context fail before the quota, so they cost nothing. |
 | Claude (a non-2xx, a timeout, an unreadable body) | 503. |
 | Claude declines (`stop_reason: refusal`) | 200 with `replaced: 'refusal'`. |
 | Claude still asks for a tool on the 4th call, or the reply is empty | 503. |
@@ -395,6 +396,8 @@ keywords alone and never answers 429 on its own account. A typed message then sp
 dictated one spends a dictation unit and then a companion unit, since both reach Claude. A red flag spends only
 its screening unit, and a refused dictation unit spends no companion unit, so typing still works. The quota is
 spent before the tool loop, so a later 503 keeps it. A 429 names `companion` or `dictation`, never `screen`.
+`DAILY_LIMITS` also holds 5 `export` units, listed for completeness: `export-data`'s daily limit, not an AI unit, and
+never spent or named by the companion ([`api.md`](api.md#export-data)).
 
 Cost per message, an estimate without the cache (an upper bound), at Sonnet 5.5's $2 per million input
 tokens and $10 per million output tokens: the tools are about 1,500 tokens, block 1 about 1,200, block 2
@@ -423,6 +426,7 @@ from the screening unit on), `key`, `cache_read`, `stage` and `quota`; never tex
 | `red_flag` | 200 | The input screen found a warning sign | Urgent care, then `companion.redflag.after` |
 | `over_quota` | 429 | A unit refused, with `quota` | The over-quota note; a dictation refusal only turns the mic off |
 | `ai_off` | 403 | The AI is off | The message stays unsent; the profile is read again and the tab goes |
+| `consent_required` | 403 | The AI is on, but its consent version is missing or behind the latest `ai` text | The message stays unsent; the update note (`companion.outdated.*`) with the manual dose and check-in, until the app comes back to the foreground |
 | `unavailable` | 503 | With `stage`: `profile`, `read`, `quota`, `claude`, `unreadable`, `empty`, `truncated`, `tool_on_last_call` or `deadline` | The down note with the manual dose and check-in |
 | `invalid` | 400, 401, 405 | A bad body, no caller, another method | The message stays unsent |
 

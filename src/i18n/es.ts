@@ -604,6 +604,8 @@ export const es: Record<keyof typeof en, string> = {
   'companion.offline.body': 'Nimbo necesita internet para responder. Lo que registres se guarda en este teléfono y se sincroniza al volver la red.',
   'companion.quota.title': 'Llegaste a los {limit} mensajes de hoy',
   'companion.quota.body': 'Vuelvo a responder mañana desde las 00:00. Mientras tanto, todo lo demás funciona: crisis, dosis, check-in e historial.',
+  'companion.outdated.title': 'Actualiza Nimbo para seguir conversando',
+  'companion.outdated.body': 'Cambiaron las condiciones de la IA de Nimbo. Actualiza la app para leerlas. Mientras tanto, puedes registrar una dosis o un check-in.',
   'companion.manual.dose': 'Anotar una dosis',
   'companion.manual.checkin': 'Hacer el check-in',
   'companion.safe.dose': 'No puedo decirte si tomar un medicamento ni cuánto. Sigue lo que indica tu receta o el prospecto y, si dudas, pregunta a tu médico o farmacéutico.',
@@ -749,6 +751,7 @@ export const es: Record<keyof typeof en, string> = {
   'export.share': 'Compartir el archivo',
   'export.error': 'No pudimos preparar tu archivo. Inténtalo de nuevo.',
   'export.error.reauth': 'Vuelve a iniciar sesión y luego exporta tus datos.',
+  'export.error.limit': 'Ya exportaste tus datos varias veces hoy. Vuelve a intentarlo mañana.',
   'delete.title': 'Eliminar tu cuenta y tus datos',
   'delete.body': 'Se borran para siempre tus crisis, dosis, check-ins, medicamentos, las notas de Nimbo y tu cuenta. En este teléfono también se borra la conversación.',
   'delete.export_first': 'Si quieres una copia, exporta tus datos antes.',
@@ -757,5 +760,6 @@ export const es: Record<keyof typeof en, string> = {
   'delete.busy': 'Eliminando…',
   'delete.error.network': 'No pudimos conectar con Nimbo. Tu cuenta sigue aquí. Inténtalo de nuevo cuando tengas conexión.',
   'delete.error.reauth': 'Vuelve a iniciar sesión y luego elimina tu cuenta.',
+  'delete.error.recent_sign_in': 'Por seguridad, para eliminar tu cuenta tienes que haber iniciado sesión hace poco. Vuelve a iniciar sesión y luego ve a Perfil → Eliminar mi cuenta en los próximos 10 minutos. Al cerrar sesión se borra la conversación con el compañero en este teléfono; tus registros se conservan.',
   'delete.error.unknown': 'Algo salió mal. Tu cuenta sigue aquí. Inténtalo de nuevo.',
 };

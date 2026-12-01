@@ -128,6 +128,26 @@ async function lastOutcome(since: Date): Promise<Record<string, string> | undefi
 }
 
 test(
+  'a user with the AI on and no AI consent version is refused consent_required',
+  async () => {
+    const user = await seededUser('companion-consent');
+    // A per-user change no client may make (only set_ai_consent writes the version), so as postgres.
+    const updated = spawnSync(
+      'docker',
+      ['exec', 'supabase_db_nimbo-app', 'psql', '-U', 'postgres', '-At', '-c', `update public.profiles set ai_consent_version = null where user_id = '${user.id}'`],
+      { encoding: 'utf8' },
+    );
+    expect(updated.stdout.trim()).toBe('UPDATE 1');
+    const calls = claude.calls();
+    const result = await invoke(user.client, message('Hello there'));
+    expect(result).toEqual({ status: 403, body: { error: 'consent_required' } });
+    expect(claude.calls() - calls).toBe(0);
+    expect(await usage(user.id)).toEqual({ screen: 1 });
+  },
+  FUNCTION_TIMEOUT_MS,
+);
+
+test(
   'a tool round over the cabinet answers, spends one companion unit and writes no record',
   async () => {
     const user = await seededUser('companion-answer');

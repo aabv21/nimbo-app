@@ -604,6 +604,8 @@ export const pt: Record<keyof typeof en, string> = {
   'companion.offline.body': 'O Nimbo precisa de internet para responder. O que você registrar fica salvo neste celular e sincroniza quando a conexão voltar.',
   'companion.quota.title': 'Você usou as {limit} mensagens de hoje',
   'companion.quota.body': 'Volto a responder amanhã a partir de 00:00. Enquanto isso, todo o resto funciona: crises, doses, check-in e histórico.',
+  'companion.outdated.title': 'Atualize o Nimbo para continuar conversando',
+  'companion.outdated.body': 'Os termos da IA do Nimbo mudaram. Atualize o app para lê-los. Enquanto isso, você ainda pode registrar uma dose ou um check-in.',
   'companion.manual.dose': 'Registrar uma dose',
   'companion.manual.checkin': 'Fazer o check-in',
   'companion.safe.dose': 'Não posso dizer se você deve tomar um remédio nem quanto. Siga a receita ou a bula e, se tiver dúvida, pergunte ao seu médico ou farmacêutico.',
@@ -749,6 +751,7 @@ export const pt: Record<keyof typeof en, string> = {
   'export.share': 'Compartilhar o arquivo',
   'export.error': 'Não conseguimos preparar seu arquivo. Tente de novo.',
   'export.error.reauth': 'Entre de novo e depois exporte seus dados.',
+  'export.error.limit': 'Você já exportou seus dados várias vezes hoje. Tente de novo amanhã.',
   'delete.title': 'Excluir sua conta e seus dados',
   'delete.body': 'Suas crises, doses, check-ins, remédios, as notas do Nimbo e sua conta são apagados para sempre. A conversa neste celular também é apagada.',
   'delete.export_first': 'Se quiser uma cópia, exporte seus dados antes.',
@@ -757,5 +760,6 @@ export const pt: Record<keyof typeof en, string> = {
   'delete.busy': 'Excluindo…',
   'delete.error.network': 'Não conseguimos falar com o Nimbo. Sua conta continua aqui. Tente de novo quando estiver online.',
   'delete.error.reauth': 'Entre de novo e depois exclua sua conta.',
+  'delete.error.recent_sign_in': 'Por segurança, para excluir sua conta você precisa ter entrado há pouco. Entre de novo e depois vá em Perfil → Excluir minha conta em até 10 minutos. Ao sair, a conversa com o companheiro neste celular é apagada; seus registros são mantidos.',
   'delete.error.unknown': 'Algo deu errado. Sua conta continua aqui. Tente de novo.',
 };

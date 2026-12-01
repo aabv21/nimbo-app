@@ -2,7 +2,7 @@
 // own rows and screens the reply before the app sees it (docs/architecture.md#the-companion-function).
 
 import { type ClientQuotaKind, type Draft, type Evidence, type Guard, parseCompanionRequest, type CompanionResponse } from '../_shared/companion/contract.ts';
-import { clockNumbers, readNotes, readOpenEpisode, readOwnEpisode, readProfile, zoneOrUtc } from '../_shared/companion/data.ts';
+import { clockNumbers, consentCurrent, readLatestConsentVersion, readNotes, readOpenEpisode, readOwnEpisode, readProfile, zoneOrUtc } from '../_shared/companion/data.ts';
 import { buildCompanionRequest, COMPANION_EFFORT, COMPANION_MAX_TOKENS, type PromptContext, routingMessage } from '../_shared/companion/prompt.ts';
 import { createRefs } from '../_shared/companion/refs.ts';
 import { runTool, type ToolEnv, type ToolOutcome } from '../_shared/companion/tools.ts';
@@ -97,11 +97,13 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
   const { env, fetch: fetchFn } = deps;
   const reader = { supabase: env, fetch: fetchFn, auth: caller.auth, timeoutMs: () => dbTimeout() };
   let profile: Awaited<ReturnType<typeof readProfile>>;
+  let latestAi: string | null;
   let premium: boolean;
   let screenAllowed: boolean;
   try {
-    [profile, premium, screenAllowed] = await Promise.all([
+    [profile, latestAi, premium, screenAllowed] = await Promise.all([
       readProfile(reader, caller.userId),
+      readLatestConsentVersion(reader, 'ai'),
       hasPremium(premiumClient(env, fetchFn, caller.auth, dbTimeout()), caller.userId),
       // Every message costs a screening unit, red flags included, so the paid screen is bounded before any
       // other unit is checked. Refused or failed, the screen runs on the keywords alone: never a 503 over it.
@@ -111,8 +113,9 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
     return reply('unavailable', 503, { error: 'unavailable' }, { stage: 'profile' });
   }
   const screenWord = { screen_quota: screenAllowed ? 'ok' : 'out' };
-  // NOTE: consent versions are enforced on the phone only (v1.0.0); upgrade: an `ai_consent_version` >= current check here, before a second consent version ships.
   if (profile === null || !profile.aiEnabled) return reply('ai_off', 403, { error: 'ai_off' });
+  // An older build that never showed the newer AI text must not reach the model (docs/architecture.md#the-consent-model).
+  if (!consentCurrent(profile.aiConsentVersion, latestAi)) return reply('consent_required', 403, { error: 'consent_required' });
   // One zone for the whole request (prompt clock, tools, drafts): the phone's, so a stale profile zone cannot
   // move a "today" the phone already sees.
   const timeZone = requestZone(input.timeZone) ?? profile.timeZone;

@@ -93,6 +93,19 @@ test('a failed export shows the message and writes nothing new', async () => {
   expect(cacheFiles()).toEqual(['image-cache.bin', 'nimbo-data-2026-11-01.json']);
 });
 
+test("the day's spent exports show their own message and write nothing new", async () => {
+  mockedExport.mockResolvedValue({ ok: false, error: 'over_quota' });
+  await render(<ExportData />);
+
+  await fireEvent.press(screen.getByTestId('export-run'));
+
+  await waitFor(() => {
+    expect(screen.getByText(t('export.error.limit'))).toBeOnTheScreen();
+  });
+  expect(screen.queryByText(t('export.error'))).not.toBeOnTheScreen();
+  expect(cacheFiles()).toEqual(['image-cache.bin', 'nimbo-data-2026-11-01.json']);
+});
+
 test('a refused session asks to sign in again, as a deletion does, and signs out on this phone', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   mockedExport.mockResolvedValue({ ok: false, error: 'reauth' });

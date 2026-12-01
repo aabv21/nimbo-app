@@ -461,7 +461,7 @@ rect.c-bg-rect { fill: var(--bg); }
         <path data-edge-from="app" data-edge-to="noteRpcs" data-edge-key="14" data-edge-id="app-noteRpcs" data-composition-points="560,228;584,228;584,264;720,264;720,288" d="M 560 228 L 576 228 Q 584 228 584 236 L 584 256 Q 584 264 592 264 L 712 264 Q 720 264 720 272 L 720 288" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="noteRpcs" data-edge-to="agentNotes" data-edge-key="15" data-edge-id="noteRpcs-agentNotes" data-composition-points="800,318;840,318" d="M 800 318 L 840 318" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="companion" data-edge-to="consumeQuota" data-edge-label="per message" data-edge-key="16" data-edge-id="companion-consumeQuota" data-composition-points="560,422;640,422" d="M 560 422 L 640 422" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="consumeQuota" data-edge-to="usage" data-edge-key="17" data-edge-id="consumeQuota-usage" data-composition-points="760,422;840,422" d="M 760 422 L 840 422" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="consumeQuota" data-edge-to="usage" data-edge-key="17" data-edge-id="consumeQuota-usage" data-composition-points="760,415;840,415" d="M 760 415 L 840 415" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="cron" data-edge-to="monitorFn" data-edge-label="Vault secret" data-edge-key="18" data-edge-id="cron-monitor" data-composition-points="160,415;240,415" d="M 160 415 L 240 415" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="monitorFn" data-edge-to="weather" data-edge-label="by cell" data-edge-key="19" data-edge-id="monitor-weather" data-composition-points="240,429;200,429;200,526;160,526" d="M 240 429 L 208 429 Q 200 429 200 437 L 200 518 Q 200 526 192 526 L 160 526" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="monitorFn" data-edge-to="recordInputs" data-edge-label="90 days" data-edge-key="20" data-edge-id="monitor-records" data-composition-points="300,452;300,496" d="M 300 452 L 300 496" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
@@ -474,6 +474,7 @@ rect.c-bg-rect { fill: var(--bg); }
         <path data-edge-from="consentEvents" data-edge-to="consentTexts" data-edge-label="known version" data-edge-key="27" data-edge-id="events-texts" data-composition-points="960,110;1040,110" d="M 960 110 L 1040 110" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="prune" data-edge-to="usage" data-edge-label="30 days" data-edge-key="28" data-edge-id="prune-usage" data-composition-points="1040,422;960,422" d="M 1040 422 L 960 422" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="accountFns" data-edge-to="usage" data-edge-label="service-role read" data-edge-key="29" data-edge-id="account-usage" data-composition-points="900,496;900,452" d="M 900 496 L 900 452" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="accountFns" data-edge-to="consumeQuota" data-edge-label="export unit" data-edge-key="30" data-edge-id="account-consumeQuota" data-composition-points="840,526;800,526;800,429;760,429" d="M 840 526 L 808 526 Q 800 526 800 518 L 800 437 Q 800 429 792 429 L 760 429" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
         <!-- Components -->
         <g id="node-users" data-node-id="users" data-node-label="auth.users" tabindex="0" role="button" aria-label="Focus auth.users, Supabase Auth, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="Supabase Auth" data-node-context="Architecture component">
@@ -930,6 +931,10 @@ rect.c-bg-rect { fill: var(--bg); }
         <g data-edge-from="accountFns" data-edge-to="usage" data-edge-label="service-role read" data-edge-key="29" data-edge-id="account-usage">
           <rect x="854.2" y="476" width="91.6" height="14" rx="3" class="c-mask"/>
           <text x="900" y="486" class="t-muted" font-size="8" text-anchor="middle">service-role read</text>
+        </g>
+        <g data-edge-from="accountFns" data-edge-to="consumeQuota" data-edge-label="export unit" data-edge-key="30" data-edge-id="account-consumeQuota">
+          <rect x="768.6" y="457.5" width="62.8" height="14" rx="3" class="c-mask"/>
+          <text x="800" y="467.5" class="t-muted" font-size="8" text-anchor="middle">export unit</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->

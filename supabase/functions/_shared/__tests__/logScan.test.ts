@@ -113,7 +113,7 @@ describe('the service role', () => {
       '_shared/quota.ts', // consume_quota, service-only, with the verified uid
       '_shared/weather.ts', // weather_cache, no client grant, for the monitor
       'delete-account/handler.ts', // the admin user delete of the verified uid
-      'export-data/handler.ts', // usage_counters only
+      'export-data/handler.ts', // usage_counters and its export unit
       'monitor/handler.ts', // the whole run: no user
       'push-claim/handler.ts', // the three claim RPCs, with the verified uid
       'push-unregister/handler.ts', // one push_tokens delete matched on token, account and device secret hash

@@ -8,8 +8,11 @@ import type { QuotaKind } from '../quota.ts';
 export type { QuotaKind };
 // For the app, which imports server code only through src/companion/contract.ts.
 export { isRecord };
-/** The kinds a 429 can name: the screening unit never refuses a request, it only leaves the screen to the keywords. */
-export type ClientQuotaKind = Exclude<QuotaKind, 'screen'>;
+/**
+ * The kinds the companion's 429 can name: the screening unit never refuses a request, it only leaves the screen to
+ * the keywords, and `export` belongs to `export-data`.
+ */
+export type ClientQuotaKind = Exclude<QuotaKind, 'screen' | 'export'>;
 
 export const MODES = ['chat', 'crisis', 'debrief'] as const;
 export type Mode = (typeof MODES)[number];

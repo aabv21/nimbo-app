@@ -21,7 +21,8 @@ import { askCompanion, historyForRequest } from './companionClient';
 import type { CompanionOutcome } from './companionClient';
 import type { ClientQuotaKind, CompanionRequest, CompanionResponse, Draft, Mode } from './contract';
 
-export type CompanionState = 'ready' | 'offline' | 'unavailable' | 'over_quota';
+/** `outdated`: the server refused this build's AI consent version; an app update brings the newer text to accept. */
+export type CompanionState = 'ready' | 'offline' | 'outdated' | 'unavailable' | 'over_quota';
 
 export interface Companion {
   messages: readonly ChatMessage[];
@@ -106,6 +107,7 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
   const network = Network.useNetworkState();
   const [typing, setTyping] = useState(false);
   const [down, setDown] = useState(false);
+  const [outdated, setOutdated] = useState(false);
   // Re-renders after a quota is stored in kv, which no hook watches.
   const [, setQuotaSeen] = useState(0);
   const mounted = useRef(true);
@@ -126,8 +128,10 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
     }
   }, [user]);
 
+  // Back from the store (an update) or a while away: ask again rather than keep an old refusal.
   useOnResume(() => {
     setDown(false);
+    setOutdated(false);
   });
 
   const handleFailure = useCallback(
@@ -144,6 +148,10 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
         case 'ai_off':
           // The profile now says the AI is off, and the tab list drops this tab.
           void refreshProfile();
+          return;
+        case 'consent_required':
+          // The AI is on, so the profile has nothing new: only an update brings the text the server wants accepted.
+          setOutdated(true);
           return;
         case 'network':
         case 'unknown':
@@ -247,7 +255,7 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
   const day = companionDay();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const overQuota = user !== '' && overQuotaToday(user, day, 'companion') !== null;
-  const state: CompanionState = offline ? 'offline' : overQuota ? 'over_quota' : down ? 'unavailable' : 'ready';
+  const state: CompanionState = offline ? 'offline' : outdated ? 'outdated' : overQuota ? 'over_quota' : down ? 'unavailable' : 'ready';
   const dictationOver = user !== '' && overQuotaToday(user, day, 'dictation') !== null;
 
   return { messages, typing, state, dictationOver, send, retry, confirm };

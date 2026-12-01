@@ -61,7 +61,7 @@ O Nimbo coleta só o que cada função precisa. Para cada tipo de dado, o que é
 - **O acompanhante de IA, só com o seu consentimento de IA.** O que ele recebe está descrito na próxima seção, [A IA do Nimbo](#ai). O servidor guarda só as notas curtas do Nimbo sobre você.
 - **Sua voz, só com a IA ligada e só enquanto você segura o microfone.** Veja [A IA do Nimbo](#ai). O Nimbo nunca grava nem guarda áudio.
 - **Avisos, só se você permitir.** O token de notificações do seu celular (o endereço para onde os serviços de notificação entregam), o tipo de celular (iPhone ou Android), quando foi registrado pela última vez e uma impressão digital de um código aleatório criado no seu celular, para que só esse celular possa registrar ou remover o token. Se outra conta já tiver o token do seu celular, o Nimbo confirma que seu celular o recebe com um código de uso único enviado como notificação silenciosa; para essa verificação, o servidor guarda o token, sua conta e impressões digitais do código por até 2 horas. Para confirmar a entrega, o servidor guarda o número do recibo e o token de cada aviso por 2 dias.
-- **Contagens de uso.** Quantas mensagens ao acompanhante, verificações de segurança e mensagens ditadas você usou por dia, para aplicar os limites diários.
+- **Contagens de uso.** Quantas mensagens ao acompanhante, verificações de segurança, mensagens ditadas e exportações de dados você usou por dia, para aplicar os limites diários.
 - **Registros de consentimento.** Qual versão desta política e do texto da IA você aceitou ou recusou, quando e em qual idioma, para comprovar o seu consentimento, como a lei exige.
 - **Status premium.** Se você tem acesso premium, por uma compra ou uma concessão do controlador, e até quando.
 
@@ -187,7 +187,7 @@ Por e-mail, escreva para [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com)
 <a id="delete-your-account"></a>
 ## Excluir sua conta
 
-**No app:** Perfil → “Seus dados” → “Excluir minha conta”, e depois confirme. O Nimbo exclui na hora sua conta e cada linha que pertence a ela no servidor. Depois, apaga a cópia do seu celular (o diário, a fila de mudanças, a conversa, os caches, os lembretes e qualquer arquivo exportado) e encerra sua sessão. Se você usou Iniciar sessão com a Apple, também pode remover o Nimbo nos ajustes do seu ID Apple.
+**No app:** Perfil → “Seus dados” → “Excluir minha conta”, e depois confirme. Se você entrou há mais de 10 minutos, o Nimbo primeiro pede que você entre de novo. O Nimbo exclui na hora sua conta e cada linha que pertence a ela no servidor. Depois, apaga a cópia do seu celular (o diário, a fila de mudanças, a conversa, os caches, os lembretes e qualquer arquivo exportado) e encerra sua sessão. Se você usou Iniciar sessão com a Apple, também pode remover o Nimbo nos ajustes do seu ID Apple.
 
 **Sem o app:** escreva para [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) a partir do endereço da sua conta e peça a exclusão. Sua conta e seus dados são excluídos em até 15 dias, e você recebe uma resposta quando estiver feito.
 

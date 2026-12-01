@@ -502,6 +502,12 @@
       "label": "service-role read",
       "fromSide": "top",
       "toSide": "bottom"
+    },
+    {
+      "id": "account-consumeQuota",
+      "from": "accountFns",
+      "to": "consumeQuota",
+      "label": "export unit"
     }
   ],
   "cards": [

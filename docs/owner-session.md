@@ -160,7 +160,7 @@ APK against the hosted project unless the line says otherwise.
 | Check | Pass when | Status |
 |---|---|---|
 | The boundary and AI screens with TalkBack (VoiceOver once iOS unparks) | The health header and checkbox are read with their state, the links as links, the `info` notice politely | Pending |
-| A re-consent pass on the local stack: bump `TERMS_VERSION`, seed a newer `consent_texts` row | Boundary → Today, with the emergency call row; then an AI bump: Today with the AI paused, `/ai-consent` → Today; reminders back | Pending |
+| A re-consent pass on the local stack: bump `TERMS_VERSION`, seed a newer `consent_texts` row | Boundary → Today, with the emergency call row; then an AI bump: Today with the AI paused, `/ai-consent` → Today; reminders back. On the server: after the AI bump, an older build (without the new `AI_CONSENT_VERSION`) gets `403 consent_required` and the companion shows its update note; after the terms bump, a run of `monitor` sends that user no push, overuse warnings included, until they accept the new terms | Pending |
 | The boundary screen's policy link and the AI screen's `#ai` link, in each language, once the policy is published ([§2](#2-the-privacy-policy)) | The browser opens the right page and section | Pending |
 | The onboarding flow on a small screen (the emulator's smallest phone profile) | Its two `scrollUntilVisible` steps reach the health-data box and Continue | Pending |
 
@@ -213,6 +213,9 @@ APK against the hosted project unless the line says otherwise.
 | The share sheet on Android with the real file (Drive, Gmail, Files), and on iOS (`public.json`) without the `expo-sharing` plugin | The file arrives whole in each target | Pending |
 | Delete a test account | Auth shows it gone, the 14 user tables hold no row of it, a retry answers `deleted` | Pending |
 | A deletion with the network cut after the request leaves, then a relaunch | The marker survives, nothing is sent, and the purge finishes (`gone`), or the marker clears 10 minutes later if the account still exists | Pending |
+| A Google account's token carries `amr` with a fresh timestamp after sign-in ([`api.md`](api.md#delete-account)) | Decoded, the access token after a Google sign-in holds an `amr` entry (`oauth`) whose `timestamp` is within a minute of the sign-in | Pending |
+| Deleting from a session signed in over 10 minutes ago asks to sign in again; after signing in, the deletion succeeds ([`audits/security.md`](audits/security.md) SEC-13) | The alert names Profile → Delete my account and the 10-minute window and says the conversation on this phone is cleared; the account and its queued rows stay, the companion conversation on the phone is cleared by the sign-out, and a deletion right after signing in again succeeds | Pending |
+| A sixth export of the day from one account on the hosted project ([`api.md`](api.md#export-data)) | Five exports succeed; the sixth answers `429 { "error": "over_quota", "quota": "export", "limit": 5 }` and the phone shows "You’ve exported your data several times today"; the file's `usageCounters` shows the `export` row | Pending |
 | The hosted `prune-expired-caches` | `usage_counters` rows over 30 days old are gone | Pending |
 
 ### Hosted database and security
@@ -285,7 +288,6 @@ options → "Profile HWUI rendering" (or read `adb shell dumpsys gfxinfo com.aab
 | A Brazilian data-protection lawyer reviews the Portuguese policy (legal bases, art. 20, art. 33 VIII, the encarregado) and whether Mexico needs the postal address (Q12) | Changes merged in all three files | Pending |
 | Open-Meteo's commercial API Standard plan, then `OPEN_METEO_URL=https://customer-api.open-meteo.com` and `OPEN_METEO_API_KEY` as function secrets and a redeploy of `monitor`, or a provider switch | A forecast call with the key answers 200 | Pending |
 | A captcha on sign-up and an overall spend budget for the AI beyond the per-user quotas | Both in place | Pending |
-| The recent sign-in check before deletion ([`audits/security.md`](audits/security.md) SEC-13) | `delete-account` answers `reauth_required` for a session over 10 minutes old, and the app asks to sign in again | Pending |
 | The password minimum decision (SEC-17) | Decided and, if raised, changed in the hosted setting, `config.toml` and the three catalogs | Pending |
 | The emergency number for each launch country, and the notification texts review | As in [`owner-runbook.md`](owner-runbook.md#steps) | Pending |
 | Embed the fonts with the `expo-font` config plugin ([`audits/react-native-performance.md`](audits/react-native-performance.md) RNP-10): add the plugin with the six faces to `app.json`, `pnpm expo prebuild --clean`, rebuild, and compare cold start to Today before and after on the mid-range phone ([§8](#8-the-mid-range-android-check)) | Cold start is no slower, and the fonts render without the runtime load; RNP-10 updated | Pending |

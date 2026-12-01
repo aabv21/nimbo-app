@@ -61,11 +61,14 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   and the re-consent checks, `needsTermsConsent` and `needsAiReconsent`, plus `aiActive`: the AI is on and answered to
   this build's text, which Today, crisis mode, dictation and the Companion tab check instead of `aiEnabled`
   ([The consent model](architecture.md#the-consent-model)). Pure, with type-only imports.
-- `accountClient.ts`: `exportData()` calls `export-data` and accepts only a `schemaVersion: 1` document, returned as
+- `accountClient.ts`: `exportData()` calls `export-data` with the phone's `localDate` (the day its `export` unit counts on)
+  and accepts only a `schemaVersion: 1` document, returned as
   indented JSON text; `deleteAccount()` calls `delete-account` with the session's token; `verifyAccount(userId)` asks
   Auth about that token only; `exportFileName()` is `nimbo-data-YYYY-MM-DD.json` (the phone's day). Failures are
-  `network` or `unknown`, plus `reauth` for a deletion and for an export's 401, which `usePrivacyActions` shows as an
-  alert and follows with a local sign-out (`signOutIfStill`); none throws ([API](api.md#export-data)).
+  `network` or `unknown`, plus `reauth` for a deletion and for an export's 401, `over_quota` for an export's 429 (shown as
+  `export.error.limit`), and `recent_sign_in` for a deletion's
+  `401 reauth_required` (read from the error body, with no Auth call), which `usePrivacyActions` shows as an alert and
+  follows with a local sign-out (`signOutIfStill`); none throws ([API](api.md#export-data)).
 - `deletionMarker.ts`, `deletionFlow.ts`, `forgetAccount.ts`, `deviceFiles.ts` and `usePrivacyActions.ts`: the
   deletion on the phone, below.
 
@@ -83,7 +86,16 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
    Then `forgetDeviceFiles` removes the export files and the reminders, and the outbox is unpaused without a run.
    The gate then shows the signed-out screens.
 3. **Reauth** (no session, or a 401 Auth does not explain as deleted): the marker becomes `reauth`, the data stays, the
-   phone signs out and an alert asks the user to sign in again and retry.
+   phone signs out and an alert asks the user to sign in again and retry. **Recent sign-in** (`recent_sign_in`, the
+   function's `401 reauth_required` for a sign-in older than 10 minutes, [`api.md`](api.md#delete-account)) takes the
+   same path with its own alert, which names Profile → Delete my account and the 10-minute window; the app does not
+   reopen the delete screen itself. In both, the queued rows stay (the outbox is never cleared): on the next sign-in
+   `confirmPendingDeletion` finds the account and the `reauth` marker, clears the marker at once and sends them. The
+   sign-out is an ordinary one, so `SyncProvider`'s cleanup runs: the companion chat kept on the phone
+   (`chat_messages`), the agent's notes cache, today's pressure row, the debriefs marked done and the export file go,
+   and the push token is unregistered; the mirror rows the server already holds go too and come back with the next
+   pull. Kept: the unsent outbox rows with their mirror rows, and the cached profile while something is queued. The
+   recent-sign-in alert says the conversation on this phone is cleared.
 4. **Network or unknown**: the server may have finished, so the marker stays `deleting`, nothing is forgotten, and the
    screen shows the message.
 
@@ -325,7 +337,7 @@ the attacks behind it (`episodeIds`) as evidence.
   draft, intent or flag key): that answer is kept as a red flag, with the keys this version knows (`unchecked`), and
   urgent care opens even with none known. The body carries `timeZone: deviceTimeZone()`, so the server's "today", tool
   times and drafts follow the phone rather than a stale profile zone. 429 is `over_quota` with the `quota` and `limit` its body names, 403
-  `ai_off`, any 5xx or a relay error `unavailable`, another 4xx `unknown`, and a failed or aborted fetch `network`.
+  `consent_required` when its body names it and `ai_off` otherwise, any 5xx or a relay error `unavailable`, another 4xx `unknown`, and a failed or aborted fetch `network`.
 - `useCompanion.ts`: `useCompanion(mode, { episodeId? })` runs a conversation. `send(text, input)` returns the stored
   message's id (null for a red flag or empty text) and runs
   `useRedFlagCheck` first, whatever else is going on: a hit stores the message as `red_flag` and sends nothing. One
@@ -336,7 +348,8 @@ the attacks behind it (`episodeIds`) as evidence.
   drafts, and the question is marked `replaced` too so neither goes back to the model. A failure marks the message
   `unsent` with Retry, which resends a dictated message as voice (as text once dictation is used up today, since the
   words are already text) and is disabled over the quota; `unavailable` shows the down state until the app returns to the
-  foreground or the network comes back (`useOnResume`), `ai_off` refetches the profile (the tab then disappears), and a
+  foreground or the network comes back (`useOnResume`), `ai_off` refetches the profile (the tab then disappears),
+  `consent_required` shows the `outdated` state (an update note with the manual forms, Retry disabled) until the same resume, and a
   429 stores the limit under kv `companion.quota.<kind>.<userId>.<day>`: `companion` closes the input for the day
   (`overQuotaToday`), `dictation` only turns the mic off (`dictationOver`). A message left `sent` by a killed app shows
   as unsent on the next mount, and an answer that arrives once another account is signed in (`currentUserId()` from

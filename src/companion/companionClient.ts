@@ -12,7 +12,7 @@ import type { ClientQuotaKind, CompanionRequest, CompanionResponse, Turn } from 
 
 type Client = SupabaseClient<Database>;
 
-export type CompanionError = 'network' | 'over_quota' | 'unavailable' | 'ai_off' | 'unknown';
+export type CompanionError = 'network' | 'over_quota' | 'unavailable' | 'ai_off' | 'consent_required' | 'unknown';
 
 export type CompanionOutcome =
   /** `unchecked`: the body failed this version's checks but named red flags, so only those were kept and urgent care opens. */
@@ -58,6 +58,16 @@ async function quotaOf(response: Response): Promise<{ quota: ClientQuotaKind; li
   return typeof limit === 'number' && Number.isInteger(limit) && limit > 0 ? { quota: body.quota, limit } : null;
 }
 
+/** A 403's word: `consent_required` when the server says this build's AI consent is behind, else `ai_off` (an older server sends no body word). */
+async function refusalOf(response: Response): Promise<'ai_off' | 'consent_required'> {
+  try {
+    const body: unknown = await response.json();
+    return isRecord(body) && body.error === 'consent_required' ? 'consent_required' : 'ai_off';
+  } catch {
+    return 'ai_off';
+  }
+}
+
 async function failure(error: unknown): Promise<Extract<CompanionOutcome, { ok: false }>> {
   if (error instanceof FunctionsHttpError) {
     const response = error.context instanceof Response ? error.context : null;
@@ -67,7 +77,7 @@ async function failure(error: unknown): Promise<Extract<CompanionOutcome, { ok: 
         return over === null ? { ok: false, error: 'unknown' } : { ok: false, error: 'over_quota', ...over };
       }
       case 403:
-        return { ok: false, error: 'ai_off' };
+        return { ok: false, error: await refusalOf(response) };
       default:
         // A server-side failure is the companion being down; any other 4xx is a request this app got wrong.
         return { ok: false, error: response !== null && response.status >= 500 ? 'unavailable' : 'unknown' };
