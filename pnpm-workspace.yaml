@@ -5,7 +5,10 @@ packages:
 # default, so the effective config doesn't silently drift if a future pnpm major changes a
 # default. See CONTRIBUTING.md's "Supply-chain hardening" section for what each setting does.
 minimumReleaseAge: 4320 # minutes (3 days); blocks installing a package version published more recently
-minimumReleaseAgeExclude: [] # override pnpm's default exclusions; nothing is exempt from the age gate
+# Only cross-spawn@7.1.0, the fix for the critical GHSA-ghv9-86vm-4v8m, published 2026-11-28 18:48 UTC: the owner
+# chose not to wait out its three days. Once past that time the entry does nothing and can go.
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.0
 trustPolicy: no-downgrade # installs fail if a package's trust evidence regresses from an earlier release
 blockExoticSubdeps: true # only direct dependencies may resolve from a git/tarball URL
 strictDepBuilds: true # a dependency's unapproved build script fails the install instead of running or skipping silently
@@ -15,3 +18,8 @@ engineStrict: true # a dependency whose engines range excludes this Node fails t
 allowBuilds:
   '@parcel/watcher': true # jest-haste-map's file watcher; prebuild script links the platform-specific native binary
   unrs-resolver: true # jest-resolve's native module resolver; postinstall links the platform-specific prebuilt binary
+
+# GHSA-ghv9-86vm-4v8m (critical, cross-spawn < 7.1.0) arrives only through Expo's and React Native's tooling, whose
+# ranges allow the fix; the override lifts every copy without re-resolving their trees. Drop it once they ship 7.1+.
+overrides:
+  cross-spawn@<7.1.0: ^7.1.0
