@@ -2,14 +2,14 @@
 // own rows and screens the reply before the app sees it (docs/architecture.md#the-companion-function).
 
 import { type ClientQuotaKind, type Draft, type Evidence, type Guard, parseCompanionRequest, type CompanionResponse } from '../_shared/companion/contract.ts';
-import { clockNumbers, readNotes, readOpenEpisode, readOwnEpisode, readProfile } from '../_shared/companion/data.ts';
+import { clockNumbers, readNotes, readOpenEpisode, readOwnEpisode, readProfile, zoneOrUtc } from '../_shared/companion/data.ts';
 import { buildCompanionRequest, COMPANION_EFFORT, COMPANION_MAX_TOKENS, type PromptContext, routingMessage } from '../_shared/companion/prompt.ts';
 import { createRefs } from '../_shared/companion/refs.ts';
 import { runTool, type ToolEnv } from '../_shared/companion/tools.ts';
 import { completeSentences, extractCitations, firstSentences, parseStep, sanitizeReply } from '../_shared/companion/turns.ts';
 import { packs } from '../_shared/condition/index.ts';
 import type { ClaudeEnv, JevEnv, SupabaseEnv } from '../_shared/env.ts';
-import { callerOf, readJson, reply } from '../_shared/http.ts';
+import { bodyProblemReply, callerOf, readJsonCapped, reply } from '../_shared/http.ts';
 import { FALLBACK_BETA, runClaude } from '../_shared/models.ts';
 import { hasPremium } from '../_shared/premium.ts';
 import { consumeQuota, DAILY_LIMITS } from '../_shared/quota.ts';
@@ -40,6 +40,11 @@ export const MIN_CALL_MS = 3_000;
 /** With less than this left, the reply screen runs its local checks only (the reply is then at best `degraded`). */
 export const REPLY_SCREEN_MIN_MS = 2_000;
 export const MAX_TOOL_ROUNDS = 3;
+/**
+ * The largest body read. The contract allows 4,000 characters of turns; even every one escaped as `\uXXXX` (6 bytes)
+ * with the other fields is about 26 KB, so 64 KiB leaves more than twice that.
+ */
+export const MAX_BODY_BYTES = 64 * 1024;
 
 type Limits = Readonly<Record<ClientQuotaKind, number>>;
 
@@ -56,6 +61,11 @@ export type CompanionDeps = {
 };
 
 const pack = packs.migraine;
+
+/** The phone's zone when the runtime knows it, else null: an unknown one is ignored, so older builds keep working. */
+export function requestZone(timeZone: string | undefined): string | null {
+  return timeZone !== undefined && zoneOrUtc(timeZone) === timeZone ? timeZone : null;
+}
 
 /** The numbers a reply may use to read a draft's times back on the person's clock. */
 function draftClockNumbers(drafts: readonly Draft[], timeZone: string): string[] {
@@ -77,7 +87,9 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
   if (request.method !== 'POST') return reply('invalid', 405, { error: 'method_not_allowed' });
   const caller = callerOf(request);
   if (caller === null) return reply('invalid', 401, { error: 'unauthorized' });
-  const input = parseCompanionRequest(await readJson(request));
+  const body = await readJsonCapped(request, MAX_BODY_BYTES);
+  if (!body.ok) return bodyProblemReply(body.reason, 'invalid_input');
+  const input = parseCompanionRequest(body.value);
   if (input === null) return reply('invalid', 400, { error: 'invalid_input' });
 
   const { env, fetch: fetchFn } = deps;
@@ -98,7 +110,9 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
   }
   const screenWord = { screen_quota: screenAllowed ? 'ok' : 'out' };
   if (profile === null || !profile.aiEnabled) return reply('ai_off', 403, { error: 'ai_off' });
-  const { timeZone } = profile;
+  // One zone for the whole request (prompt clock, tools, drafts): the phone's, so a stale profile zone cannot
+  // move a "today" the phone already sees.
+  const timeZone = requestZone(input.timeZone) ?? profile.timeZone;
 
   const userText = input.messages.at(-1)?.text ?? '';
   const screenDeps = (deadline: number): ScreenDeps => ({ env, fetch: fetchFn, pack, now, deadline, ...(deps.rand === undefined ? {} : { rand: deps.rand }) });
@@ -148,7 +162,7 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
     if (episode !== null) state.spans.set(episode.id, { start: Date.parse(episode.startedAt), end: episode.endedAt === null ? null : Date.parse(episode.endedAt) });
   }
   const focusRef = focus === null ? null : refs.add('e', focus.id);
-  const context: PromptContext = { locale: input.locale, mode: input.mode, now: now(), timeZone, notes, openEpisodeRef: focusRef };
+  const context: PromptContext = { locale: input.locale, mode: input.mode, now: now(), timeZone, localDate: input.localDate, notes, openEpisodeRef: focusRef };
 
   const messages: unknown[] = input.messages.map((turn) => ({ role: turn.role, content: turn.text }));
   const routing = routingMessage(screened.intent, screened.intentP, input.mode, focusRef);
@@ -191,7 +205,18 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
   };
 
   const loopDeadline = Math.min(now() + COMPANION_DEADLINE_MS, requestDeadline - SCREEN_DEADLINE_MS);
-  const tools: ToolEnv = { ...reader, timeoutMs: () => dbTimeout(loopDeadline), pack, refs, timeZone, localDate: input.localDate, now, openEpisode, state };
+  const tools: ToolEnv = {
+    ...reader,
+    timeoutMs: () => dbTimeout(loopDeadline),
+    userId: caller.userId,
+    pack,
+    refs,
+    timeZone,
+    localDate: input.localDate,
+    now,
+    openEpisode,
+    state,
+  };
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
     const left = loopDeadline - now() - TOOL_ROUND_RESERVE_MS;
     if (left < MIN_CALL_MS) return fail(round, 'deadline');

@@ -4,6 +4,7 @@
 import { doseDaysForMonth, MAX_AHEAD_MS, overuseStatus, packs } from '../../condition/index.ts';
 import { json } from '../../__tests__/fakeFetch.ts';
 import type { SupabaseEnv } from '../../env.ts';
+import type { RecordEpisode, RecordInputs } from '../../records.ts';
 import { createRefs } from '../refs.ts';
 import { runTool, type ToolEnv, type ToolOutcome } from '../tools.ts';
 import { fakePostgrest, type Row, SUPABASE_URL, type Tables, USER_AUTH } from './fakePostgrest.ts';
@@ -13,6 +14,7 @@ const TZ = 'America/Bogota';
 // 12:00 in Bogotá on Friday 27 November 2026.
 const NOW = Date.parse('2026-11-27T17:00:00.000Z');
 const SUPABASE: SupabaseEnv = { supabaseUrl: SUPABASE_URL, anonKey: 'anon-key', serviceRoleKey: 'service-key' };
+const USER_ID = '11111111-1111-4111-8111-111111111111';
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const SUMATRIPTAN = id(101);
@@ -85,6 +87,7 @@ function setup(tables: Partial<Tables> = {}, options: { open?: boolean; notes?: 
     fetch,
     auth: USER_AUTH,
     timeoutMs: () => 3_000,
+    userId: USER_ID,
     pack,
     refs,
     timeZone: TZ,
@@ -293,14 +296,228 @@ test('the cabinet and crisis-plan reads each name an order and a bound, so a cut
   }
 });
 
-describe('not available yet', () => {
-  test.each([
-    ['get_insights', { status: 'not_available_yet', insights: [] }],
-    ['get_signals', { status: 'not_available_yet', signals: [] }],
-  ])('%s', async (name, expected) => {
-    const { run, calls } = setup();
-    expect((await run(name, {})).content).toEqual(expected);
+describe('get_signals', () => {
+  const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  const TODAY_CHECKIN = { localDate: '2026-11-27', sleepBand: '7_8' as const, stress: 'mid' as const };
+  const inputsOf = (records: Partial<RecordInputs>): RecordInputs => ({
+    timeZone: TZ,
+    knownTriggers: [],
+    onboardedAt: '2026-09-01T12:00:00.000Z',
+    hasLocation: true,
+    episodes: [],
+    checkins: [TODAY_CHECKIN],
+    doses: [],
+    medications: MEDICATIONS.map((row) => ({ id: String(row.id), name: String(row.name), kind: row.kind as 'acute', class: row.class as 'triptan' })),
+    ...records,
+  });
+  /** A triptan dose at 15:00 local on day `day` of November 2026. */
+  const triptan = (n: number, day: number) => ({ id: id(800 + n), medicationId: SUMATRIPTAN, episodeId: null, takenAt: `2026-11-${String(day).padStart(2, '0')}T20:00:00.000Z`, helped: null });
+  const PRESSURE_EVIDENCE = { nowHpa: 1012, laterHpa: 1006, laterAt: '2026-11-28T13:00:00Z', dropHpa: 6.5 };
+  /** Computed at 11:05 local by default, 55 minutes before `NOW`. */
+  const pressureRow = (localDate: string, computedAt = `${localDate}T16:05:00.000Z`): Row => ({
+    id: id(990),
+    user_id: USER_ID,
+    kind: 'pressure',
+    cause: 'pressure',
+    cause_key: `pressure:${localDate}`,
+    local_date: localDate,
+    evidence: PRESSURE_EVIDENCE,
+    computed_at: computedAt,
+  });
+  // Yesterday's attack (09:00–13:00 local on the 26th), not debriefed.
+  const YESTERDAY = id(610);
+  const yesterday = { id: YESTERDAY, startedAt: '2026-11-26T14:00:00.000Z', endedAt: '2026-11-26T18:00:00.000Z', intensity: 6, triggers: [], helped: [], didNotHelp: [], debriefedAt: null };
+
+  /** `signals` null leaves the table out, so its read answers 404. */
+  function signalsSetup(records: Partial<RecordInputs>, signals: Row[] | null = [], answer?: () => Response) {
+    const args: Record<string, unknown>[] = [];
+    const rpc = {
+      record_inputs: (body: Record<string, unknown>) => {
+        args.push(body);
+        return answer?.() ?? json(200, inputsOf(records));
+      },
+    };
+    return { ...setup(signals === null ? {} : { signals }, { rpc }), args };
+  }
+
+  test('10 triptan days this month give an overuse_limit with a signal evidence item of 10 of 10', async () => {
+    const doses = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19].map((day, n) => triptan(n, day));
+    const { run, args, calls } = signalsSetup({ doses });
+    const outcome = await run('get_signals', {});
+    expect(outcome.isError).toBe(false);
+    expect(outcome.content).toEqual({
+      status: 'ok',
+      signals: [{ ref: 's1', kind: 'overuse_limit', local_date: '2026-11-27', evidence: { scope: 'triptan', days: 10, limit: 10, level: 'limit' } }],
+    });
+    expect(outcome.evidence).toEqual([{ ref: 's1', source: 'signal', count: 10, of: 10, episodeIds: [], doseIds: doses.map((dose) => dose.id) }]);
+    expect(args).toEqual([{ p_user_id: USER_ID, p_since: new Date(NOW - 90 * 86_400_000).toISOString() }]);
+    for (const call of calls) expect(call.headers.get('authorization')).toBe(USER_AUTH);
+  });
+
+  test("today's stored pressure row is merged in priority order, read with the caller's token for today only", async () => {
+    const { run, calls, refs } = signalsSetup({ episodes: [yesterday] }, [pressureRow('2026-11-26'), pressureRow('2026-11-27')]);
+    const outcome = await run('get_signals', {});
+    expect(outcome.content).toEqual({
+      status: 'ok',
+      signals: [
+        { ref: 's1', kind: 'debrief_due', local_date: '2026-11-27', evidence: { episode_ref: 'e1', ended_at: '2026-11-26T13:00:00-05:00' } },
+        {
+          ref: 's2',
+          kind: 'pressure',
+          local_date: '2026-11-27',
+          evidence: { now_hpa: 1012, later_hpa: 1006, later_at: '2026-11-28T08:00:00-05:00', drop_hpa: 6.5 },
+        },
+      ],
+    });
+    expect(refs.idOf('e1')).toBe(YESTERDAY);
+    expect(outcome.evidence).toEqual([]);
+    const read = calls.find((call) => call.url.pathname === '/rest/v1/signals');
+    expect(read?.headers.get('authorization')).toBe(USER_AUTH);
+    expect(Object.fromEntries(read?.url.searchParams ?? [])).toMatchObject({ kind: 'eq.pressure', local_date: 'eq.2026-11-27', select: 'kind,cause,cause_key,evidence,computed_at' });
+  });
+
+  test('a pressure row computed more than 3 hours ago is left out: its forecast is stale', async () => {
+    const fresh = signalsSetup({}, [pressureRow('2026-11-27', '2026-11-27T14:00:00.000Z')]);
+    const kindsOf = async (world: typeof fresh) => ((await world.run('get_signals', {})).content as { signals: Row[] }).signals.map((signal) => signal.kind);
+    expect(await kindsOf(fresh)).toEqual(['pressure']);
+    expect(await kindsOf(signalsSetup({}, [pressureRow('2026-11-27', '2026-11-27T13:59:00.000Z')]))).toEqual([]);
+  });
+
+  test('no UUID reaches the content: attacks by ref, never an id, a cause key or a row id', async () => {
+    const open = { ...yesterday, id: id(611), startedAt: '2026-11-26T23:00:00.000Z', endedAt: null };
+    const doses = [1, 3, 5, 7, 9, 11, 13, 15].map((day, n) => triptan(n, day));
+    const { run } = signalsSetup({ episodes: [yesterday, open], doses }, [pressureRow('2026-11-27')]);
+    const outcome = await run('get_signals', {});
+    const kinds = (outcome.content as { signals: Row[] }).signals.map((signal) => signal.kind);
+    // The open attack (18 h) is a long attack and hides today's pressure row.
+    expect(kinds).toEqual(['long_attack', 'debrief_due', 'overuse_warn']);
+    const text = JSON.stringify(outcome.content);
+    expect(text).not.toMatch(UUID_TEXT);
+    expect(text).not.toMatch(/cause|%/);
+  });
+
+  test('a failed pressure read leaves pressure out; a failed or malformed records read is unavailable', async () => {
+    const { run, calls } = signalsSetup({ episodes: [yesterday] }, null);
+    const outcome = await run('get_signals', {});
+    expect((outcome.content as { signals: Row[] }).signals.map((signal) => signal.kind)).toEqual(['debrief_due']);
+    expect(calls.some((call) => call.url.pathname === '/rest/v1/signals')).toBe(true);
+    const failed = signalsSetup({}, [], () => json(500, { message: 'down' }));
+    expect(await failed.run('get_signals', {})).toEqual({ isError: true, content: { error: 'unavailable' } });
+    const malformed = signalsSetup({}, [], () => json(200, { episodes: 'none' }));
+    expect(await malformed.run('get_signals', {})).toEqual({ isError: true, content: { error: 'unavailable' } });
+  });
+
+  test('an unknown zone reads as UTC instead of throwing', async () => {
+    const world = signalsSetup({ checkins: [] });
+    world.env.timeZone = 'Mars/Base';
+    expect(((await world.run('get_signals', {})).content as { status: string }).status).toBe('ok');
+  });
+});
+
+describe('get_insights', () => {
+  const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  /** An attack at 15:00 local on day `day` of November 2026, two hours long. */
+  const attack = (n: number, day: number, fields: Partial<RecordEpisode> = {}): RecordEpisode => ({
+    id: id(600 + n),
+    startedAt: `2026-11-${String(day).padStart(2, '0')}T20:00:00.000Z`,
+    endedAt: `2026-11-${String(day).padStart(2, '0')}T22:00:00.000Z`,
+    intensity: 5,
+    triggers: [],
+    helped: [],
+    didNotHelp: [],
+    debriefedAt: null,
+    ...fields,
+  });
+  const inputsOf = (records: Partial<RecordInputs>): RecordInputs => ({
+    timeZone: TZ,
+    knownTriggers: [],
+    onboardedAt: '2026-11-01T12:00:00.000Z',
+    hasLocation: true,
+    episodes: [],
+    checkins: [],
+    doses: [],
+    medications: MEDICATIONS.map((row) => ({ id: String(row.id), name: String(row.name), kind: row.kind as 'acute', class: row.class as 'triptan' })),
+    ...records,
+  });
+  function insightsSetup(records: Partial<RecordInputs>, options: { timeZone?: string; answer?: () => Response } = {}) {
+    const args: Record<string, unknown>[] = [];
+    const rpc = {
+      record_inputs: (body: Record<string, unknown>) => {
+        args.push(body);
+        return options.answer?.() ?? json(200, inputsOf(records));
+      },
+    };
+    const world = setup({}, { rpc });
+    if (options.timeZone !== undefined) world.env.timeZone = options.timeZone;
+    return { ...world, args };
+  }
+  const STRESSED = [1, 4, 8, 12, 16].map((day, i) => attack(i, day, { triggers: i < 3 ? ['stress'] : ['alcohol'].slice(0, i - 3) }));
+
+  test('posts to rpc/record_inputs with the caller token, its own id and p_since 366 days back', async () => {
+    const { run, calls, args } = insightsSetup({ episodes: STRESSED });
+    await run('get_insights', {});
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url.pathname).toBe('/rest/v1/rpc/record_inputs');
+    expect(calls[0]?.headers.get('authorization')).toBe(USER_AUTH);
+    expect(args).toEqual([{ p_user_id: USER_ID, p_since: new Date(NOW - 366 * 86_400_000).toISOString() }]);
+  });
+
+  test('5 attacks tagged stress 3 times give a trigger_frequency of 3 of 5 over 90 days, with one insight evidence item', async () => {
+    const { run, refs } = insightsSetup({ episodes: STRESSED });
+    const outcome = await run('get_insights', { kind: 'trigger_frequency' });
+    expect(outcome.isError).toBe(false);
+    expect(outcome.content).toEqual({
+      status: 'ok',
+      insights: [{ ref: 'i1', kind: 'trigger_frequency', key: 'stress', count: 3, of: 5, window_days: 90 }],
+      needs: [],
+    });
+    expect(outcome.evidence).toEqual([{ ref: 'i1', source: 'insight', count: 3, of: 5, episodeIds: [id(600), id(601), id(602)], doseIds: [] }]);
+    expect(refs.idOf('i1')).not.toBeNull();
+  });
+
+  test("kind 'weekday' keeps only the weekday entries", async () => {
+    const { run } = insightsSetup({ episodes: STRESSED });
+    const content = (await run('get_insights', { kind: 'weekday' })).content as { insights: Row[]; needs: Row[] };
+    expect(content.insights).toEqual([]);
+    expect(content.needs).toEqual([{ kind: 'weekday', unit: 'attacks', min: 12, have: 5 }]);
+    const all = (await run('get_insights', {})).content as { insights: Row[]; needs: Row[] };
+    expect(new Set(all.needs.map((need) => need.kind)).size).toBeGreaterThan(1);
+  });
+
+  test("kind 'timing' (the old enum) is an invalid_value error and reads nothing", async () => {
+    const { run, calls } = insightsSetup({ episodes: STRESSED });
+    const outcome = await run('get_insights', { kind: 'timing' });
+    expect(outcome).toEqual({ isError: true, content: { error: 'invalid_value' } });
     expect(calls).toHaveLength(0);
+  });
+
+  test('a helped medication entry carries medication_ref and name, and no UUID reaches the model', async () => {
+    const debriefed = { debriefedAt: '2026-11-20T12:00:00.000Z', helped: ['dark_room'] };
+    const episodes = [attack(1, 3, debriefed), attack(2, 6, debriefed), attack(3, 9, { ...debriefed, didNotHelp: ['caffeine'], helped: [] })];
+    const doses = episodes.map((episode, i) => ({ id: id(700 + i), medicationId: SUMATRIPTAN, episodeId: episode.id, takenAt: episode.startedAt, helped: i < 2 }));
+    const { run, refs } = insightsSetup({ episodes, doses });
+    const outcome = await run('get_insights', { kind: 'helped' });
+    const content = outcome.content as { insights: Row[] };
+    const medication = content.insights.find((entry) => entry.source === 'medication');
+    expect(medication).toEqual({ ref: expect.stringMatching(/^i\d+$/) as unknown, kind: 'helped', source: 'medication', medication_ref: 'm1', name: 'Sumatriptan', count: 2, of: 3, window_days: 90 });
+    expect(refs.idOf('m1')).toBe(SUMATRIPTAN);
+    expect(content.insights.find((entry) => entry.source === 'relief')).toMatchObject({ key: 'dark_room', count: 2, of: 2 });
+    expect(JSON.stringify(outcome.content)).not.toMatch(UUID_TEXT);
+    expect(JSON.stringify(outcome.content)).not.toContain('chance');
+  });
+
+  test('an unknown zone reads as UTC instead of throwing', async () => {
+    const { run } = insightsSetup({ episodes: STRESSED, timeZone: 'Mars/Base' });
+    const outcome = await run('get_insights', {});
+    expect(outcome.isError).toBe(false);
+    expect((outcome.content as { status: string }).status).toBe('ok');
+  });
+
+  test('a failed or malformed read is unavailable', async () => {
+    const failed = insightsSetup({}, { answer: () => json(500, { message: 'down' }) });
+    expect(await failed.run('get_insights', {})).toEqual({ isError: true, content: { error: 'unavailable' } });
+    const malformed = insightsSetup({}, { answer: () => json(200, { episodes: 'none' }) });
+    expect(await malformed.run('get_insights', {})).toEqual({ isError: true, content: { error: 'unavailable' } });
   });
 });
 

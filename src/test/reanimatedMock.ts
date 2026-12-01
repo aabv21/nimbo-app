@@ -1,6 +1,7 @@
 // A stand-in for react-native-reanimated under Jest, mapped for every suite in jest.setup.ts: its own
 // mock loads react-native-worklets' native module and crashes under jest-expo.
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 // What it models (anything else the app imports must be added here):
@@ -11,7 +12,9 @@ import { Text, View } from 'react-native';
 // - `withTiming`, `withSpring`, `withDelay`: settle at once on the target, as Reanimated's own mock does;
 //   `withTiming` also calls its completion callback with `finished: true`.
 // - `interpolate`, `interpolateColor`: linear and nearest-stop, enough to assert a settled style.
-// - `FadeIn`, `FadeOut`: layout-animation builders whose modifiers chain and do nothing; the view mounts settled.
+// - `FadeIn`, `FadeOut`, `LinearTransition`: layout-animation builders whose modifiers chain and do nothing; the view
+//   mounts settled.
+// - `LayoutAnimationConfig`: renders its children; no entering animation runs here anyway.
 
 export function useReducedMotion(): boolean {
   return false;
@@ -127,8 +130,13 @@ function layoutAnimation(): unknown {
 
 export const FadeIn = layoutAnimation();
 export const FadeOut = layoutAnimation();
+export const LinearTransition = layoutAnimation();
 
 export const ReduceMotion = { System: 'system', Always: 'always', Never: 'never' } as const;
+
+export function LayoutAnimationConfig({ children }: { children: ReactNode }): ReactNode {
+  return children;
+}
 
 export function createAnimatedComponent<C>(component: C): C {
   return component;

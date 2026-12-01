@@ -64,11 +64,49 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   `RequestResult`.
 - `useProfileChange.ts`: applies a preference at once, saves it, and puts it back on failure; an older
   answer never undoes a newer value.
-- `useTimezoneSync.ts`: keeps the profile's time zone on the phone's.
+- `useTimezoneSync.ts`: keeps the profile's time zone on the phone's; a zone the server refuses (`22023`, not an IANA name) is not sent again until the device zone changes.
 - `useLanguageSync.ts`: keeps `profile.language` on the language the phone shows, on mount and on resume, with one save
   in flight at a time; on a device with no stored language preference it first adopts the profile's language, once
   ([Design decisions](architecture.md#design-decisions)).
 - `tabs.ts`: `visibleTabs`.
+- `NotificationSettings.tsx`: Profile → Notifications. While the permission isn't granted, "Allow notifications"
+  (`registerPush`; once only Settings can change it, the button opens Settings) and, after a refusal, `notif.denied`;
+  once granted, `notif.unavailable` when this build gets no token and `notif.verifying` while a claim is in progress. Then the hours (two time fields, start and end; on iOS the spinner saves when it closes, with Done, the field again or
+  leaving the screen, not on every turn of the wheel;
+  equal times show `notif.hours.empty`, since that window sends nothing), the daily cap (0, 1 or 2: the only way to
+  turn the signal pushes off) and the lock-screen detail switch, each saved through `useProfileChange`.
+
+## Push (`src/push/`)
+
+The phone's side of the signal pushes; the server's tables and functions are in [`database.md`](database.md#push-tokens)
+and [`api.md`](api.md#push-claim).
+
+- `pushStore.ts`: kv `push.<userId>` = `{ token }` (the token this phone registered for the account), and the
+  device-wide `push.deviceSecret` (256 random bits, made once, which proves the phone to the server),
+  `push.pendingUnregister` (`{ token, userId }` entries a sign-out still has to unregister; an older build's bare token,
+  with no account, is dropped) and `push.pendingClaim` (one reclaim in flight, with its nonce and last start time).
+  The device-wide keys are not `<name>.<id>`, so forgetting an account keeps them. It also holds the last registration's
+  outcome in memory for Profile.
+- `signalChannel.ts`: the Android channel `signals` ([`native-config.md`](native-config.md#permissions)).
+- `pushRegistration.ts`: `registerPush` creates the channel, asks only while the system still can, gets the Expo push
+  token for the EAS project and calls `register_push_token` with the device secret. It answers `saved`, `denied`,
+  `unavailable` (no project id, or no FCM/APNs on this build), `verifying` (another account holds the token, so a
+  `push-claim` started, or one is already pending for this account and token) or `failed`, and never throws.
+  Registrations and claim resumes run one at a time, so onboarding's "Allow" and Today's syncs can't both start a claim.
+  `forgetPushToken` deletes the row with the live session; sign-out runs it first, waiting at most 2 s
+  (`FORGET_PUSH_WAIT_MS` in `src/auth/useSignOut.ts`), so a shared phone stops getting the account's pushes at once.
+  `forgetPushTokenLater` (the sign-out cleanup, the fallback) moves the account's token to the pending list, and
+  `flushPendingUnregister` sends each entry to `push-unregister` with its account and the device secret, keeping the
+  ones that fail. `resumePushClaim` asks for a new code only 10 minutes after the last start (`CLAIM_RESTART_MS`), and
+  always with the claim's own nonce, since the server may keep the earlier start; `confirmPushClaim` confirms a code only
+  with that nonce.
+- `PushSync.tsx`: mounted for an onboarded user; flushes the pending list, then registers when the permission is already
+  granted (it never asks).
+- `PushClaimSync.tsx`: resumes a pending claim and confirms it when its data-only code push arrives (foreground only).
+- `PushTapSync.tsx`: a tap on a push opens Today when `data.url` is `/today`, and nothing otherwise.
+
+The onboarding notifications step calls `registerPush` after a granted "Allow notifications", and the sign-out cleanup in
+`SyncProvider` calls `forgetPushTokenLater` then `flushPendingUnregister`.
 
 ## Languages (`src/i18n/`)
 
@@ -92,7 +130,8 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
   `entrance(motion, dy, delay)` (a rise, or the reduced fade) and `crossFade(motion)` (a value changing in place);
   `usePressFeedback.ts`: press feedback; `useAccessibilityFlag.ts`: reduce motion and reduce transparency.
 - Components: `Screen`, `DockedScreen` (a scrolling screen with its actions docked at the bottom, outside the
-  scroll, so they stay in the thumb zone at every text size; Today and the onboarding steps use it), `Button`,
+  scroll, so they stay in the thumb zone at every text size; Today and the onboarding steps use it; `scrollRef` lets
+  a screen scroll to one of its parts), `Button`,
   `TextField`, `TextLink`, `Notice`, `ChoiceGroup`, `SwitchRow`, `CheckRow`, `CodeBoxes`, `BackButton`, `TabBar`
   (the floating Liquid Glass bar) and `TabScene` (a tab's entrance when it gains focus). Components read
   colours only from `useTheme()` and durations only from `useMotion()`. `Button` and `SwitchRow` pass an optional
@@ -171,7 +210,8 @@ transaction, shows the change at once, and the outbox sends it when it can.
   request made during one runs one more. A timer wakes it when the head of the queue's backoff ends. On
   sign-out or an account switch it pauses the previous user's outbox and, once that and any running
   cycle have settled, purges their rows and, when nothing of theirs is left queued, their cached
-  profile (`removeCachedProfile`); at launch it purges every other user's.
+  profile (`removeCachedProfile`); at launch it purges every other user's. Its cleanup also forgets the user's
+  cached notes, finished debriefs, today's pressure row (kv `signals.<userId>`) and push token.
   `useSyncState()` gives `pending`, `failed`, `syncing` and `retry()`.
 - `sync/SyncNotice.tsx`: the sync banner. It shows nothing while synced. After 600 ms of pending work it
   shows one muted line ("Saved on this phone, syncing · 2 records to upload"). With failures it shows a
@@ -208,7 +248,8 @@ the attacks behind it (`episodeIds`) as evidence.
   `askCompanion(request)` calls the `companion` function (45 s deadline from `fetchWithTimeout`) and never throws: a body
   that fails `isCompanionResponse` is `unknown` unless it holds a non-empty `redFlags` list of strings (a newer server's
   draft, intent or flag key): that answer is kept as a red flag, with the keys this version knows (`unchecked`), and
-  urgent care opens even with none known. 429 is `over_quota` with the `quota` and `limit` its body names, 403
+  urgent care opens even with none known. The body carries `timeZone: deviceTimeZone()`, so the server's "today", tool
+  times and drafts follow the phone rather than a stale profile zone. 429 is `over_quota` with the `quota` and `limit` its body names, 403
   `ai_off`, any 5xx or a relay error `unavailable`, another 4xx `unknown`, and a failed or aborted fetch `network`.
 - `useCompanion.ts`: `useCompanion(mode, { episodeId? })` runs a conversation. `send(text, input)` returns the stored
   message's id (null for a red flag or empty text) and runs
@@ -257,12 +298,14 @@ the attacks behind it (`episodeIds`) as evidence.
 - `safeFacts.ts`: the facts a replaced dose answer may still show: the latest acute dose of the 24 h before the reply
   whose medication has an interval, with that interval in hours.
 - The tab (`src/app/(tabs)/companion.tsx`) has Today's start (or return to) an attack in its top bar, a due debrief
-  (`DebriefCard`; while it asks its questions, typed words go in `debrief` mode with the attack's id, after the same
+  (`DebriefCard`; the route param `debrief=<episode id>`, from Today's debrief row, makes that attack due even before
+  05:00, as the signal fires on the local date; while it asks its questions, typed words go in `debrief` mode with the attack's id, after the same
   red-flag check; during its saved confirmation they go in `chat` mode),
   and its parts: `MessageList` (an inverted `FlatList` with day dividers; new
   items rise in and nothing else moves, and the typing line mounts only after 300 ms), `EvidenceChips` and
-  `EvidenceSheet` (the attacks behind a number from the local mirror, each opening `/episode/<id>`, or the doses behind
-  an overuse count), `DraftCard` (the draft field by field, "You didn't say" for a missing core field, the cabinet's dose
+  `EvidenceSheet` (the attacks behind a number from the local mirror, an insight's included (an insight resting on no attack gets no chip), each opening `/episode/<id>`, or the doses behind
+  an overuse count, an overuse signal's included; a signal's chip reads its medicine days against the limit, or
+  `evidence.attack_nights` for short sleep), `DraftCard` (the draft field by field, "You didn't say" for a missing core field, the cabinet's dose
   text with its attribution, and `draft.error` when Confirm was refused), `DraftEditor` (a sheet that edits the draft,
   never a record), `Composer` (grows with its text, 500 characters, with the hold-to-dictate mic: a transcript fills the
   field and waits for Send, which then spends a dictation unit and a companion unit; a transcript holding a red flag is
@@ -439,10 +482,12 @@ Medications and doses live in the local mirrors and reach the server through the
 - `checkin/checkinStore.ts`: `saveCheckin(userId, localDate, fields)` merges only the keys given into the day's mirror row
   and queues one `save_checkin` with those keys, in one transaction (`saveCheckinTx` is the same inside a caller's). A date the server would refuse (before 2000, more than
   a day past the UTC date, not a real day) is a `RangeError` before anything is written. `useCheckin`, `isCheckinDone` (sleep
-  band and stress both set) and `useCheckinDates` (local dates with a check-in, inclusive) feed Today and History.
+  band and stress both set) and `useCheckinDates` (local dates with a check-in, inclusive) feed Today and History;
+  `useCheckins(userId, from, to)` (the rows, oldest first, inclusive) feeds the insights.
 - `checkin/CheckinCard.tsx`: Today's two questions. The sleep tap saves nothing; the second answer, in either order, saves
   both with a success haptic and the card turns into the done line, with Change (reopens the questions with the saved answers
-  marked) and More details (opens `/checkin`). `checkin/Chip.tsx` is the 48 pt answer chip.
+  marked) and More details (opens `/checkin`); `headingRef` gives Today its heading for a screen reader's focus.
+  `checkin/Chip.tsx` is the 48 pt answer chip.
 - `app/checkin.tsx`: the full check-in (sleep, its quality, stress, five optional facts, and the period question only when
   `profile.trackPeriod`). It is a transparent modal that draws its own scrim and bottom sheet with a grip: in Day the sheet
   slides up on a spring, in Dim and reduced motion it fades (Dim with an 8 pt rise). Tapping the scrim closes it. Save sends
@@ -474,9 +519,45 @@ Medications and doses live in the local mirrors and reach the server through the
   the last one ended), the open attack's card, and from 12 hours the "is it over?" question (`Not yet` waits for the next
   12-hour multiple, kept per attack in kv). `today/MedicationSummary.tsx`: the month's dose days per class against its limit,
   the most urgent overuse notice and the next preventive dose due today.
-- `(tabs)/today.tsx` puts them together with the sync line and the AI-off card, and docks Start an attack (or Back to the
-  attack) above the tab bar; starting writes the attack before opening crisis mode. The date follows a minute clock, so it
+- `(tabs)/today.tsx` puts them together with the sync line, the companion note, the AI-off card and the signals
+  section ([Signals on Today](#signals-on-today)), and docks Start an attack (or Back to the attack) above the tab bar;
+  starting writes the attack before opening crisis mode. The date follows a minute clock, so it
   turns over at midnight and on every return to the app.
+
+## Signals on Today
+
+`src/signals/`, the phone's side of the signals (the rules and the monitor: [`architecture.md`](architecture.md#signals-and-the-monitor)).
+
+- `index.ts` re-exports `supabase/functions/_shared/signals.ts` (`computeSignals`, `todayRows`, `withStoredPressure`,
+  `signalFromRow`, `freshPressureFromRow`, the `Signal` type), so Today, the companion and the monitor rank the same rows.
+- `signalRepository.ts`: `fetchTodayPressure(userId, localDate)` reads the day's newest stored `pressure` row (named
+  columns with `computed_at`, the user's token) and keeps it in kv `signals.<userId>` with its date; a row computed more
+  than `maxForecastAgeHours` ago reads as none, online or kept (`freshPressureFromRow`); a failed read answers the kept
+  row for that date, an answer that settles after the account changed is not kept, and of concurrent reads for the same
+  day only the newest reply is answered and kept. `readCachedPressure` gives the kept row at once;
+  `removeCachedSignals` is for the sign-out cleanup only.
+- `useTodaySignals.ts`: `useTodaySignals(userId, now)` runs `computeSignals` over `useRecords` (no forecast, the device
+  zone), merges the stored pressure row with `withStoredPressure` (another day's row, a stale one, or one during an
+  open attack, is left out) and cuts to `todayRows`. It reads the pressure row on focus and on resume. `empty` is `new` while the user
+  has fewer than 3 check-ins and no attack, `none` when nothing fires, null with rows.
+- `signalText.ts`: every word of a row, pure: title, reason, detail, source, the action (`debrief`, `crisis`, `checkin`
+  or `cabinet`) and whether it carries the weather credit (pressure only). A short night names the check-in's band
+  ("You slept under 5 h") and the average of the nights before an attack in hours with the locale's separator ("5.1 h",
+  "5,1 h") over a count of nights ("over 6 nights", "over 1 night"), never minutes; the pressure reason says "you marked weather" only when `weather` is a chosen trigger, else
+  "you tagged weather on some of your attacks"; times are on the device zone's clock.
+- `companionNote.ts`: `companionNote` picks the note (an open attack, then the top row, then a brand-new user, else
+  none) and `noteText` its words and the short night's count line. `CompanionNoteCard.tsx` renders it with "this morning"
+  before 12:00 and "just now" after, and Reply (opens the Companion tab) only with the AI on.
+- `SignalsSection.tsx` and `SignalRow.tsx`: "Signals today" with up to three rows, or `today.signals.empty` (new) or
+  `today.signals.none`. A row is a button (`accessibilityState.expanded`, read as its title and reason) that opens onto
+  the detail, the source, the pressure row's "Weather data by Open-Meteo.com" link and the action button. In Day and
+  Dark the chevron turns (`fast`), the detail drops in from −8 pt 40 ms after the tap and the rows below glide on a
+  spring at `base`; in Dim the chevron cross-fades between two icons, the detail drops from −4 pt and the rows below
+  snap; with reduced motion everything cross-fades at 150 ms. On the first render in an app session the rows rise in
+  40 ms apart (60 ms in Dim, all at once with reduced motion); after that they snap.
+- Today's actions: the debrief row opens `/companion?debrief=<id>` with the AI on, else `/episode/<id>`; a long
+  attack returns to crisis mode; no check-in lately scrolls to the check-in card and moves the screen reader's focus to
+  its heading; medication days open `/cabinet`.
 
 ## History and the episode screens (`src/history/`, `src/app/(tabs)/history.tsx`, `src/app/episode/`)
 
@@ -497,8 +578,30 @@ Medications and doses live in the local mirrors and reach the server through the
   own scrim and bottom sheet inside a transparent `Modal` (no native sheet) with `ui/useSheetMotion.ts`, which
   `app/checkin.tsx` shares: the sheet slides in Day and Dark, and fades in Dim and with reduced motion. Only triggers the
   user has logged are offered.
-- The History tab switches between Calendar and List. `?filter=doses` (the overuse notice's action) opens the list with
-  doses and the last 30 days. "Patterns" joins the switch with the insights.
+- The History tab switches between Calendar, List and Patterns (`history-view-insights`, the insights below). `?filter=doses`
+  (the overuse notice's action) opens the list with doses and the last 30 days. Patterns recomputes when a record changes
+  or the hour turns.
+
+## Insights (`src/insights/`)
+
+- `index.ts` re-exports `supabase/functions/_shared/insights.ts` (`computeInsights`, `insightNeeds`, `INSIGHT_KINDS`) and
+  `_shared/records.ts` (`Records`, `RecordInputs`, `parseRecordInputs`, `trackingSinceOf`), so the phone and the companion's
+  `get_insights` count with the same code.
+- `useRecords.ts`: `useRecords(userId)` turns the local mirror into `RecordInputs`, cut to the window `record_inputs` gives
+  the server (366 days, open attacks kept), archived medications included, with the profile's known triggers and onboarding
+  time. Its zone is the device's (`deviceTimeZone()`), or UTC when the runtime does not know it (`usableZone`), since the
+  insights' date maths throws on an unknown zone; it is read on every render, so Patterns follows a trip. `hasLocation` is false: the phone never reads its saved area back.
+- `insightText.ts` chooses every word of a card, pure, so it is tested without rendering: `cardLines(insights, ctx)` gives a
+  kind's title, labelled bars, rows to read aloud, the pattern sentence (only when `pattern` is true), the caution under
+  triggers and sleep, and the basis line; `insightLines(insight, ctx)` is the same for one insight and `needLine(need, t)`
+  says what a kind still needs (with the plural helper, the noun following its own count). Months come from `Intl`, hours from the pack's buckets, averages in the locale's decimal
+  separator, counts through the plural helper; never a percentage.
+- `InsightCards.tsx` renders the kinds in `INSIGHT_KINDS` order, each as its counts (months, parts of the day and weekdays
+  as labelled columns, the rest as labelled meters) or as `NeedCard.tsx` (its title and what it needs, no number of its
+  own), with `insight.need.hint` once under the needs, or `insight.empty` when there is neither (a guard: real records
+  always give the monthly card or its need). The streak's large figure is hidden from screen readers, as its sentence says
+  the number; column labels may take two lines. Sections present on mount snap in; one that appears later rises
+  once (`LayoutAnimationConfig skipEntering`), with no looping motion.
 - `app/episode/[id].tsx` shows every field of an attack, its doses and Edit and Delete (an `Alert` first), with the
   debrief's rows: "Helped, from your debrief" and "Didn't help", each with the reliefs and then the medications whose
   doses were marked. `app/episode/[id]/edit.tsx` edits the times (`history/DateTimeField.tsx`: the native picker
@@ -518,8 +621,8 @@ quiet invitation (`premium.title`, `premium.body`, no price) for everyone else, 
 
 ## Test helpers (`src/test/`)
 
-`authMock.ts` stands in for `AuthProvider` in screen suites, `syncMock.ts` for `SyncProvider` in suites
-that render the root layout, and `reanimatedMock.ts` replaces Reanimated under Jest. `sqliteNode.ts` is
+`authMock.ts` stands in for `AuthProvider` in screen suites, `syncMock.ts` for `SyncProvider` and `pushClientsMock.ts` for
+`src/push/pushRegistration.ts` in suites that render the root layout, and `reanimatedMock.ts` replaces Reanimated under Jest. `sqliteNode.ts` is
 expo-sqlite's synchronous API over `node:sqlite`, and `localDbTest.ts` empties the local store and
 inserts mirror rows ([`testing.md`](testing.md)). `datetimepickerMock.ts` stands in for the native date-time picker (a view that
 keeps its props, so a test can call `onValueChange`), `episodeSeed.ts` makes attacks through the episode store, and

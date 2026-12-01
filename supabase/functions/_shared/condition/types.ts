@@ -10,6 +10,22 @@ export type MedicationClass =
   | 'gepant'
   | 'other';
 
+export type SleepBand = 'lt5' | '5_6' | '6_7' | '7_8' | 'gt8';
+
+export type DayPart = 'night' | 'morning' | 'afternoon' | 'evening';
+
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/** The six signal rules, overuse split in two so a limit outranks a debrief and a warning does not. */
+export type SignalKind =
+  | 'long_attack'
+  | 'overuse_limit'
+  | 'debrief_due'
+  | 'overuse_warn'
+  | 'short_sleep'
+  | 'pressure'
+  | 'quiet_tracker';
+
 export interface CatalogItem {
   readonly key: string;
   readonly labelKey: string;
@@ -62,4 +78,53 @@ export interface ConditionPack {
   };
   /** In the order the urgent-care screen lists them. */
   readonly redFlags: readonly RedFlag[];
+  /** Hours a check-in's sleep band stands for, at the band's midpoint. */
+  readonly sleepBandHours: Readonly<Record<SleepBand, number>>;
+  /** Local hour a record day starts: an attack at 02:30 belongs to the night before. */
+  readonly dayStartHour: number;
+  /** The insights' window and minimum samples: below a minimum a card shows what is still needed. */
+  readonly insights: {
+    readonly windowDays: number;
+    /** Highest chance of the top count under an even spread that still reads as a pattern. */
+    readonly patternChanceMax: number;
+    readonly monthlyFrequency: { readonly minTrackedDays: number; readonly months: number };
+    readonly streak: { readonly minTrackedDays: number; readonly staleAfterDays: number; readonly maxDays: number };
+    readonly triggerFrequency: { readonly minEpisodes: number; readonly minCount: number; readonly top: number };
+    readonly timeOfDay: { readonly minEpisodes: number };
+    readonly weekday: { readonly minEpisodes: number };
+    readonly helped: { readonly minDebriefs: number; readonly minMarked: number; readonly top: number };
+    readonly sleepBefore: {
+      readonly minCheckins: number;
+      readonly minShortNights: number;
+      readonly minOtherNights: number;
+      readonly minAttackDays: number;
+      readonly shortBands: readonly SleepBand[];
+    };
+    /** Local hours `[from, to)` of each day part. */
+    readonly timeOfDayBuckets: Readonly<Record<DayPart, readonly [number, number]>>;
+  };
+  /** The signal rules' thresholds; the history they read is `insights.windowDays` long. */
+  readonly signals: {
+    readonly pressure: {
+      /** A fall of at least this much from the hour in progress to the same hour `horizonHours` later. */
+      readonly dropHpa: number;
+      readonly horizonHours: number;
+      /** Attacks tagged `weather` in the window that make the rule apply without the onboarding choice. */
+      readonly minTaggedEpisodes: number;
+      readonly maxForecastAgeHours: number;
+    };
+    readonly shortSleep: { readonly minAttackNights: number; readonly minGapHours: number };
+    /** Hours an open attack must reach for each stage, ascending. */
+    readonly longAttackHours: readonly number[];
+    readonly quietTrackerDays: number;
+    readonly maxOnToday: number;
+    readonly suppressDuringAttack: readonly SignalKind[];
+    /** Every kind, highest first: the order of Today's rows and of the push choice. */
+    readonly priority: readonly SignalKind[];
+  };
+  readonly push: {
+    /** The same cause is not pushed again within this many hours, whatever its key. */
+    readonly sameCauseHours: number;
+    readonly perRunMax: number;
+  };
 }
