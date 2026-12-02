@@ -2,7 +2,7 @@
 
 # Nimbo privacy policy
 
-English · [Español]({{POLICY_URL}}es/) · [Português]({{POLICY_URL}}pt/)
+English · [Español](https://aabv21.github.io/nimbo-privacy/es/) · [Português](https://aabv21.github.io/nimbo-privacy/pt/)
 
 Version 2026-12-01 · Last updated 2026-12-01
 
@@ -27,7 +27,7 @@ The controller of your data is {{CONTROLLER_NAME}}, {{CONTROLLER_COUNTRY}}, who 
 
 The data protection officer (in Brazil, the “encarregado”) is {{DPO_NAME}}, at the same address.
 
-Nimbo is offered in {{LAUNCH_COUNTRIES}}. It is not offered in the European Economic Area, the United Kingdom or Switzerland.
+Nimbo is offered in the Latin American countries listed on its store page, Brazil included. It is not offered in the European Economic Area, the United Kingdom or Switzerland.
 
 Nimbo is for adults. You confirm that you are 18 or older before you create an account. Nimbo does not knowingly collect data about anyone under 18; if an account turns out to belong to a minor, it is deleted.
 
@@ -102,11 +102,11 @@ Anthropic and TypeSafe process this data in the United States. See [Internationa
 <a id="where-it-is-kept"></a>
 ## Where your data is kept
 
-Your account and records are kept in one Supabase project in {{DB_REGION}}. Each row belongs to your account, and the database’s security rules let only your signed-in account read it. The app talks to the server over encrypted connections, and the hosting provider encrypts the stored data.
+Your account and records are kept in one Supabase project in São Paulo, Brazil. Each row belongs to your account, and the database’s security rules let only your signed-in account read it. The app talks to the server over encrypted connections, and the hosting provider encrypts the stored data.
 
 Your phone keeps a copy of your diary so Nimbo works offline, the changes not yet sent, the companion conversation and small caches. Android backups of Nimbo’s data are turned off.
 
-{{BACKUPS}}.
+Nimbo keeps no backup copies of its own beyond the hosting provider’s.
 
 <a id="processors"></a>
 ## Who processes your data
@@ -115,22 +115,22 @@ These services process data for Nimbo, each only for the purpose below and under
 
 | Recipient | What it receives | Why | Where | How long it keeps it |
 |---|---|---|---|---|
-| Supabase | Everything stored on the server | Hosting: the database, sign-in and the server functions | {{DB_REGION}} | Until you delete it or your account |
-| Anthropic (Claude) | With the AI on: the conversation turns, facts from your records, Nimbo’s notes, the language, your local date and time zone (as an offset from UTC); the safety check’s text when TypeSafe is unavailable | Writing the companion’s replies; the backup safety check | United States | Anthropic {{ANTHROPIC_RETENTION}}. It does not train its models on this data |
-| TypeSafe (Jev) | With the AI on: your recent messages, the draft reply, the facts from your records it was based on (such as dates, intensities, medication names and dose text) and the warning-sign context | Checking messages and replies for safety | United States | TypeSafe {{TYPESAFE_RETENTION}}. It does not train its models on this data |
+| Supabase | Everything stored on the server | Hosting: the database, sign-in and the server functions | São Paulo, Brazil | Until you delete it or your account |
+| Anthropic (Claude) | With the AI on: the conversation turns, facts from your records, Nimbo’s notes, the language, your local date and time zone (as an offset from UTC); the safety check’s text when TypeSafe is unavailable | Writing the companion’s replies; the backup safety check | United States | Anthropic deletes inputs and outputs within 30 days; content flagged by its safety systems may be kept up to 2 years. It does not train its models on this data |
+| TypeSafe (Jev) | With the AI on: your recent messages, the draft reply, the facts from your records it was based on (such as dates, intensities, medication names and dose text) and the warning-sign context | Checking messages and replies for safety | United States | TypeSafe keeps inputs as long as reasonably necessary to provide the service. It does not train its models on this data |
 | Open-Meteo | Only the one-decimal cell of your area, from Nimbo’s server, never anything that identifies you | The air pressure forecast | Switzerland | Its web server logs for 90 days |
 | Expo (push notifications) | With notifications on: your push token and each notification’s title, plus the screen to open; the title is “You have a note from Nimbo” unless you turn on lock-screen details, which add the signal’s text; and, to prove a phone receives its token, a one-time code in a silent notification | Delivering notifications and the token check | United States | As long as reasonably necessary; delivery receipts for 1 day |
 | Google (Firebase Cloud Messaging) and Apple (push service) | The same notification, from Expo | Delivering it to an Android phone or an iPhone | United States | Under their own terms |
 | Google (speech recognizer, Android) | Audio while you hold the mic, when the offline language pack is missing | Turning your voice into text | Google’s servers | Under Google’s terms |
 | Google and Apple (sign-in) | Your sign-in identity, if you use them | Signing you in | United States | Under their own terms |
-| {{EMAIL_PROVIDER}} | Your email address and the confirmation or reset code | Sending your account’s emails | As its terms state | Its sending logs for {{EMAIL_LOG_RETENTION}} |
+| Brevo | Your email address and the confirmation or reset code | Sending your account’s emails | As its terms state | Its sending logs for {{EMAIL_LOG_RETENTION}} |
 
 When you correct or delete data, Nimbo asks the recipients that keep a copy to do the same, unless that is impossible. No sale, no ads, no analytics: no one else receives your data.
 
 <a id="transfers"></a>
 ## International transfers
 
-Your account and records are stored in {{DB_REGION}}. Some services process data in other countries:
+Your account and records are stored in São Paulo, Brazil. Some services process data in other countries:
 
 - **United States:** Anthropic and TypeSafe (with the AI on), Expo and Google’s and Apple’s push services (with notifications on), and Google’s speech recognizer (dictation on Android without the offline pack).
 - **Switzerland:** Open-Meteo, which receives only a cell about 11 km across and nothing that identifies you.
@@ -143,7 +143,7 @@ You consent to these transfers specifically, knowing they are international: on 
 
 Nimbo keeps each kind of data only as long as its purpose needs:
 
-- **Your records, notes, settings and premium status:** until you delete them, where the app lets you (attacks, doses and Nimbo’s notes), or delete your account. {{INACTIVE_ACCOUNTS}}.
+- **Your records, notes, settings and premium status:** until you delete them, where the app lets you (attacks, doses and Nimbo’s notes), or delete your account. Your account stays until you delete it.
 - **Your phone’s push token:** until you sign out on that phone, the token changes, Expo reports the phone no longer accepts it, or you delete your account.
 - **Consent records:** as long as your account, to prove your consent.
 - **Signals:** 30 days. Only the last quiet-stretch notification sent is kept longer, so it is not sent twice.
@@ -216,7 +216,7 @@ Nimbo is not a medical device. It records and describes what you log; it never t
 
 Each new version has a new date at the top of this page. If a change affects what Nimbo collects, why, who receives it, where it goes or who is responsible, the app shows you that the terms changed and asks for your consent again before you continue. A change to the AI text turns the AI off on your phone until you answer again.
 
-Earlier versions, once there are any, stay published at {{POLICY_URL}}history/.
+Earlier versions, once there are any, stay published at https://aabv21.github.io/nimbo-privacy/history/.
 
 <a id="contact"></a>
 ## Contact

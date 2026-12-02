@@ -2,7 +2,7 @@
 
 # Política de privacidade do Nimbo
 
-[English]({{POLICY_URL}}) · [Español]({{POLICY_URL}}es/) · Português
+[English](https://aabv21.github.io/nimbo-privacy/) · [Español](https://aabv21.github.io/nimbo-privacy/es/) · Português
 
 Versão 2026-12-01 · Última atualização 2026-12-01
 
@@ -27,7 +27,7 @@ O controlador dos seus dados é {{CONTROLLER_NAME}}, {{CONTROLLER_COUNTRY}}, que
 
 O encarregado pelo tratamento de dados pessoais é {{DPO_NAME}}, no mesmo endereço.
 
-O Nimbo é oferecido em {{LAUNCH_COUNTRIES}}. Ele não é oferecido no Espaço Econômico Europeu, no Reino Unido nem na Suíça.
+O Nimbo é oferecido nos países da América Latina listados na sua página da loja, incluindo o Brasil. Ele não é oferecido no Espaço Econômico Europeu, no Reino Unido nem na Suíça.
 
 O Nimbo é para adultos. Antes de criar uma conta, você confirma que tem 18 anos ou mais. O Nimbo não coleta conscientemente dados de menores de 18 anos; se uma conta for de um menor, ela é excluída.
 
@@ -102,11 +102,11 @@ A Anthropic e a TypeSafe tratam esses dados nos Estados Unidos. Veja [Transferê
 <a id="where-it-is-kept"></a>
 ## Onde seus dados ficam guardados
 
-Sua conta e seus registros ficam em um projeto do Supabase em {{DB_REGION}}. Cada linha pertence à sua conta, e as regras de segurança do banco de dados deixam só a sua conta, com a sessão iniciada, ler essa linha. O app se comunica com o servidor por conexões criptografadas, e o provedor de hospedagem criptografa os dados guardados.
+Sua conta e seus registros ficam em um projeto do Supabase em São Paulo, Brasil. Cada linha pertence à sua conta, e as regras de segurança do banco de dados deixam só a sua conta, com a sessão iniciada, ler essa linha. O app se comunica com o servidor por conexões criptografadas, e o provedor de hospedagem criptografa os dados guardados.
 
 Seu celular guarda uma cópia do seu diário para o Nimbo funcionar off-line, as mudanças ainda não enviadas, a conversa com o acompanhante e pequenos caches. Os backups do Android dos dados do Nimbo estão desativados.
 
-{{BACKUPS}}.
+O Nimbo não guarda cópias de segurança próprias, além das do provedor de hospedagem.
 
 <a id="processors"></a>
 ## Quem trata seus dados
@@ -115,22 +115,22 @@ Estes serviços tratam dados em nome do Nimbo, cada um só para a finalidade ind
 
 | Destinatário | O que recebe | Para quê | Onde | Por quanto tempo guarda |
 |---|---|---|---|---|
-| Supabase | Tudo o que fica guardado no servidor | Hospedagem: o banco de dados, o login e as funções do servidor | {{DB_REGION}} | Até você apagar os dados ou excluir sua conta |
-| Anthropic (Claude) | Com a IA ligada: os turnos da conversa, dados dos seus registros, as notas do Nimbo, o idioma, sua data local e seu fuso horário (como diferença em relação ao UTC); o texto da verificação de segurança quando a TypeSafe não está disponível | Escrever as respostas do acompanhante; a verificação de segurança de reserva | Estados Unidos | A Anthropic {{ANTHROPIC_RETENTION}}. Ela não treina seus modelos com esses dados |
-| TypeSafe (Jev) | Com a IA ligada: suas mensagens recentes, o rascunho da resposta, os dados dos seus registros em que ele se baseou (como datas, intensidades, nomes de medicamentos e o texto da dose) e o contexto de sinais de alerta | Verificar a segurança de mensagens e respostas | Estados Unidos | A TypeSafe {{TYPESAFE_RETENTION}}. Ela não treina seus modelos com esses dados |
+| Supabase | Tudo o que fica guardado no servidor | Hospedagem: o banco de dados, o login e as funções do servidor | São Paulo, Brasil | Até você apagar os dados ou excluir sua conta |
+| Anthropic (Claude) | Com a IA ligada: os turnos da conversa, dados dos seus registros, as notas do Nimbo, o idioma, sua data local e seu fuso horário (como diferença em relação ao UTC); o texto da verificação de segurança quando a TypeSafe não está disponível | Escrever as respostas do acompanhante; a verificação de segurança de reserva | Estados Unidos | A Anthropic apaga entradas e saídas em até 30 dias; o conteúdo sinalizado pelos seus sistemas de segurança pode ser mantido por até 2 anos. Ela não treina seus modelos com esses dados |
+| TypeSafe (Jev) | Com a IA ligada: suas mensagens recentes, o rascunho da resposta, os dados dos seus registros em que ele se baseou (como datas, intensidades, nomes de medicamentos e o texto da dose) e o contexto de sinais de alerta | Verificar a segurança de mensagens e respostas | Estados Unidos | A TypeSafe mantém as entradas pelo tempo razoavelmente necessário para prestar o serviço. Ela não treina seus modelos com esses dados |
 | Open-Meteo | Só a célula de uma casa decimal da sua região, a partir do servidor do Nimbo, nunca algo que identifique você | A previsão de pressão atmosférica | Suíça | Os registros do servidor web por 90 dias |
 | Expo (notificações) | Com os avisos ligados: o token do seu celular e o título de cada aviso, mais a tela que ele abre; o título é “Você tem uma nota do Nimbo”, a menos que você ative os detalhes na tela bloqueada, que acrescentam o texto do sinal; e, para confirmar que um celular recebe o token, um código de uso único em uma notificação silenciosa | Entregar os avisos e a verificação do token | Estados Unidos | Pelo tempo razoavelmente necessário; os recibos de entrega por 1 dia |
 | Google (Firebase Cloud Messaging) e Apple (serviço de notificações) | O mesmo aviso, a partir da Expo | Entregar o aviso a um celular Android ou a um iPhone | Estados Unidos | Conforme os próprios termos |
 | Google (reconhecedor de voz, Android) | O áudio enquanto você segura o microfone, quando falta o pacote off-line do idioma | Transformar sua voz em texto | Servidores do Google | Conforme os termos do Google |
 | Google e Apple (login) | Sua identidade de login, se você os usar | Fazer seu login | Estados Unidos | Conforme os próprios termos |
-| {{EMAIL_PROVIDER}} | Seu e-mail e o código de confirmação ou de redefinição | Enviar os e-mails da sua conta | Onde os termos dele indicarem | Os registros de envio por {{EMAIL_LOG_RETENTION}} |
+| Brevo | Seu e-mail e o código de confirmação ou de redefinição | Enviar os e-mails da sua conta | Onde os termos dele indicarem | Os registros de envio por {{EMAIL_LOG_RETENTION}} |
 
 Quando você corrige ou apaga dados, o Nimbo pede aos destinatários que guardam uma cópia que façam o mesmo, a menos que isso seja impossível. Sem venda, sem anúncios, sem análise de uso: ninguém mais recebe seus dados.
 
 <a id="transfers"></a>
 ## Transferências internacionais
 
-Sua conta e seus registros ficam em {{DB_REGION}}. Alguns serviços tratam dados em outros países:
+Sua conta e seus registros ficam em São Paulo, Brasil. Alguns serviços tratam dados em outros países:
 
 - **Estados Unidos:** Anthropic e TypeSafe (com a IA ligada), Expo e os serviços de notificação do Google e da Apple (com os avisos ligados), e o reconhecedor de voz do Google (ditado no Android sem o pacote off-line).
 - **Suíça:** Open-Meteo, que recebe só uma célula de uns 11 km de lado e nada que identifique você.
@@ -143,7 +143,7 @@ Você consente com essas transferências de forma específica e destacada, saben
 
 O Nimbo mantém cada tipo de dado só pelo tempo que a finalidade exige:
 
-- **Seus registros, notas, configurações e status premium:** até você apagá-los, onde o app permite (crises, doses e notas do Nimbo), ou excluir sua conta. {{INACTIVE_ACCOUNTS}}.
+- **Seus registros, notas, configurações e status premium:** até você apagá-los, onde o app permite (crises, doses e notas do Nimbo), ou excluir sua conta. Sua conta fica até você excluí-la.
 - **O token de notificações do seu celular:** até você sair da conta nesse celular, o token mudar, a Expo informar que o celular não o aceita mais ou você excluir sua conta.
 - **Registros de consentimento:** enquanto sua conta existir, para comprovar o seu consentimento.
 - **Sinais:** 30 dias. Só o último aviso de período tranquilo enviado é mantido por mais tempo, para não ser enviado duas vezes.
@@ -216,7 +216,7 @@ O Nimbo não é um dispositivo médico. Ele registra e descreve o que você anot
 
 Cada nova versão tem uma nova data no topo desta página. Se uma mudança afetar o que o Nimbo coleta, para quê, quem recebe, para onde vai ou quem é o controlador, o app mostra que os termos mudaram e pede o seu consentimento de novo antes de você continuar. Uma mudança no texto da IA desliga a IA no seu celular até você responder de novo.
 
-As versões anteriores, quando houver, ficam publicadas em {{POLICY_URL}}history/.
+As versões anteriores, quando houver, ficam publicadas em https://aabv21.github.io/nimbo-privacy/history/.
 
 <a id="contact"></a>
 ## Contato
