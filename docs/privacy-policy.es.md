@@ -23,9 +23,9 @@ Las preguntas van a [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com).
 <a id="controller"></a>
 ## Quién es responsable
 
-El responsable de tus datos es {{CONTROLLER_NAME}}, {{CONTROLLER_COUNTRY}}, quien desarrolla y opera Nimbo. Contacto: [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com), que es también el medio para recibir notificaciones y solicitudes sobre tus datos.
+El responsable de tus datos es Andres Buelvas, Colombia, quien desarrolla y opera Nimbo. Contacto: [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com), que es también el medio para recibir notificaciones y solicitudes sobre tus datos.
 
-El encargado de protección de datos (en Brasil, el “encarregado”) es {{DPO_NAME}}, en la misma dirección.
+El encargado de protección de datos (en Brasil, el “encarregado”) es Andres Buelvas, en la misma dirección.
 
 Nimbo se ofrece en los países de América Latina que indica su ficha en la tienda, Brasil incluido. No se ofrece en el Espacio Económico Europeo, el Reino Unido ni Suiza.
 

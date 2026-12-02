@@ -23,9 +23,9 @@ Questions go to [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com).
 <a id="controller"></a>
 ## Who is responsible
 
-The controller of your data is {{CONTROLLER_NAME}}, {{CONTROLLER_COUNTRY}}, who builds and runs Nimbo. Contact: [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com).
+The controller of your data is Andres Buelvas, Colombia, who builds and runs Nimbo. Contact: [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com).
 
-The data protection officer (in Brazil, the “encarregado”) is {{DPO_NAME}}, at the same address.
+The data protection officer (in Brazil, the “encarregado”) is Andres Buelvas, at the same address.
 
 Nimbo is offered in the Latin American countries listed on its store page, Brazil included. It is not offered in the European Economic Area, the United Kingdom or Switzerland.
 

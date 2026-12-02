@@ -23,9 +23,9 @@ Dúvidas vão para [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com).
 <a id="controller"></a>
 ## Quem é o responsável
 
-O controlador dos seus dados é {{CONTROLLER_NAME}}, {{CONTROLLER_COUNTRY}}, que desenvolve e opera o Nimbo. Contato: [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com).
+O controlador dos seus dados é Andres Buelvas, Colômbia, que desenvolve e opera o Nimbo. Contato: [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com).
 
-O encarregado pelo tratamento de dados pessoais é {{DPO_NAME}}, no mesmo endereço.
+O encarregado pelo tratamento de dados pessoais é Andres Buelvas, no mesmo endereço.
 
 O Nimbo é oferecido nos países da América Latina listados na sua página da loja, incluindo o Brasil. Ele não é oferecido no Espaço Econômico Europeu, no Reino Unido nem na Suíça.
 
