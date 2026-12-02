@@ -5,14 +5,13 @@ import Animated from 'react-native-reanimated';
 
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
-import { formatClock, formatDuration } from '../i18n/format';
+import { formatClock, formatDuration, minutesBetween } from '../i18n/format';
 import { controlHeight, fonts, space, type } from '../ui/theme';
 import { useTheme, useTones } from '../ui/themeContext';
 import { usePressFeedback } from '../ui/usePressFeedback';
 import { dayTitle } from './dateLabels';
 import { catalogLabelKey } from './labels';
 
-const MINUTE_MS = 60 * 1000;
 const MAX_TAGS = 3;
 
 interface EpisodeRowProps {
@@ -32,7 +31,7 @@ export const EpisodeRow = memo(function EpisodeRow({ episode, now, onPress }: Ep
   const start = new Date(episode.startedAt);
   const end = episode.endedAt === null ? null : new Date(episode.endedAt);
   const time = end === null ? formatClock(start, locale) : `${formatClock(start, locale)}–${formatClock(end, locale)}`;
-  const duration = formatDuration(Math.floor(((end ?? now ?? start).getTime() - start.getTime()) / MINUTE_MS));
+  const duration = formatDuration(minutesBetween(start, end ?? now ?? start));
   const sub =
     episode.intensity === null
       ? `${time}, ${duration}`

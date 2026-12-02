@@ -1,4 +1,4 @@
-import { formatClock, formatDuration, parseClock } from '../format';
+import { formatClock, formatDuration, minutesBetween, parseClock } from '../format';
 
 test('formatDuration shows minutes, hours and minutes, or days and hours', () => {
   expect(formatDuration(0)).toBe('0 min');
@@ -30,4 +30,15 @@ test('parseClock rejects anything else', () => {
   for (const text of ['25:00', '2210', '', '12:60', '1:5', 'ab:cd', '-1:00']) {
     expect(parseClock(text)).toBeNull();
   }
+});
+
+describe('minutesBetween', () => {
+  test('counts the minutes the clocks show: 7:38:50 to 7:39:10 is 1 min, as "7:38 to 7:39" reads', () => {
+    expect(minutesBetween(new Date(2026, 11, 1, 7, 38, 50), new Date(2026, 11, 1, 7, 39, 10))).toBe(1);
+  });
+
+  test('is 0 within the same clock minute and whole minutes across hours', () => {
+    expect(minutesBetween(new Date(2026, 11, 1, 7, 38, 5), new Date(2026, 11, 1, 7, 38, 55))).toBe(0);
+    expect(minutesBetween(new Date(2026, 11, 1, 22, 50, 59), new Date(2026, 11, 2, 0, 5, 0))).toBe(75);
+  });
 });

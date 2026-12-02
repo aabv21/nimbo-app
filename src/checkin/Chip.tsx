@@ -16,7 +16,10 @@ interface ChipProps {
 
 const MARK = 18;
 
-/** A rounded answer chip, 48 pt tall; the mark shows only while it is selected, and its slot never moves the label. */
+/**
+ * A rounded answer chip, 48 pt tall. Unselected, the mark's slot holds an empty ring (a circle for `radio`, a rounded
+ * square for `checkbox`), so the slot reads as "tap to mark" rather than a gap; selecting never moves the label.
+ */
 export function Chip({ label, selected, onPress, role }: ChipProps): React.JSX.Element {
   const { color } = useTheme();
   const tones = useTones();
@@ -33,7 +36,11 @@ export function Chip({ label, selected, onPress, role }: ChipProps): React.JSX.E
         style={[styles.chip, { borderColor: selected ? color.accent : color.border }, selected && { backgroundColor: tones.opaquePill }]}
       >
         <Animated.View pointerEvents="none" style={[styles.pressed, { backgroundColor: tones.pressSecondary }, pressedStyle]} />
-        {selected ? <Check size={MARK} color={color.text} /> : <View style={styles.markSlot} />}
+        {selected ? (
+          <Check size={MARK} color={color.text} />
+        ) : (
+          <View style={[styles.markSlot, styles.ring, role === 'radio' ? styles.round : styles.square, { borderColor: color.textMuted }]} />
+        )}
         <Text style={[styles.label, { color: selected ? color.text : color.textMuted }]}>{label}</Text>
       </Pressable>
     </Animated.View>
@@ -55,5 +62,8 @@ const styles = StyleSheet.create({
   },
   pressed: { ...StyleSheet.absoluteFill, opacity: 0 },
   markSlot: { width: MARK, height: MARK },
+  ring: { borderWidth: 1.5 },
+  round: { borderRadius: MARK / 2 },
+  square: { borderRadius: 4 },
   label: { flexShrink: 1, fontFamily: fonts.bodySemiBold, fontSize: type.label, lineHeight: 20 },
 });

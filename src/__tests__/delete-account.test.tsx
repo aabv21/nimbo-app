@@ -1,7 +1,7 @@
 // "Delete my account": an explicit acknowledgement before the danger button, and each failure's message.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Alert, BackHandler } from 'react-native';
+import { AccessibilityInfo, Alert, BackHandler } from 'react-native';
 
 import { runDeletion } from '../account/deletionFlow';
 import DeleteAccount from '../app/delete-account';
@@ -200,6 +200,21 @@ describe('confirming it is you in place', () => {
     expect(screen.getByTestId('delete-verify-password')).toHaveDisplayValue('');
     expect(mockedRun).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('delete-back')).toBeEnabled();
+  });
+
+  test('a sent code is spoken once, as the line that says where it went; the resend countdown is not', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    await askedToVerify();
+
+    await fireEvent.press(screen.getByTestId('delete-verify-use-code'));
+
+    const line = translate('en', 'delete.verify.code_body', { email: 'user-1@example.com' });
+    await waitFor(() => {
+      expect(announce).toHaveBeenCalledWith(line);
+    });
+    expect(screen.getByText(line)).toHaveProp('accessibilityLiveRegion', 'polite');
+    expect(announce.mock.calls.filter(([message]) => message === line)).toHaveLength(1);
+    announce.mockRestore();
   });
 
   test('Email me a code instead sends one code and asks for it', async () => {

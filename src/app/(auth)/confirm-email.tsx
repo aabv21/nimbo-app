@@ -14,6 +14,7 @@ import { CodeBoxes } from '../../ui/CodeBoxes';
 import { fonts, space, type } from '../../ui/theme';
 import { useTheme } from '../../ui/themeContext';
 import { TextLink } from '../../ui/TextLink';
+import { useAnnouncement } from '../../ui/useAnnouncement';
 
 const CODE_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -33,6 +34,7 @@ export default function ConfirmEmail(): React.JSX.Element {
   const [code, setCode] = useState('');
   const [error, setError] = useState<AuthErrorKey | undefined>(undefined);
   const [resent, setResent] = useState(false);
+  useAnnouncement(resent ? t('auth.confirm.resent') : null);
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
 
@@ -113,7 +115,11 @@ export default function ConfirmEmail(): React.JSX.Element {
       />
       <Text style={[styles.muted, { color: color.textMuted }]}>{t('auth.confirm.spam')}</Text>
       {error === undefined ? null : <Notice tone="danger" title={t(authErrorMessage(error))} />}
-      {resent ? <Text style={[styles.body, { color: color.textMuted }]}>{t('auth.confirm.resent')}</Text> : null}
+      {resent ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.body, { color: color.textMuted }]}>
+          {t('auth.confirm.resent')}
+        </Text>
+      ) : null}
       <Button
         testID="confirm-submit"
         variant={sent ? 'primary' : 'secondary'}

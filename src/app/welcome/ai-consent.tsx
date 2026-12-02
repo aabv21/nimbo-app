@@ -10,7 +10,7 @@ import { SETUP_STEPS, StepProgress } from '../../onboarding/OnboardingStep';
 import { setAiConsent } from '../../profile/profileRepository';
 import { Button } from '../../ui/Button';
 import { Notice } from '../../ui/Notice';
-import { Screen } from '../../ui/Screen';
+import { DockedScreen } from '../../ui/DockedScreen';
 import { TextLink } from '../../ui/TextLink';
 import { controlHeight, fonts, radius, space, type } from '../../ui/theme';
 import { useTheme } from '../../ui/themeContext';
@@ -54,7 +54,34 @@ export default function AiConsent(): React.JSX.Element {
   };
 
   return (
-    <Screen>
+    // Agreeing and declining sit together in the dock, always on screen: declining is never a scroll further away.
+    <DockedScreen
+      dock={
+        <>
+          <Button
+            testID="ai-consent-accept"
+            label={t('consent.accept')}
+            disabled={saving === false}
+            loading={saving === true}
+            loadingLabel={t('common.saving')}
+            onPress={() => {
+              void answer(true);
+            }}
+          />
+          <Button
+            testID="ai-consent-decline"
+            variant="secondary"
+            label={t('consent.decline')}
+            disabled={saving === true}
+            loading={saving === false}
+            loadingLabel={t('common.saving')}
+            onPress={() => {
+              void answer(false);
+            }}
+          />
+        </>
+      }
+    >
       {/* An onboarded user is here only to answer a newer text, not to start the setup steps. */}
       <View style={styles.top}>{again ? null : <StepProgress done={1} total={SETUP_STEPS} />}</View>
       <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>{t('consent.title')}</Text>
@@ -82,28 +109,7 @@ export default function AiConsent(): React.JSX.Element {
       </View>
       <Text style={[styles.body, { color: color.textMuted }]}>{t('consent.optional')}</Text>
       {failed ? <Notice tone="danger" title={t('consent.error')} /> : null}
-      <Button
-        testID="ai-consent-accept"
-        label={t('consent.accept')}
-        disabled={saving === false}
-        loading={saving === true}
-        loadingLabel={t('common.saving')}
-        onPress={() => {
-          void answer(true);
-        }}
-      />
-      <Button
-        testID="ai-consent-decline"
-        variant="secondary"
-        label={t('consent.decline')}
-        disabled={saving === true}
-        loading={saving === false}
-        loadingLabel={t('common.saving')}
-        onPress={() => {
-          void answer(false);
-        }}
-      />
-    </Screen>
+    </DockedScreen>
   );
 }
 

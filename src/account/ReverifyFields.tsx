@@ -6,6 +6,7 @@ import { TextField } from '../ui/TextField';
 import { TextLink } from '../ui/TextLink';
 import { fonts, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
+import { useAnnouncement } from '../ui/useAnnouncement';
 import { VERIFY_CODE_LENGTH } from './useReverify';
 import type { useReverify } from './useReverify';
 
@@ -25,6 +26,9 @@ export function ReverifyFields({
   const { t } = useI18n();
   const { color } = useTheme();
   const error = form.error === undefined ? {} : { error: t(form.error) };
+  // The line that appears once a code went out is spoken; the resend countdown, which ticks each second, is not.
+  const sentLine = form.mode === 'code' && form.sent ? t('delete.verify.code_body', { email }) : null;
+  useAnnouncement(sentLine);
 
   return (
     <View style={styles.group}>
@@ -52,7 +56,9 @@ export function ReverifyFields({
       ) : (
         <>
           {/* Only a code that went out is promised; before that (or after a failed send) the line offers one. */}
-          <Text style={[styles.body, { color: color.text }]}>{t(form.sent ? 'delete.verify.code_body' : 'delete.verify.code_unsent', { email })}</Text>
+          <Text accessibilityLiveRegion="polite" style={[styles.body, { color: color.text }]}>
+            {sentLine ?? t('delete.verify.code_unsent', { email })}
+          </Text>
           <TextField
             testID="delete-verify-code"
             label={t('auth.confirm.code')}

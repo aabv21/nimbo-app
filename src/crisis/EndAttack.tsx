@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 
 import type { Dose } from '../cabinet/doseStore';
 import type { Episode } from '../episodes/episodeStore';
-import { formatClock, formatDuration, parseClock } from '../i18n/format';
+import { formatClock, formatDuration, minutesBetween, parseClock } from '../i18n/format';
 import { useI18n } from '../i18n';
 import { Button } from '../ui/Button';
 import { alpha } from '../ui/color';
@@ -17,11 +17,6 @@ import { fonts, radius, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
 import { resolveDoseTime } from './countdown';
 
-const MINUTE_MS = 60 * 1000;
-
-export function minutesBetween(from: Date, to: Date): number {
-  return Math.floor((to.getTime() - from.getTime()) / MINUTE_MS);
-}
 
 interface EndSheetProps {
   startedAt: Date;

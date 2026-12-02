@@ -234,7 +234,8 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
   `KeyboardProvider` wraps the root layout; `Screen` scrolls with its `KeyboardAwareScrollView`, which keeps a focused field
   above the keyboard, and so does crisis mode's form. A screen whose field sits outside a scroll (the companion's composer,
   account deletion's dock) uses its `KeyboardAvoidingView` with `behavior="padding"` on both platforms.
-- Components: `Screen`, `DockedScreen` (a scrolling screen with its actions docked at the bottom, outside the
+- Components: `Screen` (a scrolling one lays a theme-coloured band under the transparent status bar, so content
+  never scrolls under the clock), `DockedScreen` (a scrolling screen with its actions docked at the bottom, outside the
   scroll, so they stay in the thumb zone at every text size; Today and the onboarding steps use it; `scrollRef` lets
   a screen scroll to one of its parts), `Button`,
   `TextField`, `TextLink` (`role="link"` when it opens a web page), `Notice` (`info`, `warning` or `danger`), `ChoiceGroup`, `SwitchRow`, `CheckRow`, `CodeBoxes`, `BackButton`, `TabBar`

@@ -452,7 +452,8 @@ The runner does not start the mocks. Without the Claude mock the companion flow 
 `scripts/e2e.ts` checks, in order: Java 17 for Maestro (`JAVA_HOME`, else Homebrew's `openjdk@17`), the
 `maestro` command, one running emulator (`E2E_DEVICE` picks one when several run) with the dev build
 installed, and the local stack at the URL `.env.local` gives the app. It starts Metro (`pnpm start`) when
-nothing answers on port 8081 and stops it at the end, maps ports 8081 and the API's into the emulator
-(`adb reverse`), then runs `maestro test` with a new `e2e-<time>@example.com` address, a random password
+nothing answers on its port (8081, or `E2E_METRO_PORT` when another project holds 8081) and stops it at the end,
+maps the dev build's 8081 onto that port and the API's port onto itself in the emulator (`adb reverse`), then runs `maestro test` with a new `e2e-<time>@example.com` address, a random password
 and Mailpit's URL. Each run creates one local account and leaves it; `pnpm db:reset` clears them.
+`E2E_METRO_PORT` is Android-only: the simulator shares the Mac's network, so its dev build needs Metro on 8081.
 

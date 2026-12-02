@@ -9,7 +9,7 @@ import { logDose } from '../cabinet/doseStore';
 import { saveMedication } from '../cabinet/medicationStore';
 import type { MedicationInput } from '../cabinet/medicationStore';
 import { saveCheckin } from '../checkin/checkinStore';
-import { endEpisode, readOpenEpisode, startEpisode } from '../episodes/episodeStore';
+import { endEpisode, readOpenEpisode, startEpisode, updateEpisode } from '../episodes/episodeStore';
 import { formatClock } from '../i18n/format';
 import { translate } from '../i18n';
 import type { MessageKey, Params } from '../i18n';
@@ -109,13 +109,23 @@ test('an open attack shows its running time, this attack and the way back to it'
 
   expect(screen.getByRole('header', { name: t('today.status.running') })).toBeOnTheScreen();
   expect(screen.getByText(t('today.status.since', { time: formatClock(started, 'en'), elapsed: '5 h 20 min' }))).toBeOnTheScreen();
-  expect(screen.getByRole('header', { name: t('today.attack.title') })).toBeOnTheScreen();
+  // Nothing logged yet: no "This attack" heading standing over an empty card.
+  expect(screen.queryByRole('header', { name: t('today.attack.title') })).not.toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: t('today.start') })).not.toBeOnTheScreen();
 
   await fireEvent.press(screen.getByRole('button', { name: t('today.resume') }));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/crisis', params: { id } });
   // No second attack was started.
   expect(listOutbox('user-1').filter((op) => op.kind === 'log_episode')).toHaveLength(1);
+});
+
+test('this attack shows once it holds an intensity', async () => {
+  const id = startEpisode('user-1', new Date(2026, 10, 26, 9, 0));
+  updateEpisode('user-1', id, { intensity: 7 });
+  await render(<Today />);
+
+  expect(screen.getByRole('header', { name: t('today.attack.title') })).toBeOnTheScreen();
+  expect(screen.getByText(t('crisis.intensity.label'))).toBeOnTheScreen();
 });
 
 test('at 12 hours Today asks whether the attack is over, and “Yes” ends it', async () => {

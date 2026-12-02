@@ -13,6 +13,13 @@ export function formatClock(date: Date, locale: Locale): string {
   return `${pad(hours)}:${minutes}`;
 }
 
+const MINUTE_MS = 60 * 1000;
+
+/** Whole minutes between two times as their clocks read: 7:38:50 to 7:39:10 is 1, as "7:38 to 7:39" shows. */
+export function minutesBetween(from: Date, to: Date): number {
+  return Math.floor(to.getTime() / MINUTE_MS) - Math.floor(from.getTime() / MINUTE_MS);
+}
+
 /** Whole minutes as "45 min", "5 h 20 min" or, from a day on, "3 d 2 h" (minutes dropped). */
 export function formatDuration(minutes: number): string {
   const total = Math.max(0, Math.floor(minutes));
