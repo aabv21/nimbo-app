@@ -13,7 +13,7 @@ import { dayTitle } from '../../history/dateLabels';
 import { catalogLabelKey } from '../../history/labels';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
-import { formatClock, formatDuration } from '../../i18n/format';
+import { formatClock, formatDuration, minutesBetween } from '../../i18n/format';
 import { BackButton } from '../../ui/BackButton';
 import { Screen } from '../../ui/Screen';
 import { TextLink } from '../../ui/TextLink';
@@ -21,7 +21,6 @@ import { controlHeight, fonts, radius, space, type } from '../../ui/theme';
 import { useTheme, useTones } from '../../ui/themeContext';
 import { usePressFeedback } from '../../ui/usePressFeedback';
 
-const MINUTE_MS = 60 * 1000;
 // Only an attack logged by voice or in a chat says so; one typed in by hand shows nothing.
 const SOURCE_LINES: Record<Episode['source'], MessageKey | null> = { manual: null, voice: 'episode.source', chat: 'episode.source.chat' };
 
@@ -80,7 +79,7 @@ function Detail({ userId, id }: { userId: string; id: string }): React.JSX.Eleme
       : t('episode.times', {
           start: formatClock(start, locale),
           end: formatClock(end, locale),
-          duration: formatDuration(Math.floor((end.getTime() - start.getTime()) / MINUTE_MS)),
+          duration: formatDuration(minutesBetween(start, end)),
         });
   const labels = (catalog: CatalogName, keys: readonly string[]): string[] =>
     keys.flatMap((key) => {

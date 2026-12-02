@@ -45,11 +45,9 @@ appId: com.aabv21.nimbo
     direction: DOWN
 - tapOn:
     id: "boundary-continue"
-# Decline sits below the fold on a typical phone (a Pixel 9 at the default text size).
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: "ai-consent-decline"
-    direction: DOWN
     timeout: 15000
 - tapOn:
     id: "ai-consent-decline"

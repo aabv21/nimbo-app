@@ -17,7 +17,9 @@ import {
   javaEnvironment,
   MAILPIT_URL,
   maestroArgs,
+  metroPort,
   pickDevice,
+  reversePairs,
   stackProblem,
 } from '../e2e.ts';
 
@@ -217,5 +219,26 @@ describe('the flows', () => {
 
   test('each flow and subflow targets the app', () => {
     for (const file of flows) expect(readFileSync(file, 'utf8')).toMatch(/^appId: com\.aabv21\.nimbo$/m);
+  });
+});
+
+describe('metroPort', () => {
+  test('defaults to the port the dev build looks for, 8081', () => {
+    expect(metroPort(undefined, 'android')).toEqual({ ok: true, port: '8081' });
+    expect(metroPort('', 'ios')).toEqual({ ok: true, port: '8081' });
+  });
+
+  test('takes another host port on Android, where adb maps the build’s 8081 onto it', () => {
+    expect(metroPort('8082', 'android')).toEqual({ ok: true, port: '8082' });
+    expect(reversePairs('8082', '54521')).toEqual([
+      ['8081', '8082'],
+      ['54521', '54521'],
+    ]);
+  });
+
+  test('refuses another port on the simulator, which shares the Mac’s network, and anything not a port', () => {
+    expect(metroPort('8082', 'ios').ok).toBe(false);
+    expect(metroPort('80a', 'android').ok).toBe(false);
+    expect(metroPort('70000', 'android').ok).toBe(false);
   });
 });

@@ -58,6 +58,7 @@ styles that allow it (`flexShrink`, no `numberOfLines`, no fixed height) and jud
 | A11Y-17 | low | Today, crisis mode, History, Patterns, the companion, Profile, the boundary, export and delete | Large text and screen-reader order across the main screens. | Read: free text in rows uses `flex: 1` or `flexShrink: 1` (rows, notices, buttons, `CheckRow`, `SwitchRow`, signal rows, Profile's navigation rows); docked actions stay outside the scroll at every size; headers mark each section; signal rows carry `expanded`. Jest cannot lay out text, so wrapping, clipping and the reading order need a device. | Deferred to the owner session (font scale 200 %, TalkBack). | — | deferred |
 | A11Y-18 | low | `src/app/(tabs)/today.tsx` | A signal row's "check in" action scrolled the check-in card to the scroll view's top edge, under the status bar and the notch (parked in Wave 4). | The content starts at the top inset plus 12 pt; the scroll went to the card's own offset. | The scroll subtracts the top inset and the screen's 12 pt, so the card lands on the screen's first line; focus still moves to its heading, and reduced motion still jumps. | `src/__tests__/today.test.tsx` "the check-in action scrolls the card to just below the status bar and notch …" | fixed |
 | A11Y-19 | low | `src/signals/CompanionNoteCard.tsx` | Today's companion note said "this morning" or "just now" from the device's hour, while its words come from the rows computed in the `timeZone` it is given (parked in Wave 4). | `now.getHours()`; the rows' zone is the usable device zone or UTC. | The header reads the hour in that zone (`localHourIn`, re-exported from `src/signals/`). | `src/signals/__tests__/CompanionNoteCard.test.tsx` "the note header follows the hour in the rows' zone …" (Bogotá and Tokyo at the same instant) | fixed |
+| A11Y-20 | low | `src/account/ReverifyFields.tsx`, `src/app/(auth)/confirm-email.tsx`, `src/checkin/Chip.tsx` | Found on the Android emulator, 2026-12-02: the line that appears once a code is sent (deletion's check) and the "new code sent" line (sign-up) were silent for a screen reader; an unselected chip showed an empty slot where the selected one shows its check. | Both lines are a polite live region (TalkBack) and spoken once through `useAnnouncement` (VoiceOver); the resend countdown, which changes each second, stays silent. The empty slot is a `textMuted` ring (a circle for one answer, a rounded square for several), the pair already pinned for control edges. | `src/__tests__/delete-account.test.tsx` "a sent code is spoken once …"; `contrast.test.ts` (control edges and chip rings) | fixed |
 
 ## Summary
 
@@ -65,8 +66,8 @@ styles that allow it (`flexShrink`, no `numberOfLines`, no fixed height) and jud
 |---|---|---|---|---|
 | high | 0 | 0 | 0 | 0 |
 | medium | 4 | 0 | 0 | 4 |
-| low | 7 | 7 | 1 | 15 |
-| **Total** | **11** | **7** | **1** | **19** |
+| low | 8 | 7 | 1 | 16 |
+| **Total** | **12** | **7** | **1** | **20** |
 
 ## Deferred live checks
 

@@ -7,7 +7,7 @@ import { useMedications } from '../cabinet/medicationStore';
 import { packs } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { endEpisode } from '../episodes/episodeStore';
-import { formatClock, formatDuration } from '../i18n/format';
+import { formatClock, formatDuration, minutesBetween } from '../i18n/format';
 import { useI18n } from '../i18n';
 import { kvGet, kvSet } from '../lib/kv';
 import { Button } from '../ui/Button';
@@ -48,7 +48,7 @@ export function StatusLine({ status, now }: { status: TodayStatus; now: Date }):
         return [t('today.status.first'), t('today.status.first_sub')];
       case 'running': {
         const started = new Date(status.episode.startedAt);
-        const minutes = (now.getTime() - started.getTime()) / MINUTE_MS;
+        const minutes = minutesBetween(started, now);
         return [t('today.status.running'), t('today.status.since', { time: formatClock(started, locale), elapsed: formatDuration(minutes) })];
       }
       case 'none': {
@@ -72,38 +72,37 @@ export function StatusLine({ status, now }: { status: TodayStatus; now: Date }):
   );
 }
 
-/** The open attack's intensity and doses so far, read-only; crisis mode is where they change. */
-export function AttackCard({ userId, episode }: { userId: string; episode: Episode }): React.JSX.Element {
+/** The open attack's intensity and doses so far, read-only; crisis mode is where they change. Nothing yet, no card. */
+export function AttackCard({ userId, episode }: { userId: string; episode: Episode }): React.JSX.Element | null {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const doses = useDoses(userId, { episodeId: episode.id });
   const medications = useMedications(userId, { includeArchived: true });
   const nameOf = new Map(medications.map((medication) => [medication.id, medication.name]));
+  if (episode.intensity === null && doses.length === 0) return null;
 
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: color.text }]}>
         {t('today.attack.title')}
       </Text>
-      {episode.intensity === null && doses.length === 0 ? null : (
-        <View style={[styles.rows, { borderColor: color.border }]}>
-          {episode.intensity === null ? null : (
-            <View style={[styles.row, { borderColor: color.border }]}>
-              <Text style={[styles.rowLabel, { color: color.text }]}>{t('crisis.intensity.label')}</Text>
-              <Text style={[styles.intensity, { color: color.text }]}>{episode.intensity}</Text>
-            </View>
-          )}
-          {/* Oldest first, as the attack went. */}
-          {[...doses].reverse().map((dose) => (
-            <View key={dose.id} style={[styles.row, { borderColor: color.border }]}>
-              <Text style={[styles.rowLabel, { color: color.text }]}>{t('draft.k.dose')}</Text>
-              <Text style={[styles.rowTrail, { color: color.textMuted }]}>
-                {t('today.attack.dose_v', { med: nameOf.get(dose.medicationId) ?? '', time: formatClock(new Date(dose.takenAt), locale) })}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
+      <View style={[styles.rows, { borderColor: color.border }]}>
+        {episode.intensity === null ? null : (
+          <View style={[styles.row, { borderColor: color.border }]}>
+            <Text style={[styles.rowLabel, { color: color.text }]}>{t('crisis.intensity.label')}</Text>
+            <Text style={[styles.intensity, { color: color.text }]}>{episode.intensity}</Text>
+          </View>
+        )}
+        {/* Oldest first, as the attack went. */}
+        {[...doses].reverse().map((dose) => (
+          <View key={dose.id} style={[styles.row, { borderColor: color.border }]}>
+            <Text style={[styles.rowLabel, { color: color.text }]}>{t('draft.k.dose')}</Text>
+            <Text style={[styles.rowTrail, { color: color.textMuted }]}>
+              {t('today.attack.dose_v', { med: nameOf.get(dose.medicationId) ?? '', time: formatClock(new Date(dose.takenAt), locale) })}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -125,7 +124,7 @@ export function OverQuestion({ userId, episode, now }: { userId: string; episode
   const stretch = Math.floor((now.getTime() - started.getTime()) / LONG_MS);
   if (stretch < 1 || stretch <= dismissed) return null;
 
-  const minutes = (now.getTime() - started.getTime()) / MINUTE_MS;
+  const minutes = minutesBetween(started, now);
   return (
     <View accessibilityRole="summary" style={[styles.card, { backgroundColor: color.surface, borderColor: color.border }]}>
       <Text style={[styles.cardTitle, { color: color.text }]}>{t('crisis.over.title')}</Text>

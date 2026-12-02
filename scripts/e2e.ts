@@ -11,7 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const APP_ID = 'com.aabv21.nimbo';
 /** Where Homebrew's keg-only `openjdk@17` lives on Apple silicon; used when `JAVA_HOME` is unset. */
 export const HOMEBREW_JAVA_HOME = '/opt/homebrew/opt/openjdk@17';
-export const METRO_STATUS_URL = 'http://127.0.0.1:8081/status';
+/** The port the dev build looks for Metro on, inside the emulator or the simulator. */
+export const BUILD_METRO_PORT = '8081';
 /** The local stack's Mailpit (`supabase/config.toml`), where the sign-up flow reads its code. */
 export const MAILPIT_URL = 'http://127.0.0.1:54524';
 const METRO_READY_TIMEOUT_MS = 120_000;
@@ -73,6 +74,27 @@ export function e2ePlatform(value: string | undefined): { ok: true; platform: E2
   if (value === undefined || value === '' || value === 'android') return { ok: true, platform: 'android' };
   if (value === 'ios') return { ok: true, platform: 'ios' };
   return { ok: false, message: `E2E_PLATFORM=${value}: use android or ios.` };
+}
+
+/**
+ * `E2E_METRO_PORT`: the host port Metro serves on when 8081 is taken. Android maps the build's 8081 onto it with
+ * `adb reverse`; the simulator shares the Mac's network, so there the build's own 8081 is the only one that works.
+ */
+export function metroPort(value: string | undefined, platform: E2ePlatform): { ok: true; port: string } | { ok: false; message: string } {
+  if (value === undefined || value === '') return { ok: true, port: BUILD_METRO_PORT };
+  if (!/^\d{2,5}$/.test(value) || Number(value) > 65535) return { ok: false, message: `E2E_METRO_PORT=${value}: use a port number.` };
+  if (platform === 'ios' && value !== BUILD_METRO_PORT) {
+    return { ok: false, message: `E2E_METRO_PORT=${value}: the simulator's dev build looks for Metro on ${BUILD_METRO_PORT}; free that port instead.` };
+  }
+  return { ok: true, port: value };
+}
+
+/** The `adb reverse` pairs [device, host]: the build's Metro port onto the host's, and the API's port onto itself. */
+export function reversePairs(hostMetroPort: string, apiPortValue: string): [string, string][] {
+  return [
+    [BUILD_METRO_PORT, hostMetroPort],
+    [apiPortValue, apiPortValue],
+  ];
 }
 
 export type Device = { udid: string; name: string };
@@ -201,9 +223,9 @@ function run(command: string, args: readonly string[], env: Env): { ok: boolean;
   return { ok: result.status === 0, stdout: result.stdout, stderr: result.stderr };
 }
 
-async function metroRunning(): Promise<boolean> {
+async function metroRunning(port: string): Promise<boolean> {
   try {
-    const response = await fetch(METRO_STATUS_URL, { signal: AbortSignal.timeout(3000) });
+    const response = await fetch(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(3000) });
     return (await response.text()).includes('packager-status:running');
   } catch {
     return false;
@@ -211,16 +233,16 @@ async function metroRunning(): Promise<boolean> {
 }
 
 /** Starts `pnpm start` in its own process group (stopped with it at the end) and waits until Metro answers. */
-async function startMetro(): Promise<ChildProcess> {
-  const child = spawn('pnpm', ['start'], { cwd: repoRoot(), env: { ...process.env, CI: '1' }, stdio: 'ignore', detached: true });
+async function startMetro(port: string): Promise<ChildProcess> {
+  const child = spawn('pnpm', ['start', '--port', port], { cwd: repoRoot(), env: { ...process.env, CI: '1' }, stdio: 'ignore', detached: true });
   const deadline = Date.now() + METRO_READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new CheckFailed(`\`pnpm start\` exited with ${String(child.exitCode)} before Metro was ready.`);
-    if (await metroRunning()) return child;
+    if (await metroRunning(port)) return child;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   stopMetro(child);
-  throw new CheckFailed(`Metro didn't answer on :8081 within ${String(METRO_READY_TIMEOUT_MS / 1000)} s.`);
+  throw new CheckFailed(`Metro didn't answer on :${port} within ${String(METRO_READY_TIMEOUT_MS / 1000)} s.`);
 }
 
 function stopMetro(child: ChildProcess): void {
@@ -270,14 +292,16 @@ async function runFlows(): Promise<number> {
   if (!java.ok) throw new CheckFailed(java.message);
   const platform = e2ePlatform(process.env.E2E_PLATFORM);
   if (!platform.ok) throw new CheckFailed(platform.message);
+  const metroOnHost = metroPort(process.env.E2E_METRO_PORT, platform.platform);
+  if (!metroOnHost.ok) throw new CheckFailed(metroOnHost.message);
   const { target, appUrl } = checkPrerequisites(java.env, platform.platform);
 
-  const metro = (await metroRunning()) ? null : await startMetro();
+  const metro = (await metroRunning(metroOnHost.port)) ? null : await startMetro(metroOnHost.port);
   try {
     if (target.platform === 'android' && appUrl !== undefined) {
-      for (const port of ['8081', apiPort(appUrl)]) {
-        const mapped = run(target.adb, ['-s', target.udid, 'reverse', `tcp:${port}`, `tcp:${port}`], java.env);
-        if (!mapped.ok) throw new CheckFailed(`adb couldn't map port ${port} into ${target.name}: ${mapped.stderr.trim()}`);
+      for (const [device, host] of reversePairs(metroOnHost.port, apiPort(appUrl))) {
+        const mapped = run(target.adb, ['-s', target.udid, 'reverse', `tcp:${device}`, `tcp:${host}`], java.env);
+        if (!mapped.ok) throw new CheckFailed(`adb couldn't map port ${device} into ${target.name}: ${mapped.stderr.trim()}`);
       }
     }
     const email = e2eEmail(Date.now());

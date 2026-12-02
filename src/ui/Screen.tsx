@@ -49,11 +49,14 @@ export function Screen({ children, scroll = true, bottomInset = 0, contentStyle,
       ) : (
         <View style={[styles.root, styles.content, padding, contentStyle]}>{children}</View>
       )}
+      {/* The status bar is transparent edge to edge: scrolled content passes under this band, not under the clock. */}
+      {scroll ? <View pointerEvents="none" style={[styles.statusBand, { height: insets.top, backgroundColor: color.bg }]} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  statusBand: { position: 'absolute', top: 0, left: 0, right: 0 },
   content: { flexGrow: 1, gap: space[4] },
 });

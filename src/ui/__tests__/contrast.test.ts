@@ -46,7 +46,7 @@ describe.each(NAMES)('%s', (name) => {
       ['warning edge on bg', c.warning, c.bg],
       ['danger edge on bg', c.danger, c.bg],
       ["the boundary's health-group accent border on surface", c.accent, c.surface],
-      ['secondary button, field and switch edges (textMuted) on bg', c.textMuted, c.bg],
+      ['secondary button, field and switch edges and unselected chip rings (textMuted) on bg', c.textMuted, c.bg],
       ['the same edges on surface', c.textMuted, c.surface],
       ['a checked chip edge (accent) on bg', c.accent, c.bg],
     ];
