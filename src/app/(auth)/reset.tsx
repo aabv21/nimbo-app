@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { confirmPasswordReset, requestPasswordReset } from '../../auth/authService';
 import { authErrorMessage } from '../../auth/errors';
@@ -66,96 +66,93 @@ export default function Reset(): React.JSX.Element {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
-        <BackButton
-          label={t('common.back')}
-          onPress={() => {
-            if (router.canGoBack()) router.back();
-            else router.replace('/sign-in');
-          }}
-        />
-        <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>{t('auth.reset.title')}</Text>
-        {step === 'request' ? (
-          <>
-            <Text style={[styles.body, { color: color.text }]}>{t('auth.reset.body')}</Text>
-            <TextField
-              label={t('auth.reset.email')}
-              value={email}
-              onChangeText={setEmail}
-              placeholder={t('auth.emailPlaceholder')}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              textContentType="emailAddress"
-              {...(emailInvalid ? { error: t('auth.error.emailInvalid') } : {})}
-            />
-            {error === undefined ? null : <Notice tone="danger" title={t(authErrorMessage(error))} />}
-            <Button
-              label={t('auth.reset.send')}
-              onPress={() => {
-                void send();
-              }}
-              loading={submitting}
-              loadingLabel={t('common.loading')}
-            />
-          </>
-        ) : null}
-        {step === 'confirm' ? (
-          <>
-            <Text style={[styles.body, { color: color.text }]}>{t('auth.confirm.body', { email: email.trim() })}</Text>
-            <TextField
-              label={t('auth.reset.code')}
-              value={code}
-              onChangeText={(text) => {
-                setCode(text.replace(/\D/g, '').slice(0, CODE_LENGTH));
-              }}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              textContentType="oneTimeCode"
-              maxLength={CODE_LENGTH}
-            />
-            <TextField
-              label={t('auth.reset.newPassword')}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="new-password"
-              textContentType="newPassword"
-              help={t('auth.signUp.passwordHint')}
-            />
-            {error === undefined ? null : <Notice tone="danger" title={t(error === 'auth.error.invalidCode' ? 'auth.reset.error.invalid' : authErrorMessage(error))} />}
-            <Button
-              label={t('auth.reset.submit')}
-              onPress={() => {
-                void save();
-              }}
-              loading={submitting}
-              loadingLabel={t('common.loading')}
-            />
-          </>
-        ) : null}
-        {step === 'done' ? (
-          <>
-            <Text style={[styles.body, { color: color.text }]}>{t('auth.reset.done')}</Text>
-            <Button
-              label={t('common.continue')}
-              onPress={() => {
-                router.replace('/');
-              }}
-            />
-          </>
-        ) : null}
-      </Screen>
-    </KeyboardAvoidingView>
+    <Screen>
+      <BackButton
+        label={t('common.back')}
+        onPress={() => {
+          if (router.canGoBack()) router.back();
+          else router.replace('/sign-in');
+        }}
+      />
+      <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>{t('auth.reset.title')}</Text>
+      {step === 'request' ? (
+        <>
+          <Text style={[styles.body, { color: color.text }]}>{t('auth.reset.body')}</Text>
+          <TextField
+            label={t('auth.reset.email')}
+            value={email}
+            onChangeText={setEmail}
+            placeholder={t('auth.emailPlaceholder')}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            {...(emailInvalid ? { error: t('auth.error.emailInvalid') } : {})}
+          />
+          {error === undefined ? null : <Notice tone="danger" title={t(authErrorMessage(error))} />}
+          <Button
+            label={t('auth.reset.send')}
+            onPress={() => {
+              void send();
+            }}
+            loading={submitting}
+            loadingLabel={t('common.loading')}
+          />
+        </>
+      ) : null}
+      {step === 'confirm' ? (
+        <>
+          <Text style={[styles.body, { color: color.text }]}>{t('auth.confirm.body', { email: email.trim() })}</Text>
+          <TextField
+            label={t('auth.reset.code')}
+            value={code}
+            onChangeText={(text) => {
+              setCode(text.replace(/\D/g, '').slice(0, CODE_LENGTH));
+            }}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            maxLength={CODE_LENGTH}
+          />
+          <TextField
+            label={t('auth.reset.newPassword')}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            help={t('auth.signUp.passwordHint')}
+          />
+          {error === undefined ? null : <Notice tone="danger" title={t(error === 'auth.error.invalidCode' ? 'auth.reset.error.invalid' : authErrorMessage(error))} />}
+          <Button
+            label={t('auth.reset.submit')}
+            onPress={() => {
+              void save();
+            }}
+            loading={submitting}
+            loadingLabel={t('common.loading')}
+          />
+        </>
+      ) : null}
+      {step === 'done' ? (
+        <>
+          <Text style={[styles.body, { color: color.text }]}>{t('auth.reset.done')}</Text>
+          <Button
+            label={t('common.continue')}
+            onPress={() => {
+              router.replace('/');
+            }}
+          />
+        </>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   title: { fontFamily: fonts.display, fontSize: type.display, lineHeight: 35 },
   body: { fontFamily: fonts.body, fontSize: type.body, lineHeight: 24 },
 });

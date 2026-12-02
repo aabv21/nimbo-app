@@ -9,6 +9,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { needsAiReconsent } from '../account/consent';
 import { AuthProvider, useAuth } from '../auth/AuthProvider';
@@ -195,14 +196,16 @@ export default function RootLayout(): React.JSX.Element | null {
   }
 
   return (
-    <AuthProvider>
-      <SyncProvider>
-        <I18nProvider>
-          <ThemeProvider>
-            <GatedStack />
-          </ThemeProvider>
-        </I18nProvider>
-      </SyncProvider>
-    </AuthProvider>
+    <KeyboardProvider>
+      <AuthProvider>
+        <SyncProvider>
+          <I18nProvider>
+            <ThemeProvider>
+              <GatedStack />
+            </ThemeProvider>
+          </I18nProvider>
+        </SyncProvider>
+      </AuthProvider>
+    </KeyboardProvider>
   );
 }

@@ -46,6 +46,11 @@ function httpError(status: number, body: string | null = null): FunctionsHttpErr
   return new FunctionsHttpError(new Response(body, { status }));
 }
 
+/** The phone's expo/fetch answer: a status and a body, but not the global `Response` class. */
+function phoneError(status: number, body: unknown): FunctionsHttpError {
+  return new FunctionsHttpError({ status, json: () => Promise.resolve(body) });
+}
+
 function unauthorized(): Promise<InvokeResult> {
   return Promise.resolve({ data: null, error: httpError(401) });
 }
@@ -133,6 +138,16 @@ describe('deleteAccount', () => {
 
       expect(await deleteAccount(client)).toEqual({ ok: false, error: 'verify' });
       expect(getUser).not.toHaveBeenCalled();
+    });
+
+    test("naming reauth_required is verify too when the answer is the phone's own response class", async () => {
+      const { client } = fakeClient(
+        () => Promise.resolve({ data: null, error: phoneError(401, { error: 'reauth_required' }) }),
+        signedIn,
+        withSession({ id: 'user-1', email: 'a@example.com', app_metadata: { providers: ['email'] } }),
+      );
+
+      expect(await deleteAccount(client)).toEqual({ ok: false, error: 'verify' });
     });
 
     test('naming reauth_required is still recent_sign_in for a Google account', async () => {
@@ -237,6 +252,8 @@ describe('exportData', () => {
     ['an HTTP error', { data: null, error: httpError(500) }, 'unknown'],
     ['a 401 (the session refused)', { data: null, error: httpError(401) }, 'reauth'],
     ['a 429 (the day’s exports spent)', { data: null, error: httpError(429, JSON.stringify({ error: 'over_quota', quota: 'export', limit: 5 })) }, 'over_quota'],
+    ['a 401 in the phone\u2019s own response class', { data: null, error: phoneError(401, null) }, 'reauth'],
+    ['a 429 in the phone\u2019s own response class', { data: null, error: phoneError(429, { error: 'over_quota', quota: 'export', limit: 5 }) }, 'over_quota'],
     ['a network error', { data: null, error: new FunctionsFetchError(new TypeError('x')) }, 'network'],
     ['an empty body', { data: null, error: null }, 'unknown'],
     ['a body without schemaVersion 1', { data: { ...EXPORT, schemaVersion: 2 }, error: null }, 'unknown'],

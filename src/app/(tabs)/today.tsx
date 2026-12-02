@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { useMemo, useRef } from 'react';
 import type { ComponentRef } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
-import type { ScrollView } from 'react-native';
+import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { aiActive, needsAiReconsent } from '../../account/consent';
@@ -75,7 +75,7 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
   const month = useMedicationMonth(userId, now, deviceTimeZone());
   const signals = useTodaySignals(userId, now, profile?.timezone ?? null);
   const aiOn = aiActive(profile);
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
   const checkinRef = useRef<ComponentRef<typeof Text>>(null);
   const checkinY = useRef(0);
 

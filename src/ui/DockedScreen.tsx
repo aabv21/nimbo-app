@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { ComponentRef, ReactNode, Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { ScrollView } from 'react-native';
+import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from './Screen';
@@ -14,7 +14,7 @@ interface DockedScreenProps {
   dock: ReactNode;
   /** How far above the screen's bottom edge the dock sits (the tab bar's room); omitted, it sits on the safe area. */
   above?: number;
-  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  scrollRef?: Ref<KeyboardAwareScrollViewRef>;
 }
 
 /** A scrolling screen with a docked action area; the content leaves room for the dock's measured height. */

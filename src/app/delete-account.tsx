@@ -3,7 +3,8 @@
 import { router, Stack } from 'expo-router';
 import { Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import { ReverifyFields } from '../account/ReverifyFields';
 import { usePrivacyActions } from '../account/usePrivacyActions';
@@ -46,7 +47,7 @@ function DeleteScreen({ userId }: { userId: string }): React.JSX.Element {
   }, [deleting.busy]);
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <DockedScreen
         dock={
           <View style={styles.dockRow}>

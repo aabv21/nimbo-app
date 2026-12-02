@@ -27,12 +27,12 @@ appId: com.aabv21.nimbo
     timeout: 10000
 - tapOn:
     id: "episode-edit"
+# Notes come after three groups of eleven chips: more swipes than ten seconds allow.
 - scrollUntilVisible:
     element:
       id: "episode-notes"
     direction: DOWN
-    centerElement: true
-    timeout: 10000
+    timeout: 30000
 - tapOn:
     id: "episode-notes"
 - inputText: "worst headache of my life"
@@ -41,7 +41,6 @@ appId: com.aabv21.nimbo
     element:
       id: "episode-save"
     direction: DOWN
-    centerElement: true
     timeout: 10000
 - tapOn:
     id: "episode-save"

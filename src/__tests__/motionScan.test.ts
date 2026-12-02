@@ -30,6 +30,20 @@ function callBody(text: string, start: number): string {
   throw new Error(`An unclosed call at ${String(start)}`);
 }
 
+/** Each `<Animated.X …>` opening tag, braces respected, as [line, text]. */
+function animatedTags(text: string): [number, string][] {
+  return [...text.matchAll(/<Animated\.\w+/g)].map((match) => {
+    let depth = 0;
+    for (let index = match.index; index < text.length; index += 1) {
+      const char = text.charAt(index);
+      if (char === '{') depth += 1;
+      else if (char === '}') depth -= 1;
+      else if (char === '>' && depth === 0) return [lineOf(text, match.index), text.slice(match.index, index + 1)];
+    }
+    throw new Error(`An unclosed tag at ${String(match.index)}`);
+  });
+}
+
 const LAYOUT_KEYS = /\b(width|height|top|left|right|bottom|margin\w*|padding\w*|flex\w*)\s*:/;
 
 test('the scan reads the animated styles it pins', () => {
@@ -65,4 +79,17 @@ test('every animation brings its own reduced variant: reduceMotion is never left
       .flatMap((line, index) => (/\b(FadeIn|FadeOut|LinearTransition)\.\w+\(/.test(line) && !line.includes('.reduceMotion(') ? [`${path}:${String(index + 1)}`] : [])),
   );
   expect([...calls, ...builders]).toEqual([]);
+});
+
+test('no view has both an entering animation and an animated style: the layout animation may overwrite the style', () => {
+  const hits = sources().flatMap(([path, text]) => {
+    const styles = [...text.matchAll(/const (\w+) = useAnimatedStyle\(/g)].map((match) => match[1]);
+    return animatedTags(text)
+      .filter(([, tag]) => {
+        const words = new Set(tag.match(/\w+/g));
+        return words.has('entering') && styles.some((name) => name !== undefined && words.has(name));
+      })
+      .map(([line]) => `${path}:${String(line)}`);
+  });
+  expect(hits).toEqual([]);
 });

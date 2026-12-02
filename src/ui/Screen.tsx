@@ -1,7 +1,9 @@
 import { StatusBar } from 'expo-status-bar';
-import type { ComponentRef, ReactNode, Ref } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { space } from './theme';
@@ -15,7 +17,7 @@ interface ScreenProps {
   bottomInset?: number;
   contentStyle?: StyleProp<ViewStyle>;
   /** For a screen that scrolls to one of its parts (Today's check-in). */
-  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  scrollRef?: Ref<KeyboardAwareScrollViewRef>;
 }
 
 /** A screen's ground: the theme background, the safe area, and the design's gutters and rhythm. */
@@ -33,15 +35,17 @@ export function Screen({ children, scroll = true, bottomInset = 0, contentStyle,
     <View style={[styles.root, { backgroundColor: color.bg }]}>
       <StatusBar style={name === 'day' ? 'dark' : 'light'} />
       {scroll ? (
-        <ScrollView
+        // Android draws edge to edge, so the window no longer shrinks for the keyboard: this scrolls a focused field above it.
+        <KeyboardAwareScrollView
           ref={scrollRef}
+          bottomOffset={space[4]}
           style={styles.root}
           contentContainerStyle={[styles.content, padding, contentStyle]}
           keyboardShouldPersistTaps="handled"
           contentInsetAdjustmentBehavior="never"
         >
           {children}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : (
         <View style={[styles.root, styles.content, padding, contentStyle]}>{children}</View>
       )}

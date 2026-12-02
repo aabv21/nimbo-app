@@ -202,7 +202,8 @@ describe('the flows', () => {
     .join('\n');
 
   test('every id a flow selects is a testID in the app code', () => {
-    const ids = flows.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/\bid: "([^"]+)"/g)].map((match) => match[1] ?? ''));
+    // An id can name alternatives (`a|b`, one wait for either screen): each one must exist.
+    const ids = flows.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/\bid: "([^"]+)"/g)].flatMap((match) => (match[1] ?? '').split('|')));
     expect(ids.length).toBeGreaterThan(20);
     const literals = new Set([...source.matchAll(/testID="([^"]+)"/g)].map((match) => match[1]));
     // A template id such as `tab-${tab.key}` matches any id that starts with its fixed part (`tab-profile`, `episode-row-.*`).

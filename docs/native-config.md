@@ -111,6 +111,8 @@ permission must list it here with the reason and the plugin that adds it.
   - `@react-native-community/datetimepicker`, for the attack editor's start and end times.
   - `expo-location`, with the coarse-only options above, for the onboarding location step.
   - `expo-speech-recognition`, with the microphone and speech-recognition usage strings above, for dictation.
+- **Native modules without a plugin:** `react-native-keyboard-controller`, for keyboard handling on an edge-to-edge
+  Android ([`app.md`](app.md)); like any native module it needs a rebuild after an update.
 - **Android permissions:** `blockedPermissions` removes `ACCESS_FINE_LOCATION`.
 - **Experiments:** `typedRoutes` and `reactCompiler`.
 - **Android:** a monochrome adaptive icon, `predictiveBackGestureEnabled: false`, and

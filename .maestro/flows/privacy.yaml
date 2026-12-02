@@ -50,6 +50,22 @@ appId: com.aabv21.nimbo
     id: "delete-confirm"
 - tapOn:
     id: "delete-run"
+# A sign-in over ten minutes old (usual this late in the run) is confirmed here with the password before the deletion.
+- extendedWaitUntil:
+    visible:
+      id: "delete-verify-password|sign-in-email"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "delete-verify-password"
+    commands:
+      - tapOn:
+          id: "delete-verify-password"
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          id: "delete-run"
 # The intro was seen at onboarding, so the signed-out gate lands on sign-in.
 - extendedWaitUntil:
     visible:

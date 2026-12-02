@@ -70,6 +70,7 @@ Component, hook and unit tests under `src/**/*.test.[jt]sx?`, in `jest-expo`'s R
 environment. `jest.setup.ts` mocks what has no native module under Jest:
 
 - `react-native-safe-area-context`: the package's own Jest mock, so insets are deterministic.
+- `react-native-keyboard-controller`: the package's own Jest mock, so `KeyboardProvider` and its scroll and avoiding views render as plain views.
 - `expo-localization`: `getLocales()` answers a fixed `en-US` locale, so i18n tests do not depend on the host.
 - `expo-network`: online and reachable; a suite that tests connectivity mocks the module itself.
 - `expo-haptics`: resolved no-ops.
@@ -417,6 +418,11 @@ counted apart, the local day within one day of UTC and any other day on the UTC 
 They select elements only by `testID` (stable English ids such as `today-start-attack`, never copy), so a
 copy change or another language does not break them; a test in `scripts/__tests__/e2e.test.ts` fails if a
 flow names an id the app code does not have.
+A `scrollUntilVisible` passes `centerElement: true` only on a tab screen, where the floating tab bar can cover
+an element Maestro counts as visible. On a stack screen nothing covers it, and centering fails when the element sits
+low on a page already scrolled to its end.
+In a dev build, a console warning opens LogBox's toast over the bottom of the screen, and the next tap there hits the
+toast: when a flow fails on a bottom button, look for a `WARN` in Metro's log before suspecting the screen.
 
 | Flow | What it does |
 | --- | --- |

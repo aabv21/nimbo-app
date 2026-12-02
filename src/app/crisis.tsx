@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Check, ChevronDown, ChevronRight, CircleCheck, HardDrive, MapPin, Plus } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -247,7 +248,8 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
           ) : null}
         </View>
 
-        <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
+        {/* Tell me, the dose time and the end note are typed here: the view keeps the focused one above the keyboard. */}
+        <KeyboardAwareScrollView style={styles.fill} contentContainerStyle={styles.content} bottomOffset={space[4]}>
           <View style={styles.head}>
             <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>
               {t('today.status.running')}
@@ -326,7 +328,7 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
               </View>
             </>
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <View style={[styles.dock, { borderTopColor: color.border }]}>
           <TellMeDock
@@ -352,23 +354,27 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
   }
 
   return (
-    <Animated.View accessibilityViewIsModal entering={entrance(motion, 0)} style={[styles.fill, fadeStyle]}>
-      <Screen scroll={false} contentStyle={styles.frame}>
-        <Animated.View entering={entrance(motion, 8, 60)} style={styles.fill}>
-          {content}
-        </Animated.View>
-      </Screen>
-      {/* Over the whole layer, gutters and safe area included. */}
-      {asking && episode !== null && episode.endedAt === null ? (
-        <EndSheet
-          startedAt={new Date(episode.startedAt)}
-          timeZone={deviceTimeZone()}
-          onConfirm={confirmEnd}
-          onNotYet={() => {
-            setAsking(false);
-          }}
-        />
-      ) : null}
+    // The entrance and the leaving fade both animate opacity, so each has its own view: on one view Reanimated warns
+    // the layout animation may overwrite the style (and a dev build's warning toast covers the bottom actions).
+    <Animated.View accessibilityViewIsModal entering={entrance(motion, 0)} style={styles.fill}>
+      <Animated.View style={[styles.fill, fadeStyle]}>
+        <Screen scroll={false} contentStyle={styles.frame}>
+          <Animated.View entering={entrance(motion, 8, 60)} style={styles.fill}>
+            {content}
+          </Animated.View>
+        </Screen>
+        {/* Over the whole layer, gutters and safe area included. */}
+        {asking && episode !== null && episode.endedAt === null ? (
+          <EndSheet
+            startedAt={new Date(episode.startedAt)}
+            timeZone={deviceTimeZone()}
+            onConfirm={confirmEnd}
+            onNotYet={() => {
+              setAsking(false);
+            }}
+          />
+        ) : null}
+      </Animated.View>
     </Animated.View>
   );
 }
