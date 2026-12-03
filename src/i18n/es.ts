@@ -85,7 +85,7 @@ export const es: Record<keyof typeof en, string> = {
   'boundary.continue': 'Aceptar y seguir',
   'boundary.terms': 'Leer los términos y la privacidad',
   'boundary.health.title': 'Tus datos de salud',
-  'boundary.health': 'Acepto que Nimbo guarde mis registros de migraña, medicamentos y check-ins, que son datos de salud, para mostrármelos y encontrar patrones.',
+  'boundary.health': 'Acepto que Nimbo guarde mis registros de migraña, medicamentos y check-ins, que son datos de salud, en servidores en Estados Unidos, para mostrármelos y encontrar patrones.',
   'boundary.updated': 'Actualizamos estos términos. Léelos y acéptalos de nuevo para seguir.',
   'boundary.emergency': '¿Necesitas ayuda urgente? Puedes llamar ahora, sin aceptar antes.',
   'boundary.error': 'No pudimos guardar esto. Inténtalo de nuevo.',

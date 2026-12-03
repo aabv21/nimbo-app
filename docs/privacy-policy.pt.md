@@ -36,7 +36,7 @@ O Nimbo é para adultos. Antes de criar uma conta, você confirma que tem 18 ano
 
 > **Seus registros de enxaqueca são dados de saúde, ou seja, dados pessoais sensíveis.** Isso inclui suas crises, seus remédios e doses, seus check-ins (sono, estresse, água, cafeína, álcool, refeições, telas e menstruação), seus gatilhos e anotações, as respostas da configuração inicial sobre seus gatilhos e prioridades, as notas do Nimbo sobre você e os sinais calculados a partir dos seus registros.
 >
-> **O Nimbo só os armazena com o seu consentimento específico e destacado**, que você dá na tela “Antes de começar” ao marcar “Concordo que o Nimbo armazene meus registros de enxaqueca, medicamentos e check-ins, que são dados de saúde, para me mostrar esses dados e encontrar padrões.” O Nimbo usa esses dados só para manter seu diário, mostrar o diário para você, calcular seus padrões e sinais, avisar sobre o uso excessivo de remédios e lembrar você do seu remédio preventivo.
+> **O Nimbo só os armazena com o seu consentimento específico e destacado**, que você dá na tela “Antes de começar” ao marcar “Concordo que o Nimbo armazene meus registros de enxaqueca, medicamentos e check-ins, que são dados de saúde, em servidores nos Estados Unidos, para me mostrar esses dados e encontrar padrões.” O Nimbo usa esses dados só para manter seu diário, mostrar o diário para você, calcular seus padrões e sinais, avisar sobre o uso excessivo de remédios e lembrar você do seu remédio preventivo.
 >
 > **O acompanhante de IA é um segundo consentimento, separado**, na tela “A IA do Nimbo e seus dados de saúde”. Sem ele, nenhum dado seu vai para um serviço de IA.
 >
@@ -73,7 +73,7 @@ O que o Nimbo não coleta: sua localização exata, seus contatos, suas fotos, i
 
 O Nimbo trata seus dados com base nestas hipóteses legais da LGPD:
 
-- **Seu consentimento específico e destacado** (art. 11, I): seus dados de saúde e, separadamente, o acompanhante de IA e a transferência internacional.
+- **Seu consentimento específico e destacado** (art. 11, I): seus dados de saúde e o armazenamento deles nos Estados Unidos e, separadamente, o acompanhante de IA e a transferência internacional.
 - **Seu consentimento** (art. 7º, I): sua região aproximada e os avisos.
 - **Execução de contrato, ou seja, prestar o serviço que você pede** (art. 7º, V): sua conta, o login e os e-mails da conta, suas configurações e seu status premium.
 - **Legítimo interesse em um serviço seguro** (art. 7º, IX): as verificações de posse do token, os recibos de avisos, as contagens de uso e os registros de segurança do login.
@@ -102,7 +102,7 @@ A Anthropic e a TypeSafe tratam esses dados nos Estados Unidos. Veja [Transferê
 <a id="where-it-is-kept"></a>
 ## Onde seus dados ficam guardados
 
-Sua conta e seus registros ficam em um projeto do Supabase em São Paulo, Brasil. Cada linha pertence à sua conta, e as regras de segurança do banco de dados deixam só a sua conta, com a sessão iniciada, ler essa linha. O app se comunica com o servidor por conexões criptografadas, e o provedor de hospedagem criptografa os dados guardados.
+Sua conta e seus registros ficam em um projeto do Supabase nos Estados Unidos (Norte da Virgínia). Cada linha pertence à sua conta, e as regras de segurança do banco de dados deixam só a sua conta, com a sessão iniciada, ler essa linha. O app se comunica com o servidor por conexões criptografadas, e o provedor de hospedagem criptografa os dados guardados.
 
 Seu celular guarda uma cópia do seu diário para o Nimbo funcionar off-line, as mudanças ainda não enviadas, a conversa com o acompanhante e pequenos caches. Os backups do Android dos dados do Nimbo estão desativados.
 
@@ -115,7 +115,7 @@ Estes serviços tratam dados em nome do Nimbo, cada um só para a finalidade ind
 
 | Destinatário | O que recebe | Para quê | Onde | Por quanto tempo guarda |
 |---|---|---|---|---|
-| Supabase | Tudo o que fica guardado no servidor | Hospedagem: o banco de dados, o login e as funções do servidor | São Paulo, Brasil | Até você apagar os dados ou excluir sua conta |
+| Supabase | Tudo o que fica guardado no servidor | Hospedagem: o banco de dados, o login e as funções do servidor | Estados Unidos | Até você apagar os dados ou excluir sua conta |
 | Anthropic (Claude) | Com a IA ligada: os turnos da conversa, dados dos seus registros, as notas do Nimbo, o idioma, sua data local e seu fuso horário (como diferença em relação ao UTC); o texto da verificação de segurança quando a TypeSafe não está disponível | Escrever as respostas do acompanhante; a verificação de segurança de reserva | Estados Unidos | A Anthropic apaga entradas e saídas em até 30 dias; o conteúdo sinalizado pelos seus sistemas de segurança pode ser mantido por até 2 anos. Ela não treina seus modelos com esses dados |
 | TypeSafe (Jev) | Com a IA ligada: suas mensagens recentes, o rascunho da resposta, os dados dos seus registros em que ele se baseou (como datas, intensidades, nomes de medicamentos e o texto da dose) e o contexto de sinais de alerta | Verificar a segurança de mensagens e respostas | Estados Unidos | A TypeSafe mantém as entradas pelo tempo razoavelmente necessário para prestar o serviço. Ela não treina seus modelos com esses dados |
 | Open-Meteo | Só a célula de uma casa decimal da sua região, a partir do servidor do Nimbo, nunca algo que identifique você | A previsão de pressão atmosférica | Suíça | Os registros do servidor web por 90 dias |
@@ -130,13 +130,13 @@ Quando você corrige ou apaga dados, o Nimbo pede aos destinatários que guardam
 <a id="transfers"></a>
 ## Transferências internacionais
 
-Sua conta e seus registros ficam em São Paulo, Brasil. Alguns serviços tratam dados em outros países:
+Sua conta e seus registros ficam nos Estados Unidos, ou seja, fora do Brasil. Estes serviços tratam dados no exterior:
 
-- **Estados Unidos:** Anthropic e TypeSafe (com a IA ligada), Expo e os serviços de notificação do Google e da Apple (com os avisos ligados), e o reconhecedor de voz do Google (ditado no Android sem o pacote off-line).
+- **Estados Unidos:** Supabase (tudo o que fica guardado no servidor), Anthropic e TypeSafe (com a IA ligada), Expo e os serviços de notificação do Google e da Apple (com os avisos ligados), e o reconhecedor de voz do Google (ditado no Android sem o pacote off-line).
 - **Suíça:** Open-Meteo, que recebe só uma célula de uns 11 km de lado e nada que identifique você.
 - O provedor de e-mail trata seu e-mail onde os termos dele indicarem.
 
-Você consente com essas transferências de forma específica e destacada, sabendo que são internacionais: na tela da IA (“A Anthropic e a TypeSafe processam esses dados nos Estados Unidos”) e na etapa dos avisos. Quando um provedor oferece garantias contratuais, elas também se aplicam; peça uma cópia por e-mail quando existir.
+Você consente com essas transferências de forma específica e destacada, sabendo que são internacionais: na tela “Antes de começar” (seus registros ficam “em servidores nos Estados Unidos”), na tela da IA (“A Anthropic e a TypeSafe processam esses dados nos Estados Unidos”) e na etapa dos avisos. Quando um provedor oferece garantias contratuais, elas também se aplicam; peça uma cópia por e-mail quando existir.
 
 <a id="retention"></a>
 ## Por quanto tempo seus dados são mantidos
