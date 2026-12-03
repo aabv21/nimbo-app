@@ -37,7 +37,7 @@ planning documents). Public contact for every sender and form: `hello.aabv21@gma
 
 | Account | What to create | Pass when | Status |
 |---|---|---|---|
-| Supabase | Project `nimbo` in **South America (São Paulo), `sa-east-1`** (the region cannot change later); free plan; database password in the password manager | The dashboard shows the project in `sa-east-1` | Pending |
+| Supabase | Project `nimbo` in **East US (North Virginia), `us-east-1`** (the region cannot change later); free plan; database password in the password manager | The dashboard shows the project in `us-east-1` | Pending |
 | Brevo | Account and an SMTP key for Nimbo only (`smtp-relay.brevo.com`, port 587) | The key exists; the sender `hello.aabv21@gmail.com` is verified | Pending |
 | Google Cloud | Project `Nimbo`, OAuth consent screen in Production (name "Nimbo", support and contact `hello.aabv21@gmail.com`), a Web client and an iOS client (`com.aabv21.nimbo`); the Android client waits for the EAS SHA-1 ([§4](#4-eas-and-the-preview-apk)) | Both client ids are noted; the web client's secret is only in Supabase | Pending |
 | Anthropic | A key named `nimbo` and a **monthly spend limit** on its workspace (US$ 20 to start) | The limit shows on the spend-limits page; the key is in the password manager only | Pending |
@@ -56,7 +56,7 @@ only what the last column names. Answers 1–6, 8, 9, 11, 13 and 14 fill the pol
 |---|---|---|---|
 | 1 | Controller legal name, country, address | `{{CONTROLLER_NAME}}`, `{{CONTROLLER_COUNTRY}}`; no postal address line | Fill the placeholders; an address adds one line in each of the three policy files |
 | 2 | Encarregado (DPO) | The owner, `{{DPO_NAME}}`, contact `hello.aabv21@gmail.com` | Another name, or the small-agent channel wording: one sentence per file |
-| 3 | Supabase region | `sa-east-1`, `{{DB_REGION}}` = "São Paulo, Brazil" | Another region: the placeholder and the transfers section |
+| 3 | Supabase region | `us-east-1`: one project serves Latin America now and the United States later; `{{DB_REGION}}` = "the United States (Northern Virginia)", and the health-data consent names the country | Another region: the placeholder and the transfers section |
 | 4 | Launch countries | Latin America with Brazil; EEA, UK and Switzerland excluded in Play; `{{LAUNCH_COUNTRIES}}` | The EU included: an EU representative (GDPR art. 27) and GDPR sections; a Play distribution change, no code |
 | 5 | Anthropic zero data retention | Standard terms: 30 days, flagged content up to 2 years, no training; `{{ANTHROPIC_RETENTION}}` | ZDR obtained: one sentence; no code |
 | 6 | TypeSafe DPA, retention, region | "As long as reasonably necessary to provide the service", US; `{{TYPESAFE_RETENTION}}` | A stated period or a DPA: one sentence |
@@ -83,7 +83,7 @@ lists what is left and exits 1 until nothing is.
 | `{{CONTROLLER_NAME}}` | 1 | The owner's legal name |
 | `{{CONTROLLER_COUNTRY}}` | 1 | The owner's country |
 | `{{DPO_NAME}}` | 2 | Same as `{{CONTROLLER_NAME}}` |
-| `{{DB_REGION}}` | 3 | São Paulo, Brazil |
+| `{{DB_REGION}}` | 3 | the United States (Northern Virginia) |
 | `{{LAUNCH_COUNTRIES}}` | 4 | Latin American countries listed in the store, Brazil included |
 | `{{ANTHROPIC_RETENTION}}` | 5 | deletes inputs and outputs within 30 days; content flagged by its safety systems may be kept up to 2 years |
 | `{{TYPESAFE_RETENTION}}` | 6 | keeps inputs as long as reasonably necessary to provide the service |

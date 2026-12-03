@@ -22,13 +22,17 @@ update a step's status and date when it changes.
   answers `403 consent_required`) and, after a terms bump, gets no pushes (`monitor_targets` skips them). The upgrade
   that removes the gap is enforcing `published_at <= today`, since the RPCs accept a row dated in the future now; the
   row could then be pushed ahead of the build ([`database.md`](database.md#consent-versions)).
+- **One project in the United States (2026-12-03):** `us-east-1` serves Latin America now and the United States
+  later, since a project's region cannot change and a second project would double every deploy. The health-data
+  consent and the policy name the country. The terms text gained "on servers in the United States" under its
+  first version, `2026-12-01`, without a new one: no hosted project or build had shown that version to anyone.
 
 ## Steps
 
 | Step | Status | Notes |
 |---|---|---|
 | Make the repository public and turn on the rulesets | Done, 2026-11-26 | Rulesets on `main`, `develop` and `v*` tags require Quality, Security, Actions, Database and Analyze; private vulnerability reporting is on. |
-| Create the Supabase project in `sa-east-1` (São Paulo) | Pending | The data is health-related, so pick the region before creating it; it cannot be moved later. Then link it, push the migrations after a merge and schedule the daily `keep_alive()` call ([`owner-session.md`](owner-session.md#3-after-the-merges-the-supabase-project)). |
+| Create the Supabase project in `us-east-1` (North Virginia) | Pending | The data is health-related, so pick the region before creating it; it cannot be moved later. Then link it, push the migrations after a merge and schedule the daily `keep_alive()` call ([`owner-session.md`](owner-session.md#3-after-the-merges-the-supabase-project)). |
 | Create the Google OAuth clients | Pending | One web client for Supabase and the native iOS and Android clients; put the client ids in `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and the web client in Supabase Auth. Until both ids are set the sign-in screens show no Google button. |
 | Add the Google Sign-In config plugin | Pending | After the OAuth clients exist: add `["@react-native-google-signin/google-signin", { "iosUrlScheme": "com.googleusercontent.apps.<ios-client-id>" }]` to `app.json`'s `plugins`, with Nimbo's iOS client id reversed as the URL scheme, then `pnpm expo prebuild --clean` and a rebuild ([`native-config.md`](native-config.md)). |
 | Create the EAS project | Pending | Sets `owner` and `extra.eas.projectId` in `app.json`; builds are made only from merged code, with the profiles in `eas.json` ([`owner-session.md`](owner-session.md#4-eas-and-the-preview-apk)). |

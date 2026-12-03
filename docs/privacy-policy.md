@@ -36,7 +36,7 @@ Nimbo is for adults. You confirm that you are 18 or older before you create an a
 
 > **Your migraine records are health data, a sensitive category of personal data.** That covers your attacks, your medications and doses, your check-ins (sleep, stress, water, caffeine, alcohol, meals, screen time and periods), your triggers and notes, the onboarding answers about your triggers and priorities, Nimbo’s notes about you and the signals computed from your records.
 >
-> **Nimbo stores them only with your specific consent**, which you give on the “Before you start” screen by ticking “I agree that Nimbo stores my migraine records, medications and check-ins, which are health data, to show them back to me and find patterns.” Nimbo uses them only to keep your diary, show it back to you, compute your patterns and signals, warn you about medication overuse and remind you of your preventive medication.
+> **Nimbo stores them only with your specific consent**, which you give on the “Before you start” screen by ticking “I agree that Nimbo stores my migraine records, medications and check-ins, which are health data, on servers in the United States, to show them back to me and find patterns.” Nimbo uses them only to keep your diary, show it back to you, compute your patterns and signals, warn you about medication overuse and remind you of your preventive medication.
 >
 > **The AI companion is a second, separate consent**, on the “Nimbo’s AI and your health data” screen. Without it, none of your data goes to an AI service.
 >
@@ -73,7 +73,7 @@ What Nimbo does not collect: your exact location, your contacts, your photos, ad
 
 Nimbo relies on these legal bases:
 
-- **Your specific consent** (LGPD art. 11 I): your health data, and separately the AI companion and its transfer abroad.
+- **Your specific consent** (LGPD art. 11 I): your health data and its storage in the United States, and separately the AI companion and its transfer abroad.
 - **Your consent** (art. 7 I): your approximate area and notifications.
 - **Providing the service you ask for** (art. 7 V): your account, sign-in and its emails, your settings and your premium status.
 - **Legitimate interest in a safe service** (art. 7 IX): push ownership checks, notification receipts, usage counts and sign-in security logs.
@@ -102,7 +102,7 @@ Anthropic and TypeSafe process this data in the United States. See [Internationa
 <a id="where-it-is-kept"></a>
 ## Where your data is kept
 
-Your account and records are kept in one Supabase project in São Paulo, Brazil. Each row belongs to your account, and the database’s security rules let only your signed-in account read it. The app talks to the server over encrypted connections, and the hosting provider encrypts the stored data.
+Your account and records are kept in one Supabase project in the United States (Northern Virginia). Each row belongs to your account, and the database’s security rules let only your signed-in account read it. The app talks to the server over encrypted connections, and the hosting provider encrypts the stored data.
 
 Your phone keeps a copy of your diary so Nimbo works offline, the changes not yet sent, the companion conversation and small caches. Android backups of Nimbo’s data are turned off.
 
@@ -115,7 +115,7 @@ These services process data for Nimbo, each only for the purpose below and under
 
 | Recipient | What it receives | Why | Where | How long it keeps it |
 |---|---|---|---|---|
-| Supabase | Everything stored on the server | Hosting: the database, sign-in and the server functions | São Paulo, Brazil | Until you delete it or your account |
+| Supabase | Everything stored on the server | Hosting: the database, sign-in and the server functions | United States | Until you delete it or your account |
 | Anthropic (Claude) | With the AI on: the conversation turns, facts from your records, Nimbo’s notes, the language, your local date and time zone (as an offset from UTC); the safety check’s text when TypeSafe is unavailable | Writing the companion’s replies; the backup safety check | United States | Anthropic deletes inputs and outputs within 30 days; content flagged by its safety systems may be kept up to 2 years. It does not train its models on this data |
 | TypeSafe (Jev) | With the AI on: your recent messages, the draft reply, the facts from your records it was based on (such as dates, intensities, medication names and dose text) and the warning-sign context | Checking messages and replies for safety | United States | TypeSafe keeps inputs as long as reasonably necessary to provide the service. It does not train its models on this data |
 | Open-Meteo | Only the one-decimal cell of your area, from Nimbo’s server, never anything that identifies you | The air pressure forecast | Switzerland | Its web server logs for 90 days |
@@ -130,13 +130,13 @@ When you correct or delete data, Nimbo asks the recipients that keep a copy to d
 <a id="transfers"></a>
 ## International transfers
 
-Your account and records are stored in São Paulo, Brazil. Some services process data in other countries:
+Your account and records are stored in the United States, so they leave your country if you live anywhere else. These services process data abroad:
 
-- **United States:** Anthropic and TypeSafe (with the AI on), Expo and Google’s and Apple’s push services (with notifications on), and Google’s speech recognizer (dictation on Android without the offline pack).
+- **United States:** Supabase (everything stored on the server), Anthropic and TypeSafe (with the AI on), Expo and Google’s and Apple’s push services (with notifications on), and Google’s speech recognizer (dictation on Android without the offline pack).
 - **Switzerland:** Open-Meteo, which receives only a cell about 11 km across and nothing that identifies you.
 - The email provider processes your email address where its terms state.
 
-You consent to these transfers specifically, knowing they are international: on the AI screen (“Anthropic and TypeSafe process this data in the United States”) and on the notifications step. Where a provider offers contractual safeguards, they apply too; ask by email for a copy where one exists.
+You consent to these transfers specifically, knowing they are international: on the “Before you start” screen (your records are stored “on servers in the United States”), on the AI screen (“Anthropic and TypeSafe process this data in the United States”) and on the notifications step. Where a provider offers contractual safeguards, they apply too; ask by email for a copy where one exists.
 
 <a id="retention"></a>
 ## How long your data is kept
