@@ -33,12 +33,13 @@ select lives_ok($$ select public.complete_onboarding() $$, 'complete_onboarding 
 select ok((select not ai_enabled and ai_consent_answered_at is null from public.profiles), 'without an AI answer the AI stays off');
 select ok((select onboarding_completed_at = now() from public.profiles), 'it stamps the server time');
 
+-- Without RLS here, so both statements name the user: a used local stack holds other profiles.
 reset role;
-update public.profiles set onboarding_completed_at = '2020-01-01T00:00:00Z';
+update public.profiles set onboarding_completed_at = '2020-01-01T00:00:00Z' where user_id = '11111111-1111-1111-1111-111111111111';
 set local role authenticated;
 select public.complete_onboarding();
 reset role;
-select is((select onboarding_completed_at::text from public.profiles), '2020-01-01 00:00:00+00', 'a repeat keeps the first stamp');
+select is((select onboarding_completed_at::text from public.profiles where user_id = '11111111-1111-1111-1111-111111111111'), '2020-01-01 00:00:00+00', 'a repeat keeps the first stamp');
 set local role authenticated;
 
 -- known_triggers is checked against the catalog.

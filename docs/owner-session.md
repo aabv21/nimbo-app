@@ -7,7 +7,7 @@ owner step, and links here for how to do it.
 
 Work through the sections in order: each one needs the one before it. Every step has its command or action, the
 condition that makes it pass, and a status. **Status words:** Done (with the date), Pending, Blocked (waiting on
-someone else), Skipped (with the reason). Statuses are as of 2026-11-28.
+someone else), Skipped (with the reason). Statuses are as of 2026-12-10.
 
 **Rules for the whole session:**
 
@@ -37,7 +37,7 @@ planning documents). Public contact for every sender and form: `hello.aabv21@gma
 
 | Account | What to create | Pass when | Status |
 |---|---|---|---|
-| Supabase | Project `nimbo` in **East US (North Virginia), `us-east-1`** (the region cannot change later); free plan; database password in the password manager | The dashboard shows the project in `us-east-1` | Pending |
+| Supabase | Project `nimbo` in **East US (North Virginia), `us-east-1`** (the region cannot change later); free plan; database password in the password manager | The dashboard shows the project in `us-east-1` | Done, 2026-12-03 |
 | Brevo | Account and an SMTP key for Nimbo only (`smtp-relay.brevo.com`, port 587) | The key exists; the sender `hello.aabv21@gmail.com` is verified | Pending |
 | Google Cloud | Project `Nimbo`, OAuth consent screen in Production (name "Nimbo", support and contact `hello.aabv21@gmail.com`), a Web client and an iOS client (`com.aabv21.nimbo`); the Android client waits for the EAS SHA-1 ([§4](#4-eas-and-the-preview-apk)) | Both client ids are noted; the web client's secret is only in Supabase | Pending |
 | Anthropic | A key named `nimbo` and a **monthly spend limit** on its workspace (US$ 20 to start) | The limit shows on the spend-limits page; the key is in the password manager only | Pending |
@@ -96,7 +96,7 @@ lists what is left and exits 1 until nothing is.
 
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
-| 2.1 | Fill the 13 placeholders in a pull request into `develop` | `pnpm policy:check` exits 0; the gate passes | Pending |
+| 2.1 | Fill the 13 placeholders in a pull request into `develop` | `pnpm policy:check` exits 0; the gate passes | Pending: `{{EMAIL_LOG_RETENTION}}` and `{{AUTH_LOG_RETENTION}}` are left |
 | 2.2 | Create the public repo `aabv21/nimbo-privacy` with GitHub Pages on its default branch | The Pages URL answers | Pending |
 | 2.3 | Publish the three files at `/`, `/es/` and `/pt/`, plus a `history/` page for earlier versions, with language links between them | Each page opens and shows the "Version" date `2026-12-01` | Pending |
 | 2.4 | Open `…/#delete-your-account`, `…/#ai` and `…/#transfers` in each language | Each anchor lands on its section | Pending |
@@ -110,19 +110,19 @@ Once PRs #1–#5 are merged into `develop`, from an up-to-date `develop` checkou
 
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
-| 3.1 | `pnpm exec supabase login`, then `pnpm exec supabase link --project-ref <ref>` | `supabase projects list` marks the project linked | Pending |
-| 3.2 | `pnpm exec supabase db push` | Every migration in `supabase/migrations/` applied, no error | Pending |
-| 3.3 | Function secrets, each from an empty directory (above): `ANTHROPIC_API_KEY`, `TYPESAFE_API_KEY`, `MONITOR_SECRET` (one value from `openssl rand -hex 32`, 64 characters; under 32 the monitor refuses every run) | `secrets list` shows the three and none of the `*_BASE_URL`, `OPEN_METEO_URL` or `EXPO_PUSH_URL` names | Pending |
-| 3.4 | The Vault, in the SQL editor: `select vault.create_secret('<the same MONITOR_SECRET>', 'monitor_secret');` and `select vault.create_secret('https://<ref>.supabase.co/functions/v1/monitor', 'monitor_url');` | `select name from vault.decrypted_secrets` lists both | Pending |
-| 3.5 | `pnpm exec supabase functions deploy companion`, then `push-claim`, `push-unregister`, `export-data`, `delete-account` and `monitor` (one command each; `config.toml` sets each `verify_jwt`) | The dashboard lists six functions; `verify_jwt` is on for `companion`, `push-claim`, `export-data` and `delete-account` and off for `push-unregister` and `monitor` | Pending |
-| 3.6 | Auth → Providers → Email: confirmations on, OTP length **6**, "Secure password change" on, minimum password length **8** with no character rules | The settings match `supabase/config.toml` | Pending |
-| 3.7 | Auth → URL Configuration: Site URL `nimbo://` | Saved | Pending |
+| 3.1 | `pnpm exec supabase login`, then `pnpm exec supabase link --project-ref <ref>` | `supabase projects list` marks the project linked | Done, 2026-12-03, with `SUPABASE_ACCESS_TOKEN` set to a token scoped to this project instead of `supabase login` |
+| 3.2 | `pnpm exec supabase db push` | Every migration in `supabase/migrations/` applied, no error | Done, 2026-12-03 (18 migrations) |
+| 3.3 | Function secrets, each from an empty directory (above): `ANTHROPIC_API_KEY`, `TYPESAFE_API_KEY`, `MONITOR_SECRET` (one value from `openssl rand -hex 32`, 64 characters; under 32 the monitor refuses every run) | `secrets list` shows the three and none of the `*_BASE_URL`, `OPEN_METEO_URL` or `EXPO_PUSH_URL` names | Pending: `MONITOR_SECRET` is set (2026-12-03); `ANTHROPIC_API_KEY` and `TYPESAFE_API_KEY` are not |
+| 3.4 | The Vault, in the SQL editor: `select vault.create_secret('<the same MONITOR_SECRET>', 'monitor_secret');` and `select vault.create_secret('https://<ref>.supabase.co/functions/v1/monitor', 'monitor_url');` | `select name from vault.decrypted_secrets` lists both | Done, 2026-12-03 |
+| 3.5 | `pnpm exec supabase functions deploy companion`, then `push-claim`, `push-unregister`, `export-data`, `delete-account` and `monitor` (one command each; `config.toml` sets each `verify_jwt`) | The dashboard lists six functions; `verify_jwt` is on for `companion`, `push-claim`, `export-data` and `delete-account` and off for `push-unregister` and `monitor` | Done, 2026-12-03; `companion` and `monitor` again on 2026-12-10, from `4e6a756`. `companion` answers 500 until 3.3 sets its two keys, which it requires to start |
+| 3.6 | Auth → Providers → Email: confirmations on, OTP length **6**, "Secure password change" on, minimum password length **8** with no character rules | The settings match `supabase/config.toml` | Done, 2026-12-03 |
+| 3.7 | Auth → URL Configuration: Site URL `nimbo://` | Saved | Done, 2026-12-03 |
 | 3.8 | Auth → SMTP: Brevo (`smtp-relay.brevo.com`, 587, the Nimbo key), sender name "Nimbo", sender `hello.aabv21@gmail.com`; then Auth → Rate limits: emails up to 30 per hour | A test sign-up's code arrives from Brevo | Pending |
-| 3.9 | Auth → Email templates: paste `supabase/templates/confirmation.html`, `recovery.html` and `magic_link.html` (Magic Link) and the three `subject` lines from `config.toml` as they are (they branch on `.Data.locale`; the `magic_link` subject without its surrounding `'''`); if the subject field refuses the conditional, use "Nimbo: your code · tu código · seu código" | Sign-ups in en, es and pt each get the email and subject in their language, with the 6-digit code; an emailed code from the delete screen arrives with the `magic_link` subject in the account's language | Pending |
+| 3.9 | Auth → Email templates: paste `supabase/templates/confirmation.html`, `recovery.html` and `magic_link.html` (Magic Link) and the three `subject` lines from `config.toml` as they are (they branch on `.Data.locale`; the `magic_link` subject without its surrounding `'''`); if the subject field refuses the conditional, use "Nimbo: your code · tu código · seu código" | Sign-ups in en, es and pt each get the email and subject in their language, with the 6-digit code; an emailed code from the delete screen arrives with the `magic_link` subject in the account's language | Pending, after 3.8: the free plan refuses a template or subject change until the project has its own SMTP |
 | 3.10 | Auth → Providers → Google: the web client id and secret, and the client ids comma-separated, web first, then iOS and Android | Google sign-in works on the preview APK ([§5](#auth-and-email)) | Pending |
-| 3.11 | The keep-alive (`.github/workflows/keepalive.yml`): `gh variable set SUPABASE_URL --body https://<ref>.supabase.co` and `gh variable set SUPABASE_ANON_KEY --body <anon key>`. The workflow and its daily cron start only once `keepalive.yml` is on `main` ([11.5](#11-the-release)) | Both variables are listed by `gh variable list` | Pending |
-| 3.12 | `select jobname, schedule, username from cron.job;` | `prune-expired-caches` at `17 * * * *` and `monitor` at `5 * * * *`, both `postgres` | Pending |
-| 3.13 | The Security and Performance Advisors in the dashboard | No error-level finding, or each one recorded in [`audits/database.md`](audits/database.md) or [`audits/security.md`](audits/security.md) | Pending |
+| 3.11 | The keep-alive (`.github/workflows/keepalive.yml`): `gh variable set SUPABASE_URL --body https://<ref>.supabase.co` and `gh variable set SUPABASE_ANON_KEY --body <anon key>`. The workflow and its daily cron start only once `keepalive.yml` is on `main` ([11.5](#11-the-release)) | Both variables are listed by `gh variable list` | Done, 2026-12-03 |
+| 3.12 | `select jobname, schedule, username from cron.job;` | `prune-expired-caches` at `17 * * * *` and `monitor` at `5 * * * *`, both `postgres` | Done, 2026-12-03 |
+| 3.13 | The Security and Performance Advisors in the dashboard | No error-level finding, or each one recorded in [`audits/database.md`](audits/database.md) or [`audits/security.md`](audits/security.md) | Done, 2026-12-03: no error-level finding |
 
 ## 4. EAS and the preview APK
 
@@ -254,7 +254,7 @@ rebuilt first, since `expo-file-system` and `expo-sharing` are native.
 
 | Step | Command | Pass when | Status |
 |---|---|---|---|
-| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All six flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `privacy` | Pending |
+| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All six flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `privacy` | Done, 2026-12-10: six of six on the Pixel 9 emulator (API 36) |
 | 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same six pass | Pending |
 
 ## 8. The mid-range Android check
