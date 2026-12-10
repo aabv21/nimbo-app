@@ -119,6 +119,19 @@ docker exec supabase_db_nimbo-app psql -U postgres -c 'select status_code, conte
 The Edge Runtime reads `[edge_runtime.secrets]` and the function list when the stack starts: after adding a function or a
 secret, run `pnpm db:stop && pnpm db:start`.
 
+## Troubleshooting
+
+- **`pnpm db:start` fails with `ImagePrepullError` after `supabase link`.** Linking this checkout to a hosted project
+  makes the CLI write that project's service versions under `supabase/.temp/` (`rest-version`, `postgres-version`,
+  `gotrue-version`, `storage-version`), and the local stack then pulls those versions' images. The folder is
+  git-ignored, so the pins stay on the machine that linked. When a pinned version names an image no registry serves,
+  the pull fails with `ImagePrepullError` for that image (for PostgREST, `postgrest:<rest-version>`). Rename the pin's
+  file (for PostgREST, `supabase/.temp/rest-version`, for example to `rest-version.hosted`) so the CLI uses its own
+  default image, then run `pnpm db:start` again.
+- **`.env.local` is missing or empty.** The app and `pnpm test:int` read the stack's URL and keys from it, and the
+  integration suite stops with a message that names the file. With the stack running, `pnpm env:local` writes it again;
+  it rewrites its own six keys and keeps any other line the file already has.
+
 ## What is not here
 
 `supabase/seed.sql` seeds only the monitor's two local Vault secrets: profiles are created by the signup trigger and the

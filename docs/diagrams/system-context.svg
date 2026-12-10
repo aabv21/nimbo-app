@@ -446,8 +446,8 @@ rect.c-bg-rect { fill: var(--bg); }
         <!-- Connection paths (before components for correct z-order) -->
         <path data-edge-from="app" data-edge-to="idp" data-edge-label="native sign-in" data-edge-key="0" data-edge-id="app-idp" data-composition-points="188,224;188,182;150,182;150,140" d="M 188 224 L 188 190 Q 188 182 180 182 L 158 182 Q 150 182 150 174 L 150 140" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="app" data-edge-to="auth" data-edge-label="sign-in, code" data-edge-key="1" data-edge-id="app-auth" data-composition-points="202,224;202,200;586,200;586,110;610,110" d="M 202 224 L 202 208 Q 202 200 210 200 L 578 200 Q 586 200 586 192 L 586 118 Q 586 110 594 110 L 610 110" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="app" data-edge-to="fns" data-edge-label="requests + user JWT" data-edge-key="2" data-edge-id="app-fns" data-composition-points="300,249;610,249" d="M 300 249 L 610 249" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="app" data-edge-to="pg" data-edge-label="REST + user JWT" data-edge-key="3" data-edge-id="app-pg" data-composition-points="300,263;455,263;455,400;610,400" d="M 300 263 L 447 263 Q 455 263 455 271 L 455 392 Q 455 400 463 400 L 610 400" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="app" data-edge-to="fns" data-edge-label="requests + user JWT" data-edge-key="2" data-edge-id="app-fns" data-composition-points="300,242;610,242" d="M 300 242 L 610 242" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="app" data-edge-to="pg" data-edge-label="REST + user JWT" data-edge-key="3" data-edge-id="app-pg" data-composition-points="300,256;455,256;455,400;610,400" d="M 300 256 L 447 256 Q 455 256 455 264 L 455 392 Q 455 400 463 400 L 610 400" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="auth" data-edge-to="smtp" data-edge-label="email codes" data-edge-key="4" data-edge-id="auth-smtp" data-composition-points="730,110;870,110" d="M 730 110 L 870 110" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="fns" data-edge-to="pg" data-edge-label="caller's JWT" data-edge-key="5" data-edge-id="fns-pg" data-composition-points="715,288;715,368" d="M 715 288 L 715 368" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="fns" data-edge-to="claude" data-edge-label="tool loop, fallback" data-edge-key="6" data-edge-id="fns-claude" data-composition-points="820,263;1130,263" d="M 820 263 L 1130 263" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
@@ -455,9 +455,11 @@ rect.c-bg-rect { fill: var(--bg); }
         <path data-edge-from="gh" data-edge-to="pg" data-edge-label="keep_alive()" data-edge-key="8" data-edge-id="gh-pg" data-composition-points="1130,398;820,398" d="M 1130 398 L 820 398" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="pg" data-edge-to="monitor" data-edge-label="cron :05, Vault secret" data-edge-key="9" data-edge-id="pg-monitor" data-composition-points="715,432;715,512" d="M 715 432 L 715 512" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="monitor" data-edge-to="meteo" data-edge-label="forecast, coarse cell" data-edge-key="10" data-edge-id="monitor-meteo" data-composition-points="820,544;1130,544" d="M 820 544 L 1130 544" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="monitor" data-edge-to="expo" data-edge-label="neutral push" data-edge-key="11" data-edge-id="monitor-expo" data-composition-points="610,544;210,544" d="M 610 544 L 210 544" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="monitor" data-edge-to="expo" data-edge-label="neutral push" data-edge-key="11" data-edge-id="monitor-expo" data-composition-points="610,551;210,551" d="M 610 551 L 210 551" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="expo" data-edge-to="app" data-edge-label="notification" data-edge-key="12" data-edge-id="expo-app" data-composition-points="90,542;66,542;66,256;90,256" d="M 90 542 L 74 542 Q 66 542 66 534 L 66 264 Q 66 256 74 256 L 90 256" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="app" data-edge-to="pages" data-edge-label="opens in browser" data-edge-key="13" data-edge-id="app-pages" data-composition-points="195,288;195,368" d="M 195 288 L 195 368" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="app" data-edge-to="registry" data-edge-label="ConditionProvider" data-edge-key="14" data-edge-id="app-registry" data-composition-points="300,270;350,270;350,460" d="M 300 270 L 342 270 Q 350 270 350 278 L 350 460" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="monitor" data-edge-to="registry" data-edge-label="pack per user" data-edge-key="15" data-edge-id="monitor-registry" data-composition-points="610,537;530,537;530,486;450,486" d="M 610 537 L 538 537 Q 530 537 530 529 L 530 494 Q 530 486 522 486 L 450 486" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
         <!-- Components -->
         <g id="node-idp" data-node-id="idp" data-node-label="Apple · Google" tabindex="0" role="button" aria-label="Focus Apple · Google, sign-in ID tokens, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="sign-in ID tokens" data-node-context="Architecture component">
@@ -616,6 +618,17 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="195" y="414" class="t-muted" font-size="9" text-anchor="middle">privacy policy, en · es · pt</text>
         </g>
 
+        <g id="node-registry" data-node-id="registry" data-node-label="Condition registry" tabindex="0" role="button" aria-label="Focus Condition registry, packFor · unknown id fails, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="packFor · unknown id fails" data-node-context="Architecture component">
+          <title>Condition registry · packFor · unknown id fails · Architecture component</title>
+          <rect x="250" y="460" width="200" height="52" rx="6" class="c-mask"/>
+          <rect x="250" y="460" width="200" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(256 466) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" x="350" y="484" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Condition registry</text>
+        <text x="350" y="500" class="t-muted" font-size="9" text-anchor="middle">packFor · unknown id fails</text>
+        </g>
+
         <!-- Connection labels -->
         <g data-edge-from="app" data-edge-to="idp" data-edge-label="native sign-in" data-edge-key="0" data-edge-id="app-idp">
           <rect x="130.4" y="162" width="77.2" height="14" rx="3" class="c-mask"/>
@@ -626,12 +639,12 @@ rect.c-bg-rect { fill: var(--bg); }
           <text x="394" y="190" class="t-backend" font-size="8" text-anchor="middle">sign-in, code</text>
         </g>
         <g data-edge-from="app" data-edge-to="fns" data-edge-label="requests + user JWT" data-edge-key="2" data-edge-id="app-fns">
-          <rect x="404.4" y="229" width="101.2" height="14" rx="3" class="c-mask"/>
-          <text x="455" y="239" class="t-backend" font-size="8" text-anchor="middle">requests + user JWT</text>
+          <rect x="404.4" y="222" width="101.2" height="14" rx="3" class="c-mask"/>
+          <text x="455" y="232" class="t-backend" font-size="8" text-anchor="middle">requests + user JWT</text>
         </g>
         <g data-edge-from="app" data-edge-to="pg" data-edge-label="REST + user JWT" data-edge-key="3" data-edge-id="app-pg">
-          <rect x="414" y="311.5" width="82" height="14" rx="3" class="c-mask"/>
-          <text x="455" y="321.5" class="t-backend" font-size="8" text-anchor="middle">REST + user JWT</text>
+          <rect x="414" y="308" width="82" height="14" rx="3" class="c-mask"/>
+          <text x="455" y="318" class="t-backend" font-size="8" text-anchor="middle">REST + user JWT</text>
         </g>
         <g data-edge-from="auth" data-edge-to="smtp" data-edge-label="email codes" data-edge-key="4" data-edge-id="auth-smtp">
           <rect x="768.6" y="90" width="62.8" height="14" rx="3" class="c-mask"/>
@@ -662,8 +675,8 @@ rect.c-bg-rect { fill: var(--bg); }
           <text x="975" y="534" class="t-muted" font-size="8" text-anchor="middle">forecast, coarse cell</text>
         </g>
         <g data-edge-from="monitor" data-edge-to="expo" data-edge-label="neutral push" data-edge-key="11" data-edge-id="monitor-expo">
-          <rect x="376.2" y="524" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="410" y="534" class="t-muted" font-size="8" text-anchor="middle">neutral push</text>
+          <rect x="376.2" y="531" width="67.6" height="14" rx="3" class="c-mask"/>
+          <text x="410" y="541" class="t-muted" font-size="8" text-anchor="middle">neutral push</text>
         </g>
         <g data-edge-from="expo" data-edge-to="app" data-edge-label="notification" data-edge-key="12" data-edge-id="expo-app">
           <rect x="32.2" y="436" width="67.6" height="14" rx="3" class="c-mask"/>
@@ -672,6 +685,14 @@ rect.c-bg-rect { fill: var(--bg); }
         <g data-edge-from="app" data-edge-to="pages" data-edge-label="opens in browser" data-edge-key="13" data-edge-id="app-pages">
           <rect x="151.6" y="292" width="86.8" height="14" rx="3" class="c-mask"/>
           <text x="195" y="302" class="t-muted" font-size="8" text-anchor="middle">opens in browser</text>
+        </g>
+        <g data-edge-from="app" data-edge-to="registry" data-edge-label="ConditionProvider" data-edge-key="14" data-edge-id="app-registry">
+          <rect x="304.2" y="345" width="91.6" height="14" rx="3" class="c-mask"/>
+          <text x="350" y="355" class="t-muted" font-size="8" text-anchor="middle">ConditionProvider</text>
+        </g>
+        <g data-edge-from="monitor" data-edge-to="registry" data-edge-label="pack per user" data-edge-key="15" data-edge-id="monitor-registry">
+          <rect x="493.8" y="491.5" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="530" y="501.5" class="t-muted" font-size="8" text-anchor="middle">pack per user</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->

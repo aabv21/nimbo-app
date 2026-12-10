@@ -143,6 +143,20 @@
         210,
         64
       ]
+    },
+    {
+      "id": "registry",
+      "type": "backend",
+      "label": "Condition registry",
+      "sublabel": "packFor · unknown id fails",
+      "pos": [
+        250,
+        460
+      ],
+      "size": [
+        200,
+        52
+      ]
     }
   ],
   "boundaries": [
@@ -265,6 +279,20 @@
       "fromSide": "bottom",
       "toSide": "top",
       "labelDy": 24
+    },
+    {
+      "id": "app-registry",
+      "from": "app",
+      "to": "registry",
+      "label": "ConditionProvider",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "monitor-registry",
+      "from": "monitor",
+      "to": "registry",
+      "label": "pack per user"
     }
   ],
   "cards": [
@@ -273,7 +301,8 @@
       "title": "On the phone",
       "items": [
         "Health data goes to nimbo.db first, each write queued",
-        "Today's rows are computed here; only pressure is fetched"
+        "Today's rows are computed here; only pressure is fetched",
+        "ConditionProvider gives every screen the condition in view"
       ]
     },
     {
@@ -281,7 +310,8 @@
       "title": "The functions",
       "items": [
         "Model calls only in companion; monitor makes none",
-        "Service role: monitor, export-data, delete-account"
+        "Service role: monitor, export-data, delete-account",
+        "companion and monitor resolve each user's condition"
       ]
     },
     {
