@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -6,14 +5,11 @@ import { useAuth } from '../../auth/AuthProvider';
 import { Chip } from '../../checkin/Chip';
 import { useModule } from '../../condition/ConditionProvider';
 import { isMessageKey, useI18n } from '../../i18n';
-import { OnboardingStep, SETUP_STEPS } from '../../onboarding/OnboardingStep';
+import { OnboardingStep } from '../../onboarding/OnboardingStep';
+import { useSetupStep } from '../../onboarding/useSetupStep';
 import { useProfileChange } from '../../profile/useProfileChange';
 import { Button } from '../../ui/Button';
 import { space } from '../../ui/theme';
-
-function next(): void {
-  router.push('/welcome/priority');
-}
 
 // Only pack keys are offered, so the server's catalog check on `known_triggers` always passes.
 export default function Triggers(): React.JSX.Element {
@@ -21,6 +17,7 @@ export default function Triggers(): React.JSX.Element {
   const { profile } = useAuth();
   const { change } = useProfileChange();
   const settings = useModule('episodes');
+  const step = useSetupStep('triggers');
   // In the order picked, as the user ranks them.
   const [picked, setPicked] = useState<readonly string[]>(() => profile?.knownTriggers ?? []);
   const [saving, setSaving] = useState(false);
@@ -30,7 +27,7 @@ export default function Triggers(): React.JSX.Element {
     setFailed(false);
     setSaving(true);
     try {
-      if (await change({ knownTriggers: picked })) next();
+      if (await change({ knownTriggers: picked })) step.advance();
       else setFailed(true);
     } finally {
       setSaving(false);
@@ -39,12 +36,12 @@ export default function Triggers(): React.JSX.Element {
 
   return (
     <OnboardingStep
-      done={2}
-      total={SETUP_STEPS}
-      onSkip={next}
+      done={step.done}
+      total={step.total}
+      onSkip={step.advance}
       title={t('onb.triggers.title')}
       lede={t('onb.triggers.lede')}
-      error={failed ? t('consent.error') : undefined}
+      error={failed || step.failed ? t('consent.error') : undefined}
       dock={
         <Button
           label={t('common.next')}

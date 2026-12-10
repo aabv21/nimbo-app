@@ -1,29 +1,29 @@
-// A condition with only the check-in, through the real root layout: its Today, its guarded routes, and the safety path
-// every condition keeps. In this suite the root layout's provider puts the fixture in view.
+// The fixture packs through the real root layout: Today, the guarded routes, the setup steps and the safety path every
+// pack keeps. In this suite the root layout's provider puts a fixture in view.
 import { router } from 'expo-router';
 import type { Href } from 'expo-router';
-import { act, renderHook, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderHook, renderRouter, screen } from 'expo-router/testing-library';
 
-import { hasModules } from '../condition';
-import type { ModuleName } from '../condition';
+import { hasModules, NOTHING_FOLLOWED } from '../condition';
+import type { ConditionPack, ModuleName } from '../condition';
 import { ConditionProvider, useCondition } from '../condition/ConditionProvider';
 import { MANIFEST } from '../condition/modules';
 import { translate } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { clearUrgentCare, currentUrgentCare, showUrgentCare } from '../redflags/urgentCare';
 import { useRedFlagCheck } from '../redflags/useRedFlagCheck';
-import { READY_PROFILE, resetAuth } from '../test/authMock';
-import { checkinOnly } from '../test/conditionFixture';
+import { listOutbox } from '../lib/outbox/outbox';
+import { currentAuth, READY_PROFILE, resetAuth } from '../test/authMock';
+import { checkinOnly, episodesAndCabinet } from '../test/conditionFixture';
 import { clearLocalDb } from '../test/localDbTest';
 
-jest.mock('../condition/ConditionProvider', () => {
-  const actual = jest.requireActual<typeof import('../condition/ConditionProvider')>('../condition/ConditionProvider');
+// The root layout puts what the person follows in view; here that is `checkinOnly`, or the pack a test sets.
+const mockView: { pack: ConditionPack | null } = { pack: null };
+jest.mock('../condition/FollowedProvider', () => {
+  const { ConditionProvider } = jest.requireActual<typeof import('../condition/ConditionProvider')>('../condition/ConditionProvider');
   const fixture = jest.requireActual<typeof import('../test/conditionFixture')>('../test/conditionFixture');
   return {
-    ...actual,
-    ConditionProvider: ({ pack, children }: { pack?: import('../condition').ConditionPack; children: React.ReactNode }) => (
-      <actual.ConditionProvider pack={pack ?? fixture.checkinOnly}>{children}</actual.ConditionProvider>
-    ),
+    FollowedProvider: ({ children }: { children: React.ReactNode }) => <ConditionProvider pack={mockView.pack ?? fixture.checkinOnly}>{children}</ConditionProvider>,
   };
 });
 jest.mock('../auth/AuthProvider', () => require('../test/authMock'));
@@ -40,6 +40,7 @@ jest.mock('../auth/authService', () => ({ signOut: jest.fn() }));
 jest.mock('../lib/supabase', () => ({ supabase: {} }));
 // The tab shell saves the phone's time zone on mount; that request never answers here.
 jest.mock('../profile/profileRepository', () => ({
+  ...jest.requireActual<typeof import('../profile/profileRepository')>('../profile/profileRepository'),
   acceptTerms: jest.fn(),
   setAiConsent: jest.fn(),
   updateProfile: jest.fn(() => new Promise(() => undefined)),
@@ -100,6 +101,7 @@ beforeEach(() => {
   clearLocalDb();
   clearUrgentCare();
   resetAuth();
+  mockView.pack = null;
   mockRenders.crisis = 0;
   mockRenders.medication = 0;
   mockRenders.memory = 0;
@@ -208,4 +210,40 @@ test.each([
   expect(screen.queryByText(t('today.summary.ai_off'))).not.toBeOnTheScreen();
   expect(screen.queryByText(t('consent.paused'))).not.toBeOnTheScreen();
   expect(screen.queryByTestId('today-ai-reconsent')).not.toBeOnTheScreen();
+});
+
+const SETTING_UP = { ...READY_PROFILE, aiConsentAnsweredAt: null, aiEnabled: false, onboardingCompletedAt: null };
+const queuedKinds = (): string[] => listOutbox('user-1').map((op) => op.kind);
+
+test('with no setup step and no companion, Today opens after the terms and finishes onboarding once', async () => {
+  resetAuth({ profile: SETTING_UP });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  expect(await screen.findByRole('header', { name: t('today.checkin.title') })).toBeOnTheScreen();
+  expect(queuedKinds()).toEqual(['complete_onboarding']);
+  expect(currentAuth().profile?.onboardingCompletedAt).toEqual(expect.any(String));
+});
+
+test('the last step the followed modules bring finishes onboarding, whichever it is', async () => {
+  mockView.pack = episodesAndCabinet;
+  resetAuth({ profile: SETTING_UP });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  for (const [index, title] of (['onb.triggers.title', 'onb.priority.title', 'onb.meds.title'] as const).entries()) {
+    expect(await screen.findByRole('header', { name: t(title) })).toBeOnTheScreen();
+    expect(screen.getByRole('progressbar').props.accessibilityValue).toEqual({ min: 0, max: 3, now: index + 1 });
+    expect(queuedKinds()).toEqual([]);
+    await fireEvent.press(screen.getByTestId('onboarding-skip'));
+  }
+  expect(await screen.findByTestId('today-start-attack')).toBeOnTheScreen();
+  expect(queuedKinds()).toEqual(['complete_onboarding']);
+});
+
+// A stamp now would hide that condition's own steps from the build that knows it.
+test('with nothing this build knows followed, onboarding is left open', async () => {
+  mockView.pack = NOTHING_FOLLOWED;
+  resetAuth({ profile: { ...SETTING_UP, following: ['a_newer_condition'] } });
+  const app = await renderRouter('./src/app', { initialUrl: '/' });
+  expect(app.getPathname()).toBe('/today');
+  expect(tabNames()).toEqual(['Today', 'Profile']);
+  expect(queuedKinds()).toEqual([]);
+  expect(currentAuth().profile?.onboardingCompletedAt).toBeNull();
 });

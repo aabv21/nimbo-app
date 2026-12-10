@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react-native';
+import { renderHook } from '../../test/renderFollowed';
 import { usePathname } from 'expo-router';
 
 import { kvGet } from '../../lib/kv';

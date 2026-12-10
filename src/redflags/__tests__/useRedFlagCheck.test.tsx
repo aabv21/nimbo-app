@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react-native';
+import { renderHook } from '../../test/renderFollowed';
 import { getLocales } from 'expo-localization';
 
 import { READY_PROFILE, resetAuth } from '../../test/authMock';

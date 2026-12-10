@@ -19,13 +19,16 @@ import { nextRoute } from '../auth/gate';
 import { useSignOut } from '../auth/useSignOut';
 import { ReminderSync } from '../cabinet/ReminderSync';
 import { clearReminders } from '../cabinet/reminders';
-import { ConditionProvider, useCondition } from '../condition/ConditionProvider';
-import { routeAllowed } from '../condition/modules';
+import { NOTHING_FOLLOWED } from '../condition';
+import { useCondition } from '../condition/ConditionProvider';
+import { FollowedProvider } from '../condition/FollowedProvider';
+import { routeAllowed, setupSteps } from '../condition/modules';
 import { useLongAttackWatch } from '../episodes/useLongAttackWatch';
 import { useI18n } from '../i18n';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { SyncProvider } from '../lib/sync/SyncProvider';
 import { readIntroSeen } from '../onboarding/introSeen';
+import { completeOnboarding } from '../profile/profileRepository';
 import { useLanguageSync } from '../profile/useLanguageSync';
 import { PushClaimSync } from '../push/PushClaimSync';
 import { PushSync } from '../push/PushSync';
@@ -100,6 +103,19 @@ function LongAttackWatch({ userId }: { userId: string | null }): null {
   return null;
 }
 
+/** Nothing followed has a setup step, so no step ended onboarding: the first Today does. */
+function FinishOnboarding({ userId }: { userId: string }): null {
+  const { patchProfile } = useAuth();
+  useEffect(() => {
+    try {
+      patchProfile({ onboardingCompletedAt: completeOnboarding(userId) });
+    } catch {
+      // The local store refused the write: the next launch lands here again.
+    }
+  }, [userId, patchProfile]);
+  return null;
+}
+
 /** Keyed by account, so a language save on its way for one account is never taken as sent for the next. */
 function LanguageSync(): null {
   useLanguageSync();
@@ -115,7 +131,8 @@ function GatedStack(): React.JSX.Element {
   const auth = useAuth();
   const pack = useCondition();
   const { color } = useTheme();
-  const target = nextRoute(auth, { introSeen: readIntroSeen() });
+  const target = nextRoute(auth, { introSeen: readIntroSeen() }, pack);
+  const inSetup = setupSteps(pack).some((step) => target === `/welcome/${step}`);
   // Every root screen is registered through this, so the module manifest alone decides which routes a condition opens
   // (a root screen's name is its first path segment); `condition-fixture.test.tsx` walks the manifest's routes.
   const screen = (name: string, options?: ScreenOptions): React.JSX.Element => (
@@ -136,6 +153,10 @@ function GatedStack(): React.JSX.Element {
   }
   return (
     <>
+      {/* Not with nothing this build knows: a build that does still has that condition's steps to ask. */}
+      {target === '/today' && auth.userId !== null && auth.profile?.onboardingCompletedAt === null && pack !== NOTHING_FOLLOWED ? (
+        <FinishOnboarding userId={auth.userId} />
+      ) : null}
       {target === '/today' ? <LongAttackWatch userId={auth.userId} /> : null}
       {/* Gone with the signed-in tree, so a sign-out cancels the account's reminders. */}
       {target === '/today' && auth.userId !== null ? <ReminderSync userId={auth.userId} /> : null}
@@ -152,11 +173,11 @@ function GatedStack(): React.JSX.Element {
         {screen('index')}
         {/* Signed out: the intro stays registered after it is marked seen, so leaving it never unmounts it mid-step. */}
         <Stack.Protected guard={target === '/intro' || target === '/sign-in'}>{screen('(auth)')}</Stack.Protected>
-        <Stack.Protected guard={target === '/welcome/boundary' || target === '/welcome/ai-consent' || target === '/welcome/triggers'}>
+        <Stack.Protected guard={target === '/welcome/boundary' || target === '/welcome/ai-consent' || inSetup}>
           {screen('welcome')}
         </Stack.Protected>
         {/* The medications setup step adds through the cabinet form. */}
-        <Stack.Protected guard={target === '/today' || target === '/welcome/triggers'}>{screen('cabinet')}</Stack.Protected>
+        <Stack.Protected guard={target === '/today' || inSetup}>{screen('cabinet')}</Stack.Protected>
         {/* The AI consent again, only while a newer AI text awaits an onboarded user's answer (opened from the prompts). */}
         <Stack.Protected guard={target === '/today' && auth.profile !== null && needsAiReconsent(auth.profile)}>
           {screen('ai-consent')}
@@ -211,9 +232,9 @@ export default function RootLayout(): React.JSX.Element | null {
         <SyncProvider>
           <I18nProvider>
             <ThemeProvider>
-              <ConditionProvider>
+              <FollowedProvider>
                 <GatedStack />
-              </ConditionProvider>
+              </FollowedProvider>
             </ThemeProvider>
           </I18nProvider>
         </SyncProvider>

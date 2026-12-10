@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '../test/renderFollowed';
 import { useLocalSearchParams } from 'expo-router';
 
 import History from '../app/(tabs)/history';

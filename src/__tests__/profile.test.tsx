@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '../test/renderFollowed';
 import { Linking } from 'react-native';
 
 import { policyUrl } from '../account/consent';

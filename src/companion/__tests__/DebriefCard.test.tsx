@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '../../test/renderFollowed';
 import { router } from 'expo-router';
 
 import Companion from '../../app/(tabs)/companion';

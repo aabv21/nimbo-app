@@ -4,11 +4,11 @@ import { Gauge } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useAuth } from '../../auth/AuthProvider';
 import { useI18n } from '../../i18n';
 import { captureCoarseLocation } from '../../onboarding/coarseLocation';
-import { DockRow, OnboardingStep, SETUP_STEPS, dockStyles } from '../../onboarding/OnboardingStep';
-import { completeOnboarding, updateProfile } from '../../profile/profileRepository';
+import { DockRow, OnboardingStep, dockStyles } from '../../onboarding/OnboardingStep';
+import { useSetupStep } from '../../onboarding/useSetupStep';
+import { updateProfile } from '../../profile/profileRepository';
 import { Button } from '../../ui/Button';
 import { fonts, radius, space, type } from '../../ui/theme';
 import { useTheme } from '../../ui/themeContext';
@@ -16,12 +16,10 @@ import { useTheme } from '../../ui/themeContext';
 export default function LocationStep(): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
-  const { userId, patchProfile } = useAuth();
+  const step = useSetupStep('location');
   const [busy, setBusy] = useState<'allow' | 'skip' | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
 
   const finish = async (withArea: boolean): Promise<void> => {
-    setFailed(false);
     setBusy(withArea ? 'allow' : 'skip');
     try {
       if (withArea) {
@@ -29,13 +27,7 @@ export default function LocationStep(): React.JSX.Element {
         // Optional, so a failed write never holds back the finish.
         if (area !== null) await updateProfile({ coarseLocation: area });
       }
-      if (userId === null) return;
-      try {
-        patchProfile({ onboardingCompletedAt: completeOnboarding(userId) });
-      } catch {
-        // The local store refused the write: nothing was queued, so the step stays for another try.
-        setFailed(true);
-      }
+      step.advance();
     } finally {
       setBusy(undefined);
     }
@@ -43,11 +35,11 @@ export default function LocationStep(): React.JSX.Element {
 
   return (
     <OnboardingStep
-      done={SETUP_STEPS}
-      total={SETUP_STEPS}
+      done={step.done}
+      total={step.total}
       title={t('onb.loc.title')}
       lede={t('onb.loc.lede')}
-      error={failed ? t('consent.error') : undefined}
+      error={step.failed && busy === undefined ? t('consent.error') : undefined}
       dock={
         <DockRow>
           <Button

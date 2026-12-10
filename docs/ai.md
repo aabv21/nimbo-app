@@ -35,8 +35,9 @@ parsing are in `supabase/functions/_shared/companion/`, the screens in `_shared/
    nothing is sent.
 2. **The request** (`parseCompanionRequest`): 1 to 12 turns, the first and last the user's, each up to
    500 characters and 4,000 in all, plus the mode, the locale, the local day and `input`. The profile
-   (`timezone, ai_enabled, ai_consent_version`), the latest `ai` consent version and the premium check are read with
-   the caller's token: the AI off is `403 ai_off`, and an AI consent behind the latest text `403 consent_required`.
+   (`timezone, ai_enabled, ai_consent_version, following`), the latest `ai` consent version and the premium check are read
+   with the caller's token: the AI off, or nothing followed with the companion, is `403 ai_off`; nothing followed that the
+   code knows is `503`; and an AI consent behind the latest text is `403 consent_required`.
    Beside them, every message spends one screening unit (`screen`), before any model call.
 3. **The input screen** (`screenInput`), at most 8.5 s, while the notes, the open attack and the
    conversation's attack are read beside it. With the screening unit refused, or its RPC failing, it runs

@@ -284,7 +284,7 @@
       "id": "app-registry",
       "from": "app",
       "to": "registry",
-      "label": "ConditionProvider",
+      "label": "FollowedProvider",
       "fromSide": "right",
       "toSide": "top"
     },
@@ -302,7 +302,7 @@
       "items": [
         "Health data goes to nimbo.db first, each write queued",
         "Today's rows are computed here; only pressure is fetched",
-        "ConditionProvider gives every screen the condition in view"
+        "FollowedProvider gives every screen what the person follows"
       ]
     },
     {
@@ -311,7 +311,7 @@
       "items": [
         "Model calls only in companion; monitor makes none",
         "Service role: monitor, export-data, delete-account",
-        "companion and monitor resolve each user's condition"
+        "companion and monitor serve what each user follows"
       ]
     },
     {

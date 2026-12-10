@@ -20,11 +20,13 @@ with its own 401 before the function runs. The app waits at most 45 s; the funct
 The types are in `supabase/functions/_shared/companion/contract.ts` (`CompanionRequest`,
 `CompanionResponse`), which the app re-exports from `src/companion/contract.ts`; the error bodies are in the table below.
 
-Once the body parses, the function resolves the caller's condition (`deps.resolvePack`, which is `conditionInView`
-outside tests) before any profile read, quota unit or model call. A condition the registry does not know is a server
-error, never another condition's answer: `503`, logged with the stage `condition`. A condition that does not declare
-the companion, or a module the companion needs (`MODULE_NEEDS.companion`), is refused as `403 ai_off`. Neither spends
-anything. Migraine declares every module, so this check never refuses it ([Conditions and modules](architecture.md#conditions-and-modules)).
+What the caller follows comes from their profile, which the function reads beside the newest AI text, the premium read
+and the screening unit; no model is called before it is settled. The pack is `deps.resolvePack(following)`, which is
+`followedPack` outside tests. With nothing the registry knows followed, the answer is a server error, never another
+condition's: `503`, logged with the stage `condition`. Nothing followed that declares the companion, or a module the
+companion needs (`MODULE_NEEDS.companion`), is refused as `403 ai_off`. Either costs the one screening unit any refused
+request costs. Migraine declares every module, so this check never refuses it
+([Conditions and modules](architecture.md#conditions-and-modules)).
 
 ### Request
 
@@ -137,7 +139,7 @@ Every other answer has a JSON body `{ "error": … }`, and a 429 also names the 
 | 405 | `{ "error": "method_not_allowed" }` | Any method but `POST`. |
 | 413 | `{ "error": "payload_too_large" }` | A body over 64 KiB (`MAX_BODY_BYTES`), whether declared by `content-length` or counted as a chunked body streams in; the rest is not read. The contract's 4,000 characters of turns, even all escaped as `\uXXXX`, come to about 26 KB. |
 | 429 | `{ "error": "over_quota", "quota": "companion", "limit": 40 }` | Today's units of that kind are used up. `quota` is `dictation` (limit 20) when a voice message was refused first; then no companion unit was spent and typing still works. |
-| 503 | `{ "error": "unavailable" }` | The caller's condition cannot be resolved (logged with the stage `condition`, before anything is read or spent); the profile, latest consent version, context or quota read failed or timed out, Claude failed or kept asking for tools, the reply came back empty, or the request ran out of time. Units already spent stay spent. |
+| 503 | `{ "error": "unavailable" }` | Nothing the caller follows is known (logged with the stage `condition`); the profile, latest consent version, context or quota read failed or timed out, Claude failed or kept asking for tools, the reply came back empty, or the request ran out of time. Units already spent stay spent. |
 
 Examples:
 
@@ -299,10 +301,10 @@ depends only on the expected secret's length (`secretMatches`), and the job read
    `{"outcome":"receipts_failed"}` and the run goes on.
 2. **Targets.** `monitor_targets()` page by page (1000 rows, `order=user_id` so `limit`/`offset` paging is stable): onboarded users with a zone whose `terms_version` is the newest `terms` text or later, so after a terms bump every push, the overuse warnings included, stops for every user, on any build, until they accept the new terms. A failed read answers `500 { "error": "internal" }`.
    The visit order starts one place further each hour (the hours since the epoch, modulo the number of targets) and
-   wraps round, so a budget cut never falls on the same users every hour. Each target's condition is resolved once,
-   here (`deps.resolvePack`, which is `conditionInView` outside tests); one that cannot be resolved is remembered as
-   unresolved and never served as another condition. Forecast lookups start at once, in that order,
-   one per distinct cell, 4 at a time, for the users who chose `weather` and whose condition declares the signals and
+   wraps round, so a budget cut never falls on the same users every hour. What each target follows (the `following`
+   column) is resolved once, here (`deps.resolvePack`, which is `followedPack` outside tests); with nothing the registry
+   knows, the target is remembered as unresolved and never served as another condition. Forecast lookups start at once,
+   in that order, one per distinct cell, 4 at a time, for the users who chose `weather` and whose pack declares the signals and
    the modules they read; a lookup a user is waiting for goes ahead of the queued ones. The forecast pool keeps the
    largest `maxForecastAgeHours` of the registered packs that declare the signals (`packsWith`); with none, there is no
    pool and no forecast request.

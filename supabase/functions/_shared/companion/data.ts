@@ -37,12 +37,12 @@ export async function readCountedRows(caller: Caller, table: string, query: read
   return { rows, total };
 }
 
-export type Profile = { timeZone: string; aiEnabled: boolean; aiConsentVersion: string | null };
+export type Profile = { timeZone: string; aiEnabled: boolean; aiConsentVersion: string | null; following: string[] };
 
-/** The caller's `timezone`, `ai_enabled` and `ai_consent_version` only; null without a row. A missing or unknown zone reads as UTC. */
+/** The caller's `timezone`, AI consent and `following` only; null without a row. A missing or unknown zone reads as UTC. */
 export async function readProfile(caller: Caller, userId: string): Promise<Profile | null> {
   const [row] = await readRows(caller, 'profiles', [
-    ['select', 'timezone,ai_enabled,ai_consent_version'],
+    ['select', 'timezone,ai_enabled,ai_consent_version,following'],
     ['user_id', `eq.${userId}`],
   ]);
   if (row === undefined) return null;
@@ -50,6 +50,7 @@ export async function readProfile(caller: Caller, userId: string): Promise<Profi
     timeZone: zoneOrUtc(typeof row.timezone === 'string' ? row.timezone : null),
     aiEnabled: row.ai_enabled === true,
     aiConsentVersion: typeof row.ai_consent_version === 'string' ? row.ai_consent_version : null,
+    following: Array.isArray(row.following) ? row.following.filter((id) => typeof id === 'string') : [],
   };
 }
 

@@ -1,9 +1,9 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { useAuth } from '../../auth/AuthProvider';
 import { useI18n } from '../../i18n';
-import { OnboardingStep, SETUP_STEPS } from '../../onboarding/OnboardingStep';
+import { OnboardingStep } from '../../onboarding/OnboardingStep';
+import { useSetupStep } from '../../onboarding/useSetupStep';
 import type { Priority } from '../../profile/profileRepository';
 import { useProfileChange } from '../../profile/useProfileChange';
 import { Button } from '../../ui/Button';
@@ -11,15 +11,12 @@ import { ChoiceGroup } from '../../ui/ChoiceGroup';
 
 const PRIORITIES: readonly Priority[] = ['fewer', 'triggers', 'overuse', 'logging'];
 
-function next(): void {
-  router.push('/welcome/medications');
-}
-
 // The answer orders Today's sections (`todaySections`).
 export default function PriorityStep(): React.JSX.Element {
   const { t } = useI18n();
   const { profile } = useAuth();
   const { change } = useProfileChange();
+  const step = useSetupStep('priority');
   const [priority, setPriority] = useState<Priority | null>(() => profile?.priority ?? null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -27,13 +24,13 @@ export default function PriorityStep(): React.JSX.Element {
   const save = async (): Promise<void> => {
     // Nothing chosen is the same as Skip.
     if (priority === null) {
-      next();
+      step.advance();
       return;
     }
     setFailed(false);
     setSaving(true);
     try {
-      if (await change({ priority })) next();
+      if (await change({ priority })) step.advance();
       else setFailed(true);
     } finally {
       setSaving(false);
@@ -42,12 +39,12 @@ export default function PriorityStep(): React.JSX.Element {
 
   return (
     <OnboardingStep
-      done={3}
-      total={SETUP_STEPS}
-      onSkip={next}
+      done={step.done}
+      total={step.total}
+      onSkip={step.advance}
       title={t('onb.priority.title')}
       lede={t('onb.priority.lede')}
-      error={failed ? t('consent.error') : undefined}
+      error={failed || step.failed ? t('consent.error') : undefined}
       dock={
         <Button
           label={t('common.next')}

@@ -1,5 +1,5 @@
 // Its own file: the signal rows stagger once per app session, and a module registry per file is a fresh session.
-import { act, render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '../test/renderFollowed';
 import type { TestInstance } from 'test-renderer';
 
 import Today from '../app/(tabs)/today';

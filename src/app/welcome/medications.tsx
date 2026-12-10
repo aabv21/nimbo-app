@@ -8,15 +8,12 @@ import { classLabelKey } from '../../cabinet/medicationLabels';
 import { useMedications } from '../../cabinet/medicationStore';
 import type { Medication } from '../../cabinet/medicationStore';
 import { useI18n } from '../../i18n';
-import { OnboardingStep, SETUP_STEPS } from '../../onboarding/OnboardingStep';
+import { OnboardingStep } from '../../onboarding/OnboardingStep';
+import { useSetupStep } from '../../onboarding/useSetupStep';
 import { Button } from '../../ui/Button';
 import { controlHeight, fonts, space, type } from '../../ui/theme';
 import { useTheme, useTones } from '../../ui/themeContext';
 import { usePressFeedback } from '../../ui/usePressFeedback';
-
-function next(): void {
-  router.push('/welcome/notifications');
-}
 
 function Row({ medication }: { medication: Medication }): React.JSX.Element {
   const { t } = useI18n();
@@ -56,15 +53,17 @@ export default function MedicationsStep(): React.JSX.Element {
   const { color } = useTheme();
   const { userId } = useAuth();
   const medications = useMedications(userId ?? '');
+  const step = useSetupStep('medications');
 
   return (
     <OnboardingStep
-      done={4}
-      total={SETUP_STEPS}
-      onSkip={next}
+      done={step.done}
+      total={step.total}
+      onSkip={step.advance}
       title={t('onb.meds.title')}
       lede={t('onb.meds.lede')}
-      dock={<Button label={t('common.next')} onPress={next} />}
+      error={step.failed ? t('consent.error') : undefined}
+      dock={<Button label={t('common.next')} onPress={step.advance} />}
     >
       {medications.length === 0 ? null : (
         <View style={[styles.rows, { borderColor: color.border }]}>

@@ -55,6 +55,7 @@ type Target = {
   coarse_lat: number | null;
   coarse_lon: number | null;
   known_triggers: string[];
+  following: string[];
 };
 
 const target = (userId: string, overrides: Partial<Target> = {}): Target => ({
@@ -68,6 +69,7 @@ const target = (userId: string, overrides: Partial<Target> = {}): Target => ({
   coarse_lat: 4.6,
   coarse_lon: -74.1,
   known_triggers: ['weather'],
+  following: ['migraine'],
   ...overrides,
 });
 

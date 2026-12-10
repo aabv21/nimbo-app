@@ -13,7 +13,7 @@ the signup trigger. A client never inserts a row, so every client write is an up
 | Column | Type | Notes |
 | --- | --- | --- |
 | `user_id` | `uuid` | primary key, references `auth.users (id)` |
-| `condition` | `text` | `not null default 'migraine'`; check allows only `migraine`; not client-writable |
+| `following` | `text[]` | what the person follows, `not null default '{migraine}'`; check allows only registered condition ids, and no more of them than there are conditions (pinned to the registry by `scripts/__tests__/schema-parity.test.ts`); readers treat it as a set; empty is allowed until onboarding asks; not client-writable yet, since there is one condition ([what is followed](architecture.md#conditions-and-modules)) |
 | `language` | `app_language` | nullable (`en`, `es`, `pt`); null follows the device |
 | `timezone` | `text` | nullable; 1 to 64 characters; an IANA zone name, else `22023` from the `profiles_check_timezone` trigger ([the hourly monitor](#the-hourly-monitor)) |
 | `theme` | `app_theme` | `not null default 'system'` (`system`, `day`, `dark`, `dim`); `system` follows the phone between `day` and `dark` |
@@ -48,7 +48,7 @@ RLS is enabled. The migration revokes every default privilege on the table from 
 cannot be moved to another user. Update is granted on these columns only: `language`, `timezone`,
 `theme`, `reduce_motion`, `notify_start`, `notify_end`, `notify_daily_cap`, `lock_screen_detail`,
 `coarse_lat`, `coarse_lon`, `known_triggers`, `priority`, `track_period`. Updating any other column (every consent
-column and both consent versions, `condition`, `onboarding_completed_at`, `user_id`) fails with `42501`. Insert and delete are
+column and both consent versions, `following`, `onboarding_completed_at`, `user_id`) fails with `42501`. Insert and delete are
 revoked outright, so they also fail with `42501` rather than silently matching no rows.
 
 ## Signup and update triggers
@@ -67,7 +67,7 @@ Every `security definer` function sets `search_path = ''`, qualifies every name,
 | --- | --- |
 | `accept_terms(p_adult boolean, p_boundary boolean, p_health boolean, p_version text, p_locale app_language) returns void` | Raises `22023` unless the three confirmations are true, `p_locale` is set and `p_version` is a `terms` row of `consent_texts`. Raises `22023` too when the stored `terms_version` is newer than `p_version` (no downgrade) or the caller has no profile row, before any event is written. Sets `terms_version = p_version`; sets `adult_confirmed_at` and `boundary_accepted_at` to the server time when the version changes, and only where they are null within the same version, so a repeat keeps the first timestamps. Inserts one `consent_events` row (`terms`, granted) per call. |
 | `set_ai_consent(p_enabled boolean, p_version text, p_locale app_language) returns void` | Raises `22023` on a null answer or locale, a `p_version` that is not an `ai` row of `consent_texts`, a grant (`p_enabled` true) when the stored `ai_consent_version` is newer than `p_version`, or no profile row, before any event is written. A withdrawal is never refused for its version: it turns the AI off and keeps the newer stored version (`greatest`). Sets `ai_consent_answered_at` to the server time, `ai_enabled` to the answer, `ai_consent_at` to the server time when true and null when false, and `ai_consent_version = p_version` on a yes and a no. Inserts one `consent_events` row with `granted = p_enabled`. |
-| `complete_onboarding() returns void` | Raises `22023` until `boundary_accepted_at`, `ai_consent_answered_at` and `terms_version` are all set, then sets `onboarding_completed_at = coalesce(onboarding_completed_at, now())`, so a repeat keeps the first time. |
+| `complete_onboarding() returns void` | Raises `22023` until `boundary_accepted_at` and `terms_version` are set and something is followed, then sets `onboarding_completed_at = coalesce(onboarding_completed_at, now())`, so a repeat keeps the first time. |
 | `keep_alive() returns timestamptz` | `security invoker`, reads no table, answers the server time. The only function `anon` may execute; it lets a scheduled call keep a free hosted project from pausing. |
 
 Both consent functions raise `42501` when there is no signed-in user. The client never writes a
@@ -161,6 +161,13 @@ the API does not expose and no API role can use.
 `20261127120100_onboarding_profile.sql` narrows the `priority` check to the four approved values, adds `track_period`, adds the
 `known_triggers` catalog check and adds `complete_onboarding()` (see Functions). It is a separate migration
 because the profiles migration was already merged.
+
+`20261210120000_following.sql` replaces the unused `condition` column with `following`, what the person follows
+([what is followed](architecture.md#what-is-followed-on-the-phone)). `complete_onboarding()` then asks for the terms and a
+non-empty `following` instead of an AI answer: someone who follows nothing with the companion is never asked about the
+AI, and `ai_enabled` stays false until `set_ai_consent`. `monitor_targets()` returns the column, so it is dropped and
+created again with the same grants. Push this migration before the functions that read the column: the new `companion`
+and `monitor` fail on a database without it, while the ones from before it ignore it.
 
 ## Premium access
 
@@ -309,7 +316,7 @@ extension (in `extensions`; its objects live in the `net` schema) and the hourly
 | `private.is_time_zone(p text) returns boolean` | `stable`, `search_path = ''`, no client execute. True for `UTC`, `GMT` and an `Area/Location` name that `pg_timezone_names` lists, except its `posix/` and `right/` copies. Abbreviations and POSIX rules (`EST`, `EST5EDT`, `UTC+3`) are listed or parse in `AT TIME ZONE` but name no place, so they are false. Not a `CHECK`: the list changes with tzdata. Each call reads the server's zone list (about 5 ms), so a check over many rows joins `pg_timezone_names` once instead of calling it per row ([database audit](audits/database.md) DB-08). |
 | Trigger `profiles_check_timezone` | `before insert or update of timezone` on `profiles`, through `profiles_check_timezone()` (`security definer`, since clients have no usage on `private`): a zone that is not null and fails `is_time_zone` raises `22023` `timezone: not an IANA zone name`. The migration first sets every stored zone that fails the check to null, so the phone sends its zone again. The app reads `22023` as `invalid` and does not resend a refused zone until the device zone changes ([`app.md`](app.md#profile-srcprofile)). |
 | `public.push_tickets` | `ticket_id text` primary key (1 to 100 characters), `token text`, `user_id uuid` (cascade from `auth.users`), `created_at timestamptz default now()`; indexes on `created_at` (the receipts read) and `user_id` (the cascade). RLS on with no policy and every privilege revoked from `anon` and `authenticated`: only the service role touches it. |
-| `monitor_targets()` | Every profile with a zone, `onboarding_completed_at` and a `terms_version` at or after the newest `terms` text in `consent_texts` (`20261201120000_consent_enforcement.sql`), ordered by `user_id` (the function pages it with `order=user_id`, `limit` and `offset`), whatever the time: the window only decides whether to push. Columns `user_id, timezone, notify_start, notify_end, notify_daily_cap, lock_screen_detail, language, coarse_lat, coarse_lon, known_triggers`; `known_triggers` lets a run start the forecasts its users need before it reaches them. |
+| `monitor_targets()` | Every profile with a zone, `onboarding_completed_at` and a `terms_version` at or after the newest `terms` text in `consent_texts` (`20261201120000_consent_enforcement.sql`), ordered by `user_id` (the function pages it with `order=user_id`, `limit` and `offset`), whatever the time: the window only decides whether to push. Columns `user_id, timezone, notify_start, notify_end, notify_daily_cap, lock_screen_detail, language, coarse_lat, coarse_lon, known_triggers, following`; `known_triggers` lets a run start the forecasts its users need before it reaches them, and `following` (`20261210120000_following.sql`) decides which pack serves each user. |
 | `save_signals(p_user_id, p_local_date, p_signals jsonb)` | `p_signals` is `computeSignals`' list (`[{ kind, cause, causeKey, evidence }]`; not an array is `22023`). Under the user's advisory lock: upserts on `(user_id, cause_key)` setting `kind`, `cause`, `local_date`, `evidence` and `computed_at = now()` and keeping `pushed_at`, deletes the user's unpushed rows whose key is not in the set, and answers the push log `(cause_key, cause, pushed_at)`: pushed rows from the last 48 hours (the cap and the 24-hour rule), pushed rows whose key is in the set (a key is pushed once ever), and pushed quiet stretches. |
 | `claim_signal_push(p_user_id, p_cause_key, p_time_zone, p_cap, p_same_cause_hours)` | Under `pg_advisory_xact_lock(hashtextextended('signals:' \|\| user_id, 0))`, so overlapping or retried runs wait for each other, one update stamps `pushed_at = now()` only when: the zone passes `is_time_zone`, the user holds a token (as its newest holder), the key's row exists unpushed, fewer than `p_cap` rows were pushed since local midnight in `p_time_zone`, no row with the same `cause` was pushed within `p_same_cause_hours`, and, for `quiet:never`, no dated quiet stretch was pushed. Answers `(signal_id, token, language)` per token, the profile's language; no row means send nothing and nothing was stamped. |
 | `save_push_tickets(p_user_id, p_tickets jsonb)` | `[{ id, token }]` from Expo's tickets; a ticket already stored is ignored; not an array is `22023`. |

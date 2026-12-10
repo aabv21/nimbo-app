@@ -38,6 +38,8 @@ import { markDeletion } from '../../account/deletionMarker';
 import { allowUserKeys, kvGet, kvRemove, kvSet, kvUserRefused, refuseUserKeys } from '../../lib/kv';
 import { completeOp, enqueue, listOutbox } from '../../lib/outbox/outbox';
 import { clearLocalDb } from '../../test/localDbTest';
+import { ConditionProvider } from '../../condition/ConditionProvider';
+import { migraine } from '../../test/conditionFixture';
 import { nextRoute } from '../gate';
 import type { Profile } from '../../profile/profileRepository';
 import { currentUrgentCare, showUrgentCare } from '../../redflags/urgentCare';
@@ -63,6 +65,7 @@ const PROFILE: Profile = {
   trackPeriod: false,
   termsVersion: '2026-12-01',
   aiConsentVersion: null,
+  following: ['migraine'],
 };
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -245,7 +248,11 @@ test('sign-out forgets a pending urgent-care request, so the screen shows no exc
   });
 
   expect(currentUrgentCare()).toBeNull();
-  await render(<UrgentCare />);
+  await render(
+    <ConditionProvider pack={migraine}>
+      <UrgentCare />
+    </ConditionProvider>,
+  );
   expect(screen.queryByText(translate('en', 'redflag.excerpt', { text: EXCERPT }))).toBeNull();
 });
 
@@ -435,7 +442,7 @@ describe('a finish of onboarding still in the outbox', () => {
     const result = await launchWith(SETTING_UP, { ...SETTING_UP, onboardingCompletedAt: FINISHED_HERE });
 
     expect(result.current.profile?.onboardingCompletedAt).toBe(FINISHED_HERE);
-    expect(nextRoute(result.current, { introSeen: true })).toBe('/today');
+    expect(nextRoute(result.current, { introSeen: true }, migraine)).toBe('/today');
   });
 
   test('with no cached copy, the queued finish still stamps the profile', async () => {
@@ -443,7 +450,7 @@ describe('a finish of onboarding still in the outbox', () => {
     const result = await launchWith(SETTING_UP, null);
 
     expect(result.current.profile?.onboardingCompletedAt).toBe(new Date(op.createdAt).toISOString());
-    expect(nextRoute(result.current, { introSeen: true })).toBe('/today');
+    expect(nextRoute(result.current, { introSeen: true }, migraine)).toBe('/today');
   });
 
   test('once it is sent, the server stamp replaces the phone one and nothing else changes', async () => {
@@ -453,7 +460,7 @@ describe('a finish of onboarding still in the outbox', () => {
     const result = await launchWith({ ...SETTING_UP, onboardingCompletedAt: SERVER_STAMP }, { ...SETTING_UP, onboardingCompletedAt: FINISHED_HERE });
 
     expect(result.current.profile?.onboardingCompletedAt).toBe(SERVER_STAMP);
-    expect(nextRoute(result.current, { introSeen: true })).toBe('/today');
+    expect(nextRoute(result.current, { introSeen: true }, migraine)).toBe('/today');
   });
 
   test('a call sent while the read is out still leaves the stamp: the read began before the server had it', async () => {
@@ -476,7 +483,7 @@ describe('a finish of onboarding still in the outbox', () => {
     });
 
     expect(result.current.profile?.onboardingCompletedAt).toBe(FINISHED_HERE);
-    expect(nextRoute(result.current, { introSeen: true })).toBe('/today');
+    expect(nextRoute(result.current, { introSeen: true }, migraine)).toBe('/today');
   });
 
   test('without a queued finish, the server null stands', async () => {

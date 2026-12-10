@@ -1,6 +1,6 @@
-import { checkinOnly } from '../../test/conditionFixture';
+import { checkinOnly, episodesAndCabinet } from '../../test/conditionFixture';
 import { MODULE_NEEDS, packFor } from '../index';
-import { MANIFEST, routeAllowed, sectionsFor, tabsFor } from '../modules';
+import { MANIFEST, routeAllowed, sectionsFor, SETUP_ORDER, setupSteps, tabsFor } from '../modules';
 
 const migraine = packFor('migraine');
 
@@ -30,11 +30,19 @@ test('the safety path and the shell are never gated', () => {
 });
 
 // An entry point with two owners would be switched off by either one, so each has at most one.
-test('every manifest entry names a real module and no tab, route or section twice', () => {
+test('every manifest entry names a real module and no tab, route, section or setup step twice', () => {
   expect(Object.keys(MANIFEST).sort()).toEqual(Object.keys(MODULE_NEEDS).sort());
   const entries = Object.values(MANIFEST);
-  for (const part of ['tabs', 'routes', 'todaySections'] as const) {
+  for (const part of ['tabs', 'routes', 'todaySections', 'setup'] as const) {
     const all = entries.flatMap((entry) => entry[part]);
     expect(new Set(all).size).toBe(all.length);
   }
+});
+
+test('the setup steps are those of the modules the pack declares, in the order they are asked', () => {
+  // A step no module owns would be asked of everyone.
+  expect(Object.values(MANIFEST).flatMap((entry) => entry.setup).sort()).toEqual([...SETUP_ORDER].sort());
+  expect(setupSteps(migraine)).toEqual(['triggers', 'priority', 'medications', 'notifications', 'location']);
+  expect(setupSteps(episodesAndCabinet)).toEqual(['triggers', 'priority', 'medications']);
+  expect(setupSteps(checkinOnly)).toEqual([]);
 });

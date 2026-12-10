@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react-native';
+import { act, renderHook } from '../../test/renderFollowed';
 
 import { logDose } from '../../cabinet/doseStore';
 import { saveMedication } from '../../cabinet/medicationStore';

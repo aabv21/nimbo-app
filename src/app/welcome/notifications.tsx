@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -6,7 +5,8 @@ import { useAuth } from '../../auth/AuthProvider';
 import { askNotificationPermission } from '../../cabinet/reminders';
 import { formatClock } from '../../i18n/format';
 import { useI18n } from '../../i18n';
-import { DockRow, OnboardingStep, SETUP_STEPS, dockStyles } from '../../onboarding/OnboardingStep';
+import { DockRow, OnboardingStep, dockStyles } from '../../onboarding/OnboardingStep';
+import { useSetupStep } from '../../onboarding/useSetupStep';
 import { useProfileChange } from '../../profile/useProfileChange';
 import { registerPush } from '../../push/pushRegistration';
 import { Button } from '../../ui/Button';
@@ -15,10 +15,6 @@ import { controlHeight, fonts, space, type } from '../../ui/theme';
 import { useTheme } from '../../ui/themeContext';
 
 type LockChoice = 'neutral' | 'detail';
-
-function next(): void {
-  router.push('/welcome/location');
-}
 
 /** `HH:MM[:SS]` from the profile, as the clock the user reads. */
 function clockOf(time: string, locale: Parameters<typeof formatClock>[1]): string {
@@ -42,6 +38,7 @@ export default function NotificationsStep(): React.JSX.Element {
   const { color } = useTheme();
   const { profile, userId } = useAuth();
   const { change, error } = useProfileChange();
+  const step = useSetupStep('notifications');
   const [asking, setAsking] = useState(false);
 
   const allow = async (): Promise<void> => {
@@ -51,7 +48,7 @@ export default function NotificationsStep(): React.JSX.Element {
       const granted = await askNotificationPermission(locale).catch(() => false);
       // The token is stored in the background; a failure is retried at the next launch.
       if (granted && userId !== null) void registerPush(userId, locale);
-      next();
+      step.advance();
     } finally {
       setAsking(false);
     }
@@ -59,14 +56,14 @@ export default function NotificationsStep(): React.JSX.Element {
 
   return (
     <OnboardingStep
-      done={5}
-      total={SETUP_STEPS}
+      done={step.done}
+      total={step.total}
       title={t('onb.notif.title')}
       lede={t('onb.notif.lede')}
-      error={error === undefined ? undefined : t('consent.error')}
+      error={error === undefined && !step.failed ? undefined : t('consent.error')}
       dock={
         <DockRow>
-          <Button testID="notifications-not-now" variant="secondary" label={t('common.not_now')} disabled={asking} onPress={next} style={dockStyles.half} />
+          <Button testID="notifications-not-now" variant="secondary" label={t('common.not_now')} disabled={asking} onPress={step.advance} style={dockStyles.half} />
           <Button
             label={t('onb.notif.allow')}
             loading={asking}

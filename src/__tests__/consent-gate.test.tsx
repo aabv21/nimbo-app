@@ -45,7 +45,7 @@ Object.assign(reanimated, jest.requireActual<object>('../test/reanimatedMock'));
 Object.defineProperty(reanimated, '__esModule', { value: true });
 
 const t = (key: MessageKey): string => translate('en', key);
-const PENDING = { adultConfirmedAt: null, boundaryAcceptedAt: null, termsVersion: null, aiConsentAnsweredAt: null, aiEnabled: false };
+const PENDING = { adultConfirmedAt: null, boundaryAcceptedAt: null, termsVersion: null, aiConsentAnsweredAt: null, aiEnabled: false, onboardingCompletedAt: null };
 
 async function acceptBoundary(): Promise<void> {
   await fireEvent.press(screen.getByRole('checkbox', { name: t('boundary.age') }));
@@ -70,15 +70,24 @@ test('a saved boundary moves on to the AI consent even when a follow-up refresh 
   expect(currentAuth().refreshProfile).not.toHaveBeenCalled();
 });
 
-test('a saved AI answer opens the tabs', async () => {
-  resetAuth({ profile: { ...READY_PROFILE, aiConsentAnsweredAt: null, aiEnabled: false } });
-  jest.mocked(setAiConsent).mockResolvedValue({ ok: true, value: { ...READY_PROFILE, aiEnabled: false } });
+test('a saved AI answer moves on to the first setup step', async () => {
+  const consented = { ...READY_PROFILE, aiConsentAnsweredAt: null, aiEnabled: false, onboardingCompletedAt: null };
+  resetAuth({ profile: consented });
+  jest.mocked(setAiConsent).mockResolvedValue({ ok: true, value: { ...consented, aiConsentAnsweredAt: 'c' } });
   await renderRouter('./src/app', { initialUrl: '/' });
   expect(await screen.findByRole('header', { name: t('consent.title') })).toBeOnTheScreen();
 
   await fireEvent.press(screen.getByRole('button', { name: t('consent.decline') }));
-  expect(await screen.findByText('Today screen')).toBeOnTheScreen();
+  expect(await screen.findByRole('header', { name: t('onb.triggers.title') })).toBeOnTheScreen();
   expect(currentAuth().profile?.aiEnabled).toBe(false);
+});
+
+// The AI question belongs to onboarding: someone onboarded who has never answered it (they followed nothing with the
+// companion until now) is asked from Profile, never taken out of Today.
+test('an onboarded user without an AI answer opens Today', async () => {
+  resetAuth({ profile: { ...READY_PROFILE, aiConsentAnsweredAt: null, aiEnabled: false } });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  expect(await screen.findByText('Today screen')).toBeOnTheScreen();
 });
 
 test('an onboarded user with an older terms version is asked again, and accepting returns to Today with the reminders resynced', async () => {

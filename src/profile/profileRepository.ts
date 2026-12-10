@@ -1,5 +1,6 @@
 import { AI_CONSENT_VERSION, TERMS_VERSION } from '../account/consent';
 import type { Client } from '../auth/emailAuth';
+import { FOLLOWED_BEFORE_CHOICE } from '../condition';
 import { isRecord } from '../lib/guards';
 import { kvGetJson, kvRemove, kvSet } from '../lib/kv';
 import { enqueue } from '../lib/outbox/outbox';
@@ -37,6 +38,8 @@ export interface Profile {
   knownTriggers: readonly string[];
   priority: Priority | null;
   trackPeriod: boolean;
+  /** Condition ids, some perhaps unknown to this build; read through `ConditionProvider`. */
+  following: readonly string[];
 }
 
 export type EditableProfile = Pick<
@@ -57,9 +60,9 @@ export type EditableProfile = Pick<
 /** The coarse location is written but never read back, so it is not part of what `Profile` holds. */
 export type ProfileChanges = Partial<EditableProfile> & { coarseLocation?: { lat: number; lon: number } | null };
 
-/** Explicit on purpose: never `*`, so the coarse location and the condition never reach the profile cache. */
+/** Explicit on purpose: never `*`, so the coarse location never reaches the profile cache. */
 export const PROFILE_COLUMNS =
-  'language,timezone,theme,reduce_motion,notify_start,notify_end,notify_daily_cap,lock_screen_detail,adult_confirmed_at,boundary_accepted_at,ai_consent_answered_at,ai_enabled,onboarding_completed_at,known_triggers,priority,track_period,terms_version,ai_consent_version';
+  'language,timezone,theme,reduce_motion,notify_start,notify_end,notify_daily_cap,lock_screen_detail,adult_confirmed_at,boundary_accepted_at,ai_consent_answered_at,ai_enabled,onboarding_completed_at,known_triggers,priority,track_period,terms_version,ai_consent_version,following';
 
 type Row = Pick<
   Tables<'profiles'>,
@@ -81,6 +84,7 @@ type Row = Pick<
   | 'track_period'
   | 'terms_version'
   | 'ai_consent_version'
+  | 'following'
 >;
 
 // Row-level security scopes every query below to the signed-in user's own row, so none filters by id.
@@ -128,7 +132,8 @@ function isProfile(value: unknown): value is Profile {
     (v['priority'] === null || isOneOf(v['priority'], PRIORITIES)) &&
     typeof v['trackPeriod'] === 'boolean' &&
     isNullableString(v['termsVersion']) &&
-    isNullableString(v['aiConsentVersion'])
+    isNullableString(v['aiConsentVersion']) &&
+    isStringArray(v['following'])
   );
 }
 
@@ -160,6 +165,7 @@ function toProfile(row: Row): Profile | null {
     trackPeriod: row.track_period,
     termsVersion: row.terms_version,
     aiConsentVersion: row.ai_consent_version,
+    following: row.following,
   };
   return isProfile(profile) ? profile : null;
 }
@@ -177,6 +183,7 @@ function upgradeCached(value: Record<string, unknown>): Profile | null {
     trackPeriod: typeof value['trackPeriod'] === 'boolean' ? value['trackPeriod'] : false,
     termsVersion: isNullableString(value['termsVersion']) ? value['termsVersion'] : null,
     aiConsentVersion: isNullableString(value['aiConsentVersion']) ? value['aiConsentVersion'] : null,
+    following: 'following' in value ? value['following'] : FOLLOWED_BEFORE_CHOICE,
   };
   return isProfile(upgraded) ? upgraded : null;
 }
@@ -288,8 +295,8 @@ export function setAiConsent(enabled: boolean, locale: Locale, client: Client = 
 
 /**
  * Finishes onboarding on the phone first: queues `complete_onboarding` for the outbox and returns the stamp the
- * caller shows (`patchProfile`), so the gate opens Today with no network. The server refuses until both consent gates
- * are answered, which they are by the time the setup steps run; `AuthProvider` keeps the stamp while the call is queued.
+ * caller shows (`patchProfile`), so the gate opens Today with no network. The server refuses until the terms are
+ * accepted and something is followed, which they are by the time the setup steps run; `AuthProvider` keeps the stamp while the call is queued.
  */
 export function completeOnboarding(userId: string, now: Date = new Date()): string {
   enqueue(userId, 'complete_onboarding', {});
