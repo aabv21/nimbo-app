@@ -9,6 +9,7 @@ import { translate } from '../../i18n';
 import type { MessageKey, Params } from '../../i18n';
 import { localDb } from '../../lib/local/db';
 import { READY_PROFILE, resetAuth } from '../../test/authMock';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { clearLocalDb } from '../../test/localDbTest';
 import { WhatHelped } from '../WhatHelped';
 
@@ -41,7 +42,7 @@ function debriefed(day: number, helped: string[], didNotHelp: string[] = [], dos
     doseIds.set(logDose(USER, { medicationId: SUMATRIPTAN, takenAt: new Date(2026, 10, day, 9, 30), episodeId: id }), doseHelped);
   }
   endEpisode(USER, id, new Date(2026, 10, day, 12));
-  saveDebrief(USER, id, { helped, didNotHelp, triggers: [], doseHelped: Object.fromEntries(doseIds) });
+  saveDebrief(USER, id, { helped, didNotHelp, triggers: [], doseHelped: Object.fromEntries(doseIds) }, migraineEpisodes);
   return id;
 }
 
@@ -81,14 +82,14 @@ test('"Doing it now" on it calls updateEpisode with the reliefs including dark_r
   debriefed(20, ['dark_room']);
   debriefed(22, ['dark_room']);
   const id = openAttack();
-  updateEpisode(USER, id, { reliefs: ['water'] });
+  updateEpisode(USER, id, { reliefs: ['water'] }, migraineEpisodes);
   const spy = jest.spyOn(episodeStore, 'updateEpisode');
   await render(<WhatHelped episodeId={id} />);
 
   const doing = screen.getByRole('checkbox', { name: `${t('crisis.helped.doing')}, ${t('condition.reliefs.dark_room')}` });
   expect(doing).not.toBeChecked();
   await fireEvent.press(doing);
-  expect(spy).toHaveBeenCalledWith(USER, id, { reliefs: expect.arrayContaining(['dark_room', 'water']) as unknown });
+  expect(spy).toHaveBeenCalledWith(USER, id, { reliefs: expect.arrayContaining(['dark_room', 'water']) as unknown }, migraineEpisodes);
   expect(readEpisode(USER, id)?.reliefs).toEqual(['water', 'dark_room']);
   expect(screen.getByRole('checkbox', { name: `${t('crisis.helped.doing')}, ${t('condition.reliefs.dark_room')}` })).toBeChecked();
 
@@ -126,7 +127,7 @@ test('an archived medication is left out of the plan', async () => {
 
 test('with no debriefs nothing renders', async () => {
   const id = startEpisode(USER, new Date(2026, 10, 20, 9));
-  updateEpisode(USER, id, { helped: ['dark_room'] });
+  updateEpisode(USER, id, { helped: ['dark_room'] }, migraineEpisodes);
   endEpisode(USER, id, new Date(2026, 10, 20, 12));
   await render(<WhatHelped episodeId={openAttack()} />);
   expect(screen.queryByText(t('crisis.helped.title'))).toBeNull();

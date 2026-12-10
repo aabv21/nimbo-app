@@ -3,8 +3,8 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback } from 'react';
 
 import { setDoseHelpedTx } from '../cabinet/doseStore';
-import { catalogKeys, packs } from '../condition';
-import type { CatalogName } from '../condition';
+import { catalogKeys } from '../condition';
+import type { CatalogName, EpisodeSettings } from '../condition';
 import type { Json } from '../lib/database.types';
 import { checkedTime } from '../lib/local/clientTime';
 import { localDb, notifyChanged } from '../lib/local/db';
@@ -104,9 +104,9 @@ function toEpisode(row: EpisodeRow): Episode {
 export const NOTES_MAX_LENGTH = 2000;
 
 
-/** The server's `is_catalog_subset`: a key outside the pack or a repeated one is a `RangeError`. */
-function checkedKeys(values: readonly string[], catalog: CatalogName): string[] {
-  const allowed = new Set(catalogKeys(packs.migraine, catalog));
+/** The server's `is_catalog_subset`: a key outside the condition's catalog or a repeated one is a `RangeError`. */
+function checkedKeys(values: readonly string[], catalog: CatalogName, settings: EpisodeSettings): string[] {
+  const allowed = new Set(catalogKeys(settings, catalog));
   if (new Set(values).size !== values.length || values.some((value) => !allowed.has(value))) {
     throw new RangeError(`A ${catalog} key is not in the pack.`);
   }
@@ -115,9 +115,9 @@ function checkedKeys(values: readonly string[], catalog: CatalogName): string[] 
 
 /**
  * The patch as the RPC takes it (column names; `debriefed` as is), checked as the server would: a time out of range,
- * notes over `NOTES_MAX_LENGTH`, an intensity outside 0–10 or a key outside the pack is a `RangeError`.
+ * notes over `NOTES_MAX_LENGTH`, an intensity outside 0–10 or a key outside `settings`' catalogs is a `RangeError`.
  */
-function fieldsOf(patch: EpisodePatch): Record<string, Json> {
+function fieldsOf(patch: EpisodePatch, settings: EpisodeSettings): Record<string, Json> {
   if (typeof patch.notes === 'string' && patch.notes.length > NOTES_MAX_LENGTH) throw new RangeError('The notes are too long.');
   const { intensity } = patch;
   if (intensity != null && !(Number.isInteger(intensity) && intensity >= 0 && intensity <= 10)) {
@@ -127,13 +127,13 @@ function fieldsOf(patch: EpisodePatch): Record<string, Json> {
   if (patch.startedAt !== undefined) fields.started_at = new Date(checkedTime(patch.startedAt)).toISOString();
   if (patch.endedAt !== undefined) fields.ended_at = patch.endedAt === null ? null : new Date(checkedTime(patch.endedAt)).toISOString();
   if (intensity !== undefined) fields.intensity = intensity;
-  if (patch.painAreas !== undefined) fields.pain_areas = checkedKeys(patch.painAreas, 'painAreas');
-  if (patch.symptoms !== undefined) fields.symptoms = checkedKeys(patch.symptoms, 'symptoms');
-  if (patch.triggers !== undefined) fields.triggers = checkedKeys(patch.triggers, 'triggers');
-  if (patch.reliefs !== undefined) fields.reliefs = checkedKeys(patch.reliefs, 'reliefs');
+  if (patch.painAreas !== undefined) fields.pain_areas = checkedKeys(patch.painAreas, 'painAreas', settings);
+  if (patch.symptoms !== undefined) fields.symptoms = checkedKeys(patch.symptoms, 'symptoms', settings);
+  if (patch.triggers !== undefined) fields.triggers = checkedKeys(patch.triggers, 'triggers', settings);
+  if (patch.reliefs !== undefined) fields.reliefs = checkedKeys(patch.reliefs, 'reliefs', settings);
   if (patch.notes !== undefined) fields.notes = patch.notes;
-  if (patch.helped !== undefined) fields.helped = checkedKeys(patch.helped, 'reliefs');
-  if (patch.didNotHelp !== undefined) fields.did_not_help = checkedKeys(patch.didNotHelp, 'reliefs');
+  if (patch.helped !== undefined) fields.helped = checkedKeys(patch.helped, 'reliefs', settings);
+  if (patch.didNotHelp !== undefined) fields.did_not_help = checkedKeys(patch.didNotHelp, 'reliefs', settings);
   if (patch.debriefed !== undefined) fields.debriefed = patch.debriefed;
   return fields;
 }
@@ -191,8 +191,8 @@ export function startEpisode(userId: string, now: Date = new Date()): EpisodeId 
  * takes them). A value `fieldsOf` refuses or an end before the start is a `RangeError` and nothing is written:
  * the server would refuse the whole patch for good. Assumes an open transaction; a missing or foreign id is a no-op.
  */
-export function updateEpisodeTx(userId: string, id: EpisodeId, patch: EpisodePatch): void {
-  const fields = fieldsOf(patch);
+export function updateEpisodeTx(userId: string, id: EpisodeId, patch: EpisodePatch, settings: EpisodeSettings): void {
+  const fields = fieldsOf(patch, settings);
   if (Object.keys(fields).length === 0) return;
   const db = localDb();
   const row = db.getFirstSync<{ started_at: string; ended_at: string | null; debriefed_at: string | null }>(
@@ -217,9 +217,9 @@ export function updateEpisodeTx(userId: string, id: EpisodeId, patch: EpisodePat
   enqueue(userId, 'update_episode', { p_id: id, p_fields: fields });
 }
 
-export function updateEpisode(userId: string, id: EpisodeId, patch: EpisodePatch): void {
+export function updateEpisode(userId: string, id: EpisodeId, patch: EpisodePatch, settings: EpisodeSettings): void {
   localDb().withTransactionSync(() => {
-    updateEpisodeTx(userId, id, patch);
+    updateEpisodeTx(userId, id, patch, settings);
   });
 }
 
@@ -249,11 +249,11 @@ export function endEpisode(userId: string, id: EpisodeId, endedAt: Date): void {
  * phone is a no-op, as the server's `on conflict (id) do nothing` is). `fieldsOf`'s `RangeError`s apply, plus an end
  * before the start and an open attack (`endedAt` null) while another is open. Assumes an open transaction.
  */
-export function logEpisodeTx(userId: string, id: EpisodeId, input: EpisodeInput): void {
+export function logEpisodeTx(userId: string, id: EpisodeId, input: EpisodeInput, settings: EpisodeSettings): void {
   const { startedAt, endedAt, source, ...rest } = input;
   const start = checkedTime(startedAt);
   if (endedAt !== null && checkedTime(endedAt) < start) throw new RangeError('An attack cannot end before it started.');
-  const fields = fieldsOf(rest);
+  const fields = fieldsOf(rest, settings);
   const db = localDb();
   if (db.getFirstSync('SELECT id FROM episodes WHERE id = ? AND user_id = ?;', [id, userId]) !== null) return;
   if (endedAt === null && readOpenEpisode(userId) !== null) throw new RangeError('An attack is already open.');
@@ -275,9 +275,9 @@ export function logEpisodeTx(userId: string, id: EpisodeId, input: EpisodeInput)
   });
 }
 
-export function logEpisode(userId: string, id: EpisodeId, input: EpisodeInput): void {
+export function logEpisode(userId: string, id: EpisodeId, input: EpisodeInput, settings: EpisodeSettings): void {
   localDb().withTransactionSync(() => {
-    logEpisodeTx(userId, id, input);
+    logEpisodeTx(userId, id, input, settings);
   });
 }
 
@@ -285,8 +285,8 @@ export function logEpisode(userId: string, id: EpisodeId, input: EpisodeInput): 
  * The day-after answers: the reliefs, the triggers added to those already logged, `debriefed: true` and whether each
  * dose helped, all or nothing. Assumes an open transaction; another user's attack is a no-op.
  */
-export function saveDebriefTx(userId: string, episodeId: EpisodeId, answers: DebriefAnswers): void {
-  const added = checkedKeys([...new Set(answers.triggers)], 'triggers');
+export function saveDebriefTx(userId: string, episodeId: EpisodeId, answers: DebriefAnswers, settings: EpisodeSettings): void {
+  const added = checkedKeys([...new Set(answers.triggers)], 'triggers', settings);
   const row = localDb().getFirstSync<{ triggers: string }>('SELECT triggers FROM episodes WHERE id = ? AND user_id = ?;', [
     episodeId,
     userId,
@@ -297,13 +297,13 @@ export function saveDebriefTx(userId: string, episodeId: EpisodeId, answers: Deb
     didNotHelp: answers.didNotHelp,
     triggers: [...new Set([...keys(row.triggers), ...added])],
     debriefed: true,
-  });
+  }, settings);
   for (const [doseId, helped] of Object.entries(answers.doseHelped)) setDoseHelpedTx(userId, doseId, helped);
 }
 
-export function saveDebrief(userId: string, episodeId: EpisodeId, answers: DebriefAnswers): void {
+export function saveDebrief(userId: string, episodeId: EpisodeId, answers: DebriefAnswers, settings: EpisodeSettings): void {
   localDb().withTransactionSync(() => {
-    saveDebriefTx(userId, episodeId, answers);
+    saveDebriefTx(userId, episodeId, answers, settings);
   });
 }
 

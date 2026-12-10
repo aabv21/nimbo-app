@@ -17,6 +17,7 @@ import { kvGet } from '../lib/kv';
 import { localDate } from '../lib/localDate';
 import { listOutbox } from '../lib/outbox/outbox';
 import { READY_PROFILE, resetAuth } from '../test/authMock';
+import { migraineEpisodes } from '../test/conditionFixture';
 import { clearLocalDb } from '../test/localDbTest';
 
 jest.mock('expo-sqlite', () => require('../test/sqliteNode'));
@@ -121,7 +122,7 @@ test('an open attack shows its running time, this attack and the way back to it'
 
 test('this attack shows once it holds an intensity', async () => {
   const id = startEpisode('user-1', new Date(2026, 10, 26, 9, 0));
-  updateEpisode('user-1', id, { intensity: 7 });
+  updateEpisode('user-1', id, { intensity: 7 }, migraineEpisodes);
   await render(<Today />);
 
   expect(screen.getByRole('header', { name: t('today.attack.title') })).toBeOnTheScreen();

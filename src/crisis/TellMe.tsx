@@ -18,6 +18,7 @@ import { DraftCard } from '../companion/DraftCard';
 import { DraftEditor } from '../companion/DraftEditor';
 import { ReplacedReply } from '../companion/MessageList';
 import { replaceDraft, useCompanion } from '../companion/useCompanion';
+import { useModule } from '../condition/ConditionProvider';
 import { NOTES_MAX_LENGTH, readEpisode, updateEpisode, useEpisodes } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
 import { useRedFlagCheck } from '../redflags/useRedFlagCheck';
@@ -85,6 +86,7 @@ export function useTellMe(episodeId: string): TellMeState {
   const companion = useCompanion('crisis', { episodeId });
   const { send, confirm: confirmDraft, messages, state, dictationOver } = companion;
   const check = useRedFlagCheck();
+  const settings = useModule('episodes');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [listening, setListening] = useState(false);
   const [problem, setProblem] = useState<DictationProblem | null>(null);
@@ -106,8 +108,8 @@ export function useTellMe(episodeId: string): TellMeState {
   const saveNote = useCallback(
     (text: string, asked: number | null = null) => {
       const episode = readEpisode(user, episodeId);
-      // Deleted on another phone meanwhile: nothing to write to, and the user is told so.
-      if (episode === null) {
+      // Deleted on another phone meanwhile (or no attacks in this condition): nothing to write to, and the user is told so.
+      if (episode === null || settings === null) {
         setPhase({ kind: 'note', key: 'crisis.tell.gone' });
         return;
       }
@@ -117,7 +119,7 @@ export function useTellMe(episodeId: string): TellMeState {
         return;
       }
       try {
-        updateEpisode(user, episodeId, { notes: appended.notes });
+        updateEpisode(user, episodeId, { notes: appended.notes }, settings);
       } catch {
         // `appendToNotes` keeps the length in range, so this is some other refusal; it never reaches the press.
         setPhase({ kind: 'note', key: 'error.generic' });
@@ -126,7 +128,7 @@ export function useTellMe(episodeId: string): TellMeState {
       if (asked !== null) updateMessage(user, asked, { status: 'noted' });
       setPhase({ kind: 'note', key: appended.cut ? 'crisis.tell.saved_cut' : 'crisis.tell.saved_note' });
     },
-    [user, episodeId],
+    [user, episodeId, settings],
   );
 
   const onHeard = useCallback(

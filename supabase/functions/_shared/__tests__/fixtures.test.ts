@@ -1,9 +1,11 @@
 /** @jest-environment node */
 // The insight and signal fixtures assume exactly the pack's values, so a drift fails here first.
-import { packs } from '../condition/index.ts';
+import { hasModules, packFor } from '../condition/index.ts';
 import { readCases } from './cases.ts';
 
-const pack = packs.migraine;
+const migraine = packFor('migraine');
+if (!hasModules(migraine, 'checkin', 'insights', 'signals', 'overuse')) throw new Error('migraine declares the modules the fixtures copy');
+const pack = migraine;
 const insights = readCases<{ id: string }>('insights-cases.json');
 const signals = readCases<{ id: string }>('signals-cases.json');
 
@@ -17,22 +19,22 @@ test.each([
 
 test("insights-cases.json's pack is the pack's slice", () => {
   expect(insights.pack).toEqual({
-    sleepBandHours: pack.sleepBandHours,
+    sleepBandHours: pack.modules.checkin.sleepBandHours,
     dayStartHour: pack.dayStartHour,
-    insights: pack.insights,
+    insights: pack.modules.insights,
   });
 });
 
 test("signals-cases.json's pack matches the pack's slice, overuse under the pack's names", () => {
   expect(signals.pack).toEqual({
-    sleepBandHours: pack.sleepBandHours,
+    sleepBandHours: pack.modules.checkin.sleepBandHours,
     dayStartHour: pack.dayStartHour,
-    signals: pack.signals,
+    signals: pack.modules.signals,
     push: pack.push,
     overuse: {
-      limits: pack.overuseDayLimits,
-      warnRatio: pack.overuseWarnRatio,
-      combinedLimit: pack.combinedClassDayLimit,
+      limits: pack.modules.overuse.overuseDayLimits,
+      warnRatio: pack.modules.overuse.overuseWarnRatio,
+      combinedLimit: pack.modules.overuse.combinedClassDayLimit,
     },
   });
 });

@@ -1,7 +1,7 @@
 // The hourly monitor, called by the pg_cron job through pg_net with the Vault secret (docs/api.md#monitor): reads
 // Expo's receipts, then computes, stores and maybe pushes every target's signals. Logs carry only outcome words and counts.
 
-import { localDateIn, packs } from '../_shared/condition/index.ts';
+import { hasModules, localDateIn, packFor } from '../_shared/condition/index.ts';
 import type { MonitorSecretEnv, PushEnv, SupabaseEnv, WeatherEnv } from '../_shared/env.ts';
 import { isRecord, UUID } from '../_shared/guards.ts';
 import { fetchWithDeadline, reply, secretMatches } from '../_shared/http.ts';
@@ -76,7 +76,9 @@ type Claimed = { signal_id: string; token: string; language: string | null };
 const PAGE = 1000;
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-const pack = packs.migraine;
+const migraine = packFor('migraine');
+if (!hasModules(migraine, 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin')) throw new Error('the monitor reads the signal rules');
+const pack = migraine;
 
 const isNumberOrNull = (value: unknown): value is number | null => value === null || (typeof value === 'number' && Number.isFinite(value));
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -234,7 +236,7 @@ async function evaluate(target: Target, run: Run): Promise<void> {
   const { deps, clock, counts } = run;
   const now = new Date(clock());
   const timeZone = target.timezone;
-  const since = new Date(now.getTime() - pack.insights.windowDays * DAY_MS).toISOString();
+  const since = new Date(now.getTime() - pack.modules.insights.windowDays * DAY_MS).toISOString();
   const inputs = parseRecordInputs(await rpc(deps, 'record_inputs', { p_user_id: target.user_id, p_since: since }));
   if (inputs === null) throw new UpstreamError('record_inputs: unexpected shape');
 
@@ -283,7 +285,7 @@ async function evaluate(target: Target, run: Run): Promise<void> {
   const quiet = quietDaysOf(signal, user, now, pack) ?? undefined;
   const messages: PushMessage[] = claimed.map((row) => ({
     to: row.token,
-    ...signalPushCopy(signal, pushLanguageOf(row.language), target.lock_screen_detail, quiet),
+    ...signalPushCopy(signal, pushLanguageOf(row.language), target.lock_screen_detail, pack.modules.signals, quiet),
     data: { url: '/today' },
   }));
   const result = await sendPushes(deps.env, deps.fetch, messages);
@@ -339,7 +341,7 @@ export async function handleMonitor(request: Request, deps: MonitorDeps): Promis
     if (url.startsWith(`${deps.env.openMeteoUrl}/`)) counts.weather_fetches += 1;
     return deps.fetch(input, init);
   };
-  const maxAgeHours = pack.signals.pressure.maxForecastAgeHours;
+  const maxAgeHours = pack.modules.signals.pressure.maxForecastAgeHours;
   const forecasts = forecastPool((cell) => pressureFor(cell, maxAgeHours, { env: deps.env, fetch: weatherFetch, now: clock }));
   const run: Run = { deps, clock, start, forecasts, counts };
 

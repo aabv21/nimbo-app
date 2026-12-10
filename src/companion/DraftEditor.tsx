@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLEEP_BANDS, STRESS_LEVELS } from '../checkin/CheckinCard';
 import { Chip } from '../checkin/Chip';
-import { packs } from '../condition';
+import { useModule } from '../condition/ConditionProvider';
 import { IntensityScale } from '../crisis/IntensityScale';
 import { DateTimeField } from '../history/DateTimeField';
 import { useI18n } from '../i18n';
@@ -64,6 +64,7 @@ function KeyChips({ items, title, selected, onChange }: KeyChipsProps): React.JS
 function EpisodeFields({ draft, onChange }: { draft: EpisodeDraft; onChange: (draft: EpisodeDraft) => void }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
+  const settings = useModule('episodes');
   const unsaid = t('draft.v.unsaid');
   const endBeforeStart = draft.startedAt !== null && draft.endedAt !== null && new Date(draft.endedAt) < new Date(draft.startedAt);
   return (
@@ -96,9 +97,9 @@ function EpisodeFields({ draft, onChange }: { draft: EpisodeDraft; onChange: (dr
           }}
         />
       </View>
-      <KeyChips items={packs.migraine.triggers} title={t('draft.k.trigger')} selected={draft.triggers} onChange={(triggers) => { onChange({ ...draft, triggers }); }} />
+      <KeyChips items={settings?.triggers ?? []} title={t('draft.k.trigger')} selected={draft.triggers} onChange={(triggers) => { onChange({ ...draft, triggers }); }} />
       <KeyChips
-        items={packs.migraine.reliefs}
+        items={settings?.reliefs ?? []}
         title={t('draft.k.helped')}
         selected={draft.helped}
         onChange={(helped) => {

@@ -18,6 +18,7 @@ import { nextRoute } from '../auth/gate';
 import { useSignOut } from '../auth/useSignOut';
 import { ReminderSync } from '../cabinet/ReminderSync';
 import { clearReminders } from '../cabinet/reminders';
+import { ConditionProvider } from '../condition/ConditionProvider';
 import { useLongAttackWatch } from '../episodes/useLongAttackWatch';
 import { useI18n } from '../i18n';
 import { I18nProvider } from '../i18n/I18nProvider';
@@ -201,7 +202,9 @@ export default function RootLayout(): React.JSX.Element | null {
         <SyncProvider>
           <I18nProvider>
             <ThemeProvider>
-              <GatedStack />
+              <ConditionProvider>
+                <GatedStack />
+              </ConditionProvider>
             </ThemeProvider>
           </I18nProvider>
         </SyncProvider>

@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { useModule } from '../condition/ConditionProvider';
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
 import { formatClock, formatDuration, minutesBetween } from '../i18n/format';
@@ -27,6 +28,7 @@ export const EpisodeRow = memo(function EpisodeRow({ episode, now, onPress }: Ep
   const { color } = useTheme();
   const tones = useTones();
   const { scaleStyle, pressedStyle, onPressIn, onPressOut } = usePressFeedback();
+  const settings = useModule('episodes');
 
   const start = new Date(episode.startedAt);
   const end = episode.endedAt === null ? null : new Date(episode.endedAt);
@@ -37,8 +39,8 @@ export const EpisodeRow = memo(function EpisodeRow({ episode, now, onPress }: Ep
       ? `${time}, ${duration}`
       : t('history.row.sub', { time, duration, intensity: episode.intensity });
   const tags = [
-    ...episode.triggers.map((key) => catalogLabelKey('triggers', key)),
-    ...episode.symptoms.map((key) => catalogLabelKey('symptoms', key)),
+    ...episode.triggers.map((key) => catalogLabelKey('triggers', key, settings)),
+    ...episode.symptoms.map((key) => catalogLabelKey('symptoms', key, settings)),
   ]
     .flatMap((key) => (key === null ? [] : [t(key)]))
     .slice(0, MAX_TAGS)

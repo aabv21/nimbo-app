@@ -6,6 +6,7 @@ import Animated from 'react-native-reanimated';
 
 import { useAuth } from '../../auth/AuthProvider';
 import { useDoses } from '../../cabinet/doseStore';
+import { useModule } from '../../condition/ConditionProvider';
 import { useMinuteClock } from '../../crisis/useMinuteClock';
 import { useEpisodes } from '../../episodes/episodeStore';
 import { EMPTY_FILTER, filterEpisodes } from '../../history/filterEpisodes';
@@ -82,6 +83,7 @@ function HistoryBody({ userId }: { userId: string }): React.JSX.Element {
   const bottomInset = useTabBarInset();
   const now = useMinuteClock();
   const episodes = useEpisodes(userId);
+  const settings = useModule('episodes');
   const doses = useDoses(userId);
 
   const { filter: param } = useLocalSearchParams<{ filter?: string }>();
@@ -100,8 +102,8 @@ function HistoryBody({ userId }: { userId: string }): React.JSX.Element {
   }
 
   const shown = useMemo(
-    () => filterEpisodes(episodes, doses, filter, now, (key) => t(key as MessageKey)),
-    [episodes, doses, filter, now, t],
+    () => (settings === null ? [] : filterEpisodes(episodes, doses, filter, now, (key) => t(key as MessageKey), settings)),
+    [episodes, doses, filter, now, t, settings],
   );
 
   const header = (

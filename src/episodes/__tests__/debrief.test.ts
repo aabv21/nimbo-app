@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react-native';
 import { logDose, logDoseTx, setDoseHelped, useDoses } from '../../cabinet/doseStore';
 import { localDb } from '../../lib/local/db';
 import { listOutbox } from '../../lib/outbox/outbox';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { clearLocalDb } from '../../test/localDbTest';
 import { logEpisode, logEpisodeTx, saveDebrief, startEpisode, updateEpisode, useEpisode } from '../episodeStore';
 
@@ -29,7 +30,7 @@ afterEach(() => {
 /** A finished attack with a trigger already logged and two doses taken during it. */
 function finishedAttack(): { id: string; doses: [string, string] } {
   const id = startEpisode('user-a', new Date('2026-11-26T10:00:00Z'));
-  updateEpisode('user-a', id, { triggers: ['stress'], endedAt: '2026-11-26T14:00:00Z' });
+  updateEpisode('user-a', id, { triggers: ['stress'], endedAt: '2026-11-26T14:00:00Z' }, migraineEpisodes);
   const first = logDose('user-a', { medicationId: MEDICATION, takenAt: new Date('2026-11-26T10:30:00Z'), episodeId: id });
   const second = logDose('user-a', { medicationId: MEDICATION, takenAt: new Date('2026-11-26T12:30:00Z'), episodeId: id });
   return { id, doses: [first, second] };
@@ -52,7 +53,7 @@ describe('saveDebrief', () => {
       didNotHelp: ['caffeine'],
       triggers: ['short_sleep', 'stress'],
       doseHelped: { [doses[0]]: true, [doses[1]]: false },
-    });
+    }, migraineEpisodes);
 
     expect(transaction).toHaveBeenCalledTimes(1);
     transaction.mockRestore();
@@ -71,7 +72,7 @@ describe('saveDebrief', () => {
 
   test('the mirror shows the answers before any sync', async () => {
     const { id, doses } = finishedAttack();
-    saveDebrief('user-a', id, { helped: ['dark_room'], didNotHelp: [], triggers: [], doseHelped: { [doses[0]]: true } });
+    saveDebrief('user-a', id, { helped: ['dark_room'], didNotHelp: [], triggers: [], doseHelped: { [doses[0]]: true } }, migraineEpisodes);
 
     const episode = (await renderHook(() => useEpisode('user-a', id))).result.current;
     expect(episode).toEqual(
@@ -86,10 +87,10 @@ describe('saveDebrief', () => {
     const before = listOutbox('user-a').length;
 
     expect(() => {
-      saveDebrief('user-a', id, { helped: ['bogus'], didNotHelp: [], triggers: [], doseHelped: { [doses[0]]: true } });
+      saveDebrief('user-a', id, { helped: ['bogus'], didNotHelp: [], triggers: [], doseHelped: { [doses[0]]: true } }, migraineEpisodes);
     }).toThrow(RangeError);
     expect(() => {
-      saveDebrief('user-a', id, { helped: [], didNotHelp: [], triggers: ['not_a_trigger'], doseHelped: { [doses[0]]: true } });
+      saveDebrief('user-a', id, { helped: [], didNotHelp: [], triggers: ['not_a_trigger'], doseHelped: { [doses[0]]: true } }, migraineEpisodes);
     }).toThrow(RangeError);
 
     expect(listOutbox('user-a')).toHaveLength(before);
@@ -99,9 +100,9 @@ describe('saveDebrief', () => {
 
   test('a repeated debrief keeps the first time, as the server does', () => {
     const { id } = finishedAttack();
-    saveDebrief('user-a', id, { helped: ['sleep'], didNotHelp: [], triggers: [], doseHelped: {} });
+    saveDebrief('user-a', id, { helped: ['sleep'], didNotHelp: [], triggers: [], doseHelped: {} }, migraineEpisodes);
     jest.setSystemTime(new Date('2026-11-27T19:00:00Z'));
-    saveDebrief('user-a', id, { helped: ['water'], didNotHelp: [], triggers: [], doseHelped: {} });
+    saveDebrief('user-a', id, { helped: ['water'], didNotHelp: [], triggers: [], doseHelped: {} }, migraineEpisodes);
 
     expect(localDb().getFirstSync('SELECT helped, debriefed_at FROM episodes WHERE id = ?;', [id])).toEqual({
       helped: '["water"]',
@@ -111,7 +112,7 @@ describe('saveDebrief', () => {
 
   test('another user’s attack is a no-op', () => {
     const { id } = finishedAttack();
-    saveDebrief('user-b', id, { helped: ['sleep'], didNotHelp: [], triggers: [], doseHelped: {} });
+    saveDebrief('user-b', id, { helped: ['sleep'], didNotHelp: [], triggers: [], doseHelped: {} }, migraineEpisodes);
     expect(listOutbox('user-b')).toEqual([]);
   });
 });
@@ -126,7 +127,7 @@ describe('logEpisode', () => {
       source: 'chat',
       intensity: 6,
       symptoms: ['nausea'],
-    });
+    }, migraineEpisodes);
 
     expect(opsAfter(0)).toEqual([
       {
@@ -146,7 +147,7 @@ describe('logEpisode', () => {
     const open = startEpisode('user-a', new Date('2026-11-27T17:00:00Z'));
 
     expect(() => {
-      logEpisode('user-a', ID, { startedAt: '2026-11-27T17:30:00.000Z', endedAt: null, source: 'chat' });
+      logEpisode('user-a', ID, { startedAt: '2026-11-27T17:30:00.000Z', endedAt: null, source: 'chat' }, migraineEpisodes);
     }).toThrow(RangeError);
 
     expect(localDb().getAllSync<{ id: string }>('SELECT id FROM episodes;').map((row) => row.id)).toEqual([open]);
@@ -155,21 +156,21 @@ describe('logEpisode', () => {
 
   test('the Wave 2 rules hold: a time an hour ahead, an end before the start or a bad key is a RangeError', () => {
     expect(() => {
-      logEpisode('user-a', ID, { startedAt: '2026-11-27T19:00:00.000Z', endedAt: null, source: 'voice' });
+      logEpisode('user-a', ID, { startedAt: '2026-11-27T19:00:00.000Z', endedAt: null, source: 'voice' }, migraineEpisodes);
     }).toThrow(RangeError);
     expect(() => {
-      logEpisode('user-a', ID, { startedAt: '2026-11-26T10:00:00.000Z', endedAt: '2026-11-26T09:00:00.000Z', source: 'chat' });
+      logEpisode('user-a', ID, { startedAt: '2026-11-26T10:00:00.000Z', endedAt: '2026-11-26T09:00:00.000Z', source: 'chat' }, migraineEpisodes);
     }).toThrow(RangeError);
     expect(() => {
-      logEpisode('user-a', ID, { startedAt: '2026-11-26T10:00:00.000Z', endedAt: null, source: 'chat', triggers: ['bogus'] });
+      logEpisode('user-a', ID, { startedAt: '2026-11-26T10:00:00.000Z', endedAt: null, source: 'chat', triggers: ['bogus'] }, migraineEpisodes);
     }).toThrow(RangeError);
     expect(listOutbox('user-a')).toEqual([]);
   });
 
   test('the same id twice is logged once, as the server’s `on conflict do nothing` does', () => {
     const input = { startedAt: '2026-11-26T10:00:00.000Z', endedAt: '2026-11-26T11:00:00.000Z', source: 'chat' } as const;
-    logEpisode('user-a', ID, input);
-    logEpisode('user-a', ID, input);
+    logEpisode('user-a', ID, input, migraineEpisodes);
+    logEpisode('user-a', ID, input, migraineEpisodes);
     expect(listOutbox('user-a')).toHaveLength(1);
   });
 });
@@ -177,10 +178,10 @@ describe('logEpisode', () => {
 describe('the single writers', () => {
   test('updateEpisode with debriefed false clears debriefedAt and sends debriefed false', async () => {
     const { id } = finishedAttack();
-    updateEpisode('user-a', id, { debriefed: true });
+    updateEpisode('user-a', id, { debriefed: true }, migraineEpisodes);
     expect((await renderHook(() => useEpisode('user-a', id))).result.current?.debriefedAt).toBe(NOW.toISOString());
 
-    updateEpisode('user-a', id, { debriefed: false });
+    updateEpisode('user-a', id, { debriefed: false }, migraineEpisodes);
 
     expect((await renderHook(() => useEpisode('user-a', id))).result.current?.debriefedAt).toBeNull();
     expect(listOutbox('user-a').at(-1)?.args).toEqual({ p_id: id, p_fields: { debriefed: false } });
@@ -224,7 +225,7 @@ describe('the single writers', () => {
     const id = '00000000-0000-4000-8000-0000000000e8';
     expect(() => {
       localDb().withTransactionSync(() => {
-        logEpisodeTx('user-a', id, { startedAt: '2026-11-27T16:00:00.000Z', endedAt: '2026-11-27T17:00:00.000Z', source: 'chat' });
+        logEpisodeTx('user-a', id, { startedAt: '2026-11-27T16:00:00.000Z', endedAt: '2026-11-27T17:00:00.000Z', source: 'chat' }, migraineEpisodes);
         logDoseTx('user-a', { medicationId: MEDICATION, takenAt: new Date('2026-11-27T19:00:00Z'), episodeId: id });
       });
     }).toThrow(RangeError);

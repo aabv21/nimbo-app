@@ -7,7 +7,7 @@ import { buildCompanionRequest, COMPANION_EFFORT, COMPANION_MAX_TOKENS, type Pro
 import { createRefs } from '../_shared/companion/refs.ts';
 import { runTool, type ToolEnv, type ToolOutcome } from '../_shared/companion/tools.ts';
 import { completeSentences, extractCitations, firstSentences, parseStep, sanitizeReply } from '../_shared/companion/turns.ts';
-import { packs } from '../_shared/condition/index.ts';
+import { hasModules, packFor } from '../_shared/condition/index.ts';
 import type { ClaudeEnv, JevEnv, SupabaseEnv } from '../_shared/env.ts';
 import { bodyProblemReply, callerOf, readJsonCapped, reply } from '../_shared/http.ts';
 import { FALLBACK_BETA, runClaude } from '../_shared/models.ts';
@@ -62,7 +62,11 @@ export type CompanionDeps = {
   limits?: { free: Limits; premium: Limits; screen: number };
 };
 
-const pack = packs.migraine;
+const migraine = packFor('migraine');
+if (!hasModules(migraine, 'episodes', 'cabinet', 'overuse', 'checkin', 'insights', 'signals', 'companion')) {
+  throw new Error('the companion reads every module');
+}
+const pack = migraine;
 
 /** The phone's zone when the runtime knows it, else null: an unknown one is ignored, so older builds keep working. */
 export function requestZone(timeZone: string | undefined): string | null {

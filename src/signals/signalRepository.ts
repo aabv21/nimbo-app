@@ -2,7 +2,7 @@
 // kept per user for an offline view; the sign-out cleanup in `SyncProvider` removes the copy.
 import type { Client } from '../auth/emailAuth';
 import { currentUserId } from '../auth/currentUser';
-import { packs } from '../condition';
+import type { SignalsPack } from '../condition';
 import { kvGetJson, kvRemove, kvSet } from '../lib/kv';
 import { supabase } from '../lib/supabase';
 import { freshPressureFromRow } from './index';
@@ -10,7 +10,6 @@ import type { Signal } from './index';
 
 // Row-level security scopes the read to the signed-in user's own rows.
 const COLUMNS = 'kind,cause,cause_key,evidence,computed_at';
-const pack = packs.migraine;
 
 interface Cached {
   localDate: string;
@@ -34,8 +33,8 @@ export function readCachedPressure(userId: string, localDate: string): unknown {
   return cached === null || cached.localDate !== localDate ? null : cached.row;
 }
 
-/** The stored row as a pressure signal while its forecast is fresh at `now`; null otherwise. */
-export function freshPressure(row: unknown, now: Date): Signal | null {
+/** The stored row as a pressure signal while its forecast is fresh at `now` by `pack`'s age limit; null otherwise. */
+export function freshPressure(row: unknown, now: Date, pack: SignalsPack): Signal | null {
   return freshPressureFromRow(row, now, pack);
 }
 

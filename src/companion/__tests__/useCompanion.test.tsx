@@ -4,6 +4,7 @@ import { kvRemove } from '../../lib/kv';
 import { localDb, purgeUser } from '../../lib/local/db';
 import { listOutbox } from '../../lib/outbox/outbox';
 import { showUrgentCare } from '../../redflags/urgentCare';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { clearLocalDb } from '../../test/localDbTest';
 import { applyDraft } from '../applyDraft';
 import { appendMessage, readChat } from '../chatStore';
@@ -179,8 +180,8 @@ describe('confirm', () => {
       hook.result.current.confirm(typed, 'd1');
       hook.result.current.confirm(spoken, 'd2');
     });
-    expect(applyDraft).toHaveBeenNthCalledWith(1, USER, expect.objectContaining({ ref: 'd1' }), expect.anything(), 'chat');
-    expect(applyDraft).toHaveBeenNthCalledWith(2, USER, expect.objectContaining({ ref: 'd2' }), expect.anything(), 'voice');
+    expect(applyDraft).toHaveBeenNthCalledWith(1, USER, expect.objectContaining({ ref: 'd1' }), expect.anything(), 'chat', migraineEpisodes);
+    expect(applyDraft).toHaveBeenNthCalledWith(2, USER, expect.objectContaining({ ref: 'd2' }), expect.anything(), 'voice', migraineEpisodes);
     expect(localDb().getAllSync("SELECT source FROM episodes ORDER BY source;")).toEqual([{ source: 'chat' }, { source: 'voice' }]);
   });
 
@@ -394,7 +395,7 @@ describe('send', () => {
     await act(() => {
       hook.result.current.confirm(reply?.id ?? -1, 'd1');
     });
-    expect(applyDraft).toHaveBeenLastCalledWith(USER, expect.objectContaining({ ref: 'd1' }), expect.anything(), 'voice');
+    expect(applyDraft).toHaveBeenLastCalledWith(USER, expect.objectContaining({ ref: 'd1' }), expect.anything(), 'voice', migraineEpisodes);
   });
 
   test('send stores the input on the message and returns its id; a red flag returns null', async () => {

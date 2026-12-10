@@ -11,15 +11,14 @@ import { useMedications } from '../cabinet/medicationStore';
 import type { Medication } from '../cabinet/medicationStore';
 import { nextPreventive } from '../cabinet/nextPreventive';
 import { mostUrgent, OveruseNotice } from '../cabinet/OveruseNotice';
-import { overuseStatus, packs } from '../condition';
+import { hasModules, overuseStatus } from '../condition';
 import type { MedicationClass, OveruseEntry, OveruseLevel, OveruseStatus } from '../condition';
+import { useCondition } from '../condition/ConditionProvider';
 import { formatClock } from '../i18n/format';
 import { useI18n } from '../i18n';
 import { Button } from '../ui/Button';
 import { fonts, radius, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
-
-const pack = packs.migraine;
 
 export interface MedicationMonth {
   /** Every medication on the phone, archived ones included: their past doses still count. */
@@ -37,9 +36,16 @@ export interface MedicationMonth {
   anyDose: boolean;
 }
 
+const NO_STATUS: OveruseStatus = { byClass: {} as OveruseStatus['byClass'], combined: { days: 0, limit: null, level: 'ok', classes: [] } };
+
+/** Without the overuse guard and the cabinet in the condition, the month of a user with nothing in it. */
 export function useMedicationMonth(userId: string, now: Date, timeZone: string): MedicationMonth {
+  const pack = useCondition();
   const medications = useMedications(userId, { includeArchived: true });
   const doses = useDoses(userId);
+  if (!hasModules(pack, 'overuse', 'cabinet')) {
+    return { medications: [], status: NO_STATUS, level: 'ok', classes: [], daysLeft: daysLeftInMonth(now, timeZone), next: null, empty: true, anyDose: false };
+  }
   const days = doseDaysForMonth(doses, medications, now, timeZone);
   const status = overuseStatus(days, pack);
   const active = medications.filter((medication) => !medication.archived);
@@ -50,7 +56,7 @@ export function useMedicationMonth(userId: string, now: Date, timeZone: string):
     medications,
     status,
     level: mostUrgent(status)?.entry.level ?? 'ok',
-    classes: pack.medicationClasses.flatMap((medicationClass) => {
+    classes: pack.modules.cabinet.medicationClasses.flatMap((medicationClass) => {
       const entry = entries.get(medicationClass);
       return shown.has(medicationClass) && entry !== undefined ? [{ medicationClass, entry }] : [];
     }),

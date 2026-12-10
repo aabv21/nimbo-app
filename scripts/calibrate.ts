@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 import { GUARD_KEYS, type GuardKey, INTENTS, type Intent } from '../supabase/functions/_shared/companion/contract.ts';
-import { type Locale, packs, type RedFlagKey } from '../supabase/functions/_shared/condition/index.ts';
+import { type Locale, packFor, type RedFlagKey } from '../supabase/functions/_shared/condition/index.ts';
 import { type ClaudeEnv, type JevEnv, readEnv } from '../supabase/functions/_shared/env.ts';
 import { runJev } from '../supabase/functions/_shared/models.ts';
 import { localReplyChecks, type ToolResultRecord } from '../supabase/functions/_shared/replyChecks.ts';
@@ -23,7 +23,7 @@ import {
   zeroMissThreshold,
 } from './calibration.ts';
 
-const pack = packs.migraine;
+const pack = packFor('migraine');
 const LOCALES: readonly Locale[] = ['en', 'es', 'pt'];
 /** Generous next to the function's 4 s: this measures judgment, not latency. */
 const CALL_TIMEOUT_MS = 15_000;

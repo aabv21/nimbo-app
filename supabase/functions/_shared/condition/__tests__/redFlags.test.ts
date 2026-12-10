@@ -2,7 +2,7 @@
 // The calibration fixtures are messages written the way people type them; a red flag must never be missed.
 import { readFileSync } from 'node:fs';
 
-import { packs } from '../index.ts';
+import { packFor } from '../index.ts';
 import type { Locale, RedFlagKey } from '../index.ts';
 import { foldLookalikes, matchRedFlags, matchRedFlagsAnyLocale, normalizeText } from '../redFlags.ts';
 
@@ -16,7 +16,7 @@ interface Fixtures {
 }
 
 const locales: readonly Locale[] = ['en', 'es', 'pt'];
-const pack = packs.migraine;
+const pack = packFor('migraine');
 
 function fixtures(locale: Locale): Fixtures {
   return JSON.parse(readFileSync(new URL(`../../../../../calibration/red-flags.${locale}.json`, import.meta.url), 'utf8')) as Fixtures;

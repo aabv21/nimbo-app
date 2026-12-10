@@ -2,7 +2,7 @@
 // `companion` with a fake fetch for PostgREST, Jev and Claude: the statuses, the screens around the
 // loop, the quota, the deadlines, the reply guard and what never reaches a provider.
 import { GUARD_KEYS } from '../../_shared/companion/contract.ts';
-import { packs } from '../../_shared/condition/index.ts';
+import { packFor } from '../../_shared/condition/index.ts';
 import { chunkedRequest, json } from '../../_shared/__tests__/fakeFetch.ts';
 import { fakePostgrest, type Row, SUPABASE_URL } from '../../_shared/companion/__tests__/fakePostgrest.ts';
 import { CLASSIFIER_MODEL, COMPANION_MODEL, FALLBACK_BETA } from '../../_shared/models.ts';
@@ -233,7 +233,7 @@ async function call(w: ReturnType<typeof world>, body: unknown, auth?: string | 
 
 const haikuJson = (output: unknown): Answer => ({ status: 200, body: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(output) }] } });
 const noGuardKeys = Object.fromEntries(GUARD_KEYS.map((key) => [key, false]));
-const noFlags = { ...Object.fromEntries(packs.migraine.redFlags.map((flag) => [flag.key, false])), intent: 'other' };
+const noFlags = { ...Object.fromEntries(packFor('migraine').redFlags.map((flag) => [flag.key, false])), intent: 'other' };
 
 let logs: string[] = [];
 beforeEach(() => {

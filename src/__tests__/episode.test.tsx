@@ -14,6 +14,7 @@ import { formatClock, formatDuration } from '../i18n/format';
 import { listOutbox } from '../lib/outbox/outbox';
 import { clearUrgentCare, currentUrgentCare } from '../redflags/urgentCare';
 import { READY_PROFILE, resetAuth, setAuth } from '../test/authMock';
+import { migraineEpisodes } from '../test/conditionFixture';
 import { seedEpisode } from '../test/episodeSeed';
 import { clearLocalDb } from '../test/localDbTest';
 
@@ -106,7 +107,7 @@ describe('detail', () => {
       schedule: null, scheduleTime: null, scheduleAnchor: null, archived: false,
     });
     const doseId = logDose('user-1', { medicationId: MED_ID, takenAt: new Date(START.getTime() + 15 * 60 * 1000), episodeId: id });
-    updateEpisode('user-1', id, { helped: ['cold_pack'], didNotHelp: ['water'], debriefed: true });
+    updateEpisode('user-1', id, { helped: ['cold_pack'], didNotHelp: ['water'], debriefed: true }, migraineEpisodes);
     setDoseHelped('user-1', doseId, true);
     await render(<EpisodeDetail />);
 
@@ -200,7 +201,7 @@ describe('edit', () => {
 
   test('a relief marked as not helping leaves what helped, and the other way round', async () => {
     const id = seed();
-    updateEpisode('user-1', id, { helped: ['cold_pack'], debriefed: true });
+    updateEpisode('user-1', id, { helped: ['cold_pack'], debriefed: true }, migraineEpisodes);
     await render(<EpisodeEdit />);
     const helped = within(screen.getByTestId('episode-helped'));
     const notHelped = within(screen.getByTestId('episode-not-helped'));

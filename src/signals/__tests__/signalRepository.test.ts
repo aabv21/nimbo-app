@@ -5,9 +5,14 @@ import { createClient } from '@supabase/supabase-js';
 
 import type { Client } from '../../auth/emailAuth';
 import { setCurrentUserId } from '../../auth/currentUser';
+import { hasModules, packFor } from '../../condition';
 import type { Database } from '../../lib/database.types';
 import { kvGet, kvRemove } from '../../lib/kv';
 import { fetchTodayPressure, freshPressure, readCachedPressure, removeCachedSignals } from '../signalRepository';
+
+const migraine = packFor('migraine');
+if (!hasModules(migraine, 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin')) throw new Error('migraine declares the signals');
+const pack = migraine;
 
 const NOW = new Date('2026-11-27T17:00:00Z');
 const ROW = {
@@ -40,7 +45,7 @@ beforeEach(() => {
 });
 
 const TODAY = ['2026-11-27'] as const;
-const signalAt = (row: unknown, now = NOW) => freshPressure(row, now);
+const signalAt = (row: unknown, now = NOW) => freshPressure(row, now, pack);
 
 test('reads the day’s pressure row with named columns and keeps it for that day', async () => {
   const { client, urls } = clientAnswering(200, [ROW]);

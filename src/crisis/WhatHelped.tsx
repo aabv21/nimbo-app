@@ -8,8 +8,9 @@ import { useAuth } from '../auth/AuthProvider';
 import { useDoses } from '../cabinet/doseStore';
 import { useMedications } from '../cabinet/medicationStore';
 import type { Medication } from '../cabinet/medicationStore';
-import { crisisPlan, packs } from '../condition';
+import { crisisPlan } from '../condition';
 import type { PlanEntry } from '../condition';
+import { useModule } from '../condition/ConditionProvider';
 import { updateEpisode, useEpisode, useEpisodes } from '../episodes/episodeStore';
 import { catalogLabelKey } from '../history/labels';
 import { useI18n } from '../i18n';
@@ -49,6 +50,7 @@ export function WhatHelped({ episodeId }: { episodeId: string }): React.JSX.Elem
   const { color } = useTheme();
   const { userId } = useAuth();
   const user = userId ?? '';
+  const settings = useModule('episodes');
   const episodes = useEpisodes(user);
   const episode = useEpisode(user, episodeId);
   const doses = useDoses(user);
@@ -61,16 +63,16 @@ export function WhatHelped({ episodeId }: { episodeId: string }): React.JSX.Elem
     return crisisPlan(episodes, doses)
       .flatMap((entry): PlanRow[] => {
         if (entry.kind === 'relief') {
-          const labelKey = catalogLabelKey('reliefs', entry.key);
+          const labelKey = catalogLabelKey('reliefs', entry.key, settings);
           return labelKey === null ? [] : [{ entry, label: t(labelKey), medication: null }];
         }
         const medication = active.get(entry.key);
         return medication === undefined ? [] : [{ entry, label: medication.name, medication }];
       })
       .slice(0, PLAN_ROWS);
-  }, [episodes, doses, medications, t]);
+  }, [episodes, doses, medications, t, settings]);
 
-  if (rows.length === 0 || episode === null) return null;
+  if (rows.length === 0 || episode === null || settings === null) return null;
 
   // Code, not the model, writes this: a tap on the user's own record, so a press never throws past here.
   const toggleRelief = (key: string): void => {
@@ -78,7 +80,7 @@ export function WhatHelped({ episodeId }: { episodeId: string }): React.JSX.Elem
     if (chosen.has(key)) chosen.delete(key);
     else chosen.add(key);
     try {
-      updateEpisode(user, episodeId, { reliefs: packs.migraine.reliefs.map((item) => item.key).filter((item) => chosen.has(item)) });
+      updateEpisode(user, episodeId, { reliefs: settings.reliefs.map((item) => item.key).filter((item) => chosen.has(item)) }, settings);
     } catch {
       // A relief from the pack on the user's own open attack has nothing the store refuses; nothing to show.
     }

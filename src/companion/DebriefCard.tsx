@@ -9,8 +9,9 @@ import Animated from 'react-native-reanimated';
 import { useDoses } from '../cabinet/doseStore';
 import { useMedications } from '../cabinet/medicationStore';
 import { Chip } from '../checkin/Chip';
-import { packs } from '../condition';
+import { hasModules } from '../condition';
 import type { Locale } from '../condition';
+import { useCondition } from '../condition/ConditionProvider';
 import { saveDebrief } from '../episodes/episodeStore';
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
@@ -77,6 +78,8 @@ export function DebriefCard({ userId, episode, now, onSaved, onClosed }: Debrief
   const { color } = useTheme();
   const tones = useTones();
   const motion = useMotion();
+  const inView = useCondition();
+  const pack = hasModules(inView, 'episodes') ? inView : null;
   const doses = useDoses(userId, { episodeId: episode.id });
   const medications = useMedications(userId, { includeArchived: true });
   const [answers, setAnswers] = useState<readonly Answer[]>([]);
@@ -87,7 +90,7 @@ export function DebriefCard({ userId, episode, now, onSaved, onClosed }: Debrief
 
   const step = STEPS[Math.min(answers.length, STEPS.length - 1)] ?? 'helped';
   const helpedKeys = answers[0]?.picks.map((chip) => chip.key) ?? [];
-  const chips = debriefChips(step, episode, doses, medications, packs.migraine, { helped: helpedKeys });
+  const chips = pack === null ? [] : debriefChips(step, episode, doses, medications, pack, { helped: helpedKeys });
   const labelOf = (chip: DebriefChip): string => chip.label ?? (chip.labelKey === null ? '' : t(chip.labelKey as MessageKey));
 
   const savedRef = useRef(false);
@@ -118,6 +121,7 @@ export function DebriefCard({ userId, episode, now, onSaved, onClosed }: Debrief
   );
 
   const finish = (all: readonly Answer[]): boolean => {
+    if (pack === null) return false;
     const [helped, notHelped, triggers] = all;
     const keysOf = (answer: Answer | undefined, kind: DebriefChip['kind']): string[] =>
       (answer?.picks ?? []).filter((chip) => chip.kind === kind).map((chip) => chip.key);
@@ -134,7 +138,7 @@ export function DebriefCard({ userId, episode, now, onSaved, onClosed }: Debrief
         didNotHelp: keysOf(notHelped, 'relief'),
         triggers: keysOf(triggers, 'trigger'),
         doseHelped,
-      });
+      }, pack.modules.episodes);
     } catch {
       // A store refusal (a key or time it cannot save) rolls everything back; the last step stays, shown, to try again.
       return false;

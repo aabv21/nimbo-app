@@ -9,8 +9,9 @@ import { classLabelKey } from '../../cabinet/medicationLabels';
 import { useMedications } from '../../cabinet/medicationStore';
 import type { Medication } from '../../cabinet/medicationStore';
 import { OveruseNotice } from '../../cabinet/OveruseNotice';
-import { overuseStatus, packs } from '../../condition';
-import type { OveruseEntry } from '../../condition';
+import { hasModules, overuseStatus } from '../../condition';
+import type { OveruseEntry, OverusePack } from '../../condition';
+import { useCondition } from '../../condition/ConditionProvider';
 import { useI18n } from '../../i18n';
 import { deviceTimeZone } from '../../lib/localDate';
 import { BackButton } from '../../ui/BackButton';
@@ -18,8 +19,6 @@ import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
 import { controlHeight, fonts, space, type } from '../../ui/theme';
 import { useTheme } from '../../ui/themeContext';
-
-const pack = packs.migraine;
 
 function Tag({ entry }: { entry: OveruseEntry }): React.JSX.Element {
   const { t, tp } = useI18n();
@@ -92,12 +91,13 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 export default function Cabinet(): React.JSX.Element | null {
   const { userId } = useAuth();
-  // The tabs mount only for a signed-in user; this keeps the types honest.
-  if (userId === null) return null;
-  return <CabinetList userId={userId} />;
+  const pack = useCondition();
+  // The tabs mount only for a signed-in user; this keeps the types honest. The list counts doses against the overuse guard.
+  if (userId === null || !hasModules(pack, 'overuse', 'cabinet')) return null;
+  return <CabinetList userId={userId} pack={pack} />;
 }
 
-function CabinetList({ userId }: { userId: string }): React.JSX.Element {
+function CabinetList({ userId, pack }: { userId: string; pack: OverusePack }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
   const all = useMedications(userId, { includeArchived: true });

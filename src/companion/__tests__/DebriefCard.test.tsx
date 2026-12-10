@@ -14,6 +14,7 @@ import { kvRemove } from '../../lib/kv';
 import { localDate } from '../../lib/localDate';
 import { listOutbox } from '../../lib/outbox/outbox';
 import { resetAuth } from '../../test/authMock';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { seedEpisode } from '../../test/episodeSeed';
 import { clearLocalDb } from '../../test/localDbTest';
 import { readChat } from '../chatStore';
@@ -128,7 +129,7 @@ test('the answers of the three steps are saved together, the dose marked as help
     didNotHelp: ['caffeine'],
     triggers: ['stress'],
     doseHelped: { [doseId]: true },
-  });
+  }, migraineEpisodes);
   expect(lastOf('update_episode')).toEqual({
     p_id: episode.id,
     p_fields: { helped: ['dark_room'], did_not_help: ['caffeine'], triggers: ['stress'], debriefed: true },
@@ -195,7 +196,7 @@ test('a medication that did not help is saved as not helping', async () => {
   await fireEvent.press(screen.getByTestId('debrief-skip'));
   await answer(['Ibuprofen 400 mg']);
   await fireEvent.press(screen.getByTestId('debrief-skip'));
-  expect(saveDebrief).toHaveBeenCalledWith(USER, episode.id, { helped: [], didNotHelp: [], triggers: [], doseHelped: { [doseId]: false } });
+  expect(saveDebrief).toHaveBeenCalledWith(USER, episode.id, { helped: [], didNotHelp: [], triggers: [], doseHelped: { [doseId]: false } }, migraineEpisodes);
 });
 
 test('Skip on every step still stamps the attack as debriefed, with empty answers', async () => {
@@ -203,7 +204,7 @@ test('Skip on every step still stamps the attack as debriefed, with empty answer
   await renderCard(episode);
   for (let step = 0; step < 3; step += 1) await fireEvent.press(screen.getByTestId('debrief-skip'));
 
-  expect(saveDebrief).toHaveBeenCalledWith(USER, episode.id, { helped: [], didNotHelp: [], triggers: [], doseHelped: {} });
+  expect(saveDebrief).toHaveBeenCalledWith(USER, episode.id, { helped: [], didNotHelp: [], triggers: [], doseHelped: {} }, migraineEpisodes);
   expect(lastOf('update_episode')).toEqual({ p_id: episode.id, p_fields: { helped: [], did_not_help: [], triggers: [], debriefed: true } });
   expect(readEpisode(USER, episode.id)?.debriefedAt).not.toBeNull();
 });

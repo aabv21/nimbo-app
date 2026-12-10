@@ -13,7 +13,8 @@ import { aiActive } from '../account/consent';
 import { useAuth } from '../auth/AuthProvider';
 import { useDoses } from '../cabinet/doseStore';
 import { useMedications } from '../cabinet/medicationStore';
-import { packs } from '../condition';
+import type { EpisodeSettings } from '../condition';
+import { useModule } from '../condition/ConditionProvider';
 import { DoseButton } from '../crisis/DoseButton';
 import { EndedView, EndSheet } from '../crisis/EndAttack';
 import { HeadMap } from '../crisis/HeadMap';
@@ -23,7 +24,8 @@ import { useMinuteClock } from '../crisis/useMinuteClock';
 import { WhatHelped } from '../crisis/WhatHelped';
 import { endEpisode, updateEpisode, useEpisode } from '../episodes/episodeStore';
 import { formatClock, formatDuration, minutesBetween } from '../i18n/format';
-import { isMessageKey, useI18n } from '../i18n';
+import { catalogLabelKey } from '../history/labels';
+import { useI18n } from '../i18n';
 import { deviceTimeZone } from '../lib/localDate';
 import { BackButton } from '../ui/BackButton';
 import { Button } from '../ui/Button';
@@ -35,9 +37,9 @@ import { ThemeContext, toSystemScheme, useTheme, useThemeState, useTones } from 
 
 // The device's zone: the one `formatClock` shows times in, so a typed time means what the screen says.
 
-function labelOf(t: ReturnType<typeof useI18n>['t'], catalog: 'painAreas' | 'symptoms', key: string): string {
-  const messageKey = `condition.${catalog}.${key}`;
-  return isMessageKey(messageKey) ? t(messageKey) : key;
+function labelOf(t: ReturnType<typeof useI18n>['t'], catalog: 'painAreas' | 'symptoms', key: string, settings: EpisodeSettings): string {
+  const labelKey = catalogLabelKey(catalog, key, settings);
+  return labelKey === null ? key : t(labelKey);
 }
 
 interface ChipProps {
@@ -68,7 +70,7 @@ function Chip({ label, checked, onPress }: ChipProps): React.JSX.Element {
   );
 }
 
-function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JSX.Element {
+function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; settings: EpisodeSettings }): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const motion = useMotion();
@@ -150,7 +152,7 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
     if (chosen.has(key)) chosen.delete(key);
     else chosen.add(key);
     // Kept in the pack's order, whatever order they were tapped in.
-    updateEpisode(user, id, { symptoms: packs.migraine.symptoms.map((item) => item.key).filter((item) => chosen.has(item)) });
+    updateEpisode(user, id, { symptoms: settings.symptoms.map((item) => item.key).filter((item) => chosen.has(item)) }, settings);
   };
   // A press handler never throws: a time the store refuses comes back to the sheet as its inline error.
   const confirmEnd = (endedAt: Date): boolean => {
@@ -206,7 +208,7 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
           <HeadMap
             value={episode.painAreas}
             onChange={(areas) => {
-              updateEpisode(user, id, { painAreas: areas });
+              updateEpisode(user, id, { painAreas: areas }, settings);
             }}
           />
         </ScrollView>
@@ -224,7 +226,7 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
   } else {
     const startedAt = new Date(episode.startedAt);
     const acute = allMedications.filter((medication) => medication.kind === 'acute' && !medication.archived);
-    const marked = episode.painAreas.map((area) => labelOf(t, 'painAreas', area)).join(', ');
+    const marked = episode.painAreas.map((area) => labelOf(t, 'painAreas', area, settings)).join(', ');
     const elapsed = formatDuration(minutesBetween(startedAt, now));
     content = (
       <>
@@ -270,7 +272,7 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
               <IntensityScale
                 value={episode.intensity}
                 onChange={(intensity) => {
-                  updateEpisode(user, id, { intensity });
+                  updateEpisode(user, id, { intensity }, settings);
                 }}
               />
 
@@ -279,10 +281,10 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
                   {t('crisis.symptoms.title')}
                 </Text>
                 <View style={styles.chips}>
-                  {packs.migraine.symptoms.map((item) => (
+                  {settings.symptoms.map((item) => (
                     <Chip
                       key={item.key}
-                      label={labelOf(t, 'symptoms', item.key)}
+                      label={labelOf(t, 'symptoms', item.key, settings)}
                       checked={episode.symptoms.includes(item.key)}
                       onPress={() => {
                         toggleSymptom(item.key);
@@ -379,7 +381,13 @@ function CrisisMode({ forceDim }: { forceDim: (on: boolean) => void }): React.JS
   );
 }
 
-export default function Crisis(): React.JSX.Element {
+export default function Crisis(): React.JSX.Element | null {
+  const settings = useModule('episodes');
+  // Crisis mode logs an attack: a condition without attacks has nothing to log here.
+  return settings === null ? null : <CrisisLayer settings={settings} />;
+}
+
+function CrisisLayer({ settings }: { settings: EpisodeSettings }): React.JSX.Element {
   const outer = useThemeState();
   const { forceDim, reduceMotion } = outer;
   useKeepAwake(undefined, { suppressDeactivateWarnings: true });
@@ -396,7 +404,7 @@ export default function Crisis(): React.JSX.Element {
   const dim = useMemo(() => ({ name: 'dim' as const, reduceMotion, forceDim }), [reduceMotion, forceDim]);
   return (
     <ThemeContext.Provider value={dim}>
-      <CrisisMode forceDim={forceDim} />
+      <CrisisMode forceDim={forceDim} settings={settings} />
     </ThemeContext.Provider>
   );
 }

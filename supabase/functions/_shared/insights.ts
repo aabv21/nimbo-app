@@ -1,6 +1,6 @@
 // Descriptive counts over the user's own records: never a percentage, nothing below the pack's minimums.
 import { localDateIn } from './condition/doseDays.ts';
-import type { ConditionPack, DayPart, Weekday } from './condition/types.ts';
+import type { DayPart, InsightsPack, Weekday } from './condition/types.ts';
 import { addDays, daysBetween, daysInMonth, localHourIn, recordDayOf, weekdayOf } from './localDays.ts';
 import type { RecordEpisode, Records } from './records.ts';
 
@@ -80,7 +80,7 @@ interface Attack {
 
 interface Context {
   data: InsightData;
-  pack: ConditionPack;
+  pack: InsightsPack;
   today: string;
   windowStart: string;
   trackedDays: number;
@@ -98,9 +98,9 @@ const mean = (values: readonly number[]): number | null =>
 
 const idsOf = (attacks: readonly Attack[]): string[] => attacks.map((attack) => attack.episode.id);
 
-function contextOf(data: InsightData, pack: ConditionPack): Context {
+function contextOf(data: InsightData, pack: InsightsPack): Context {
   const today = localDateIn(data.now, data.timeZone);
-  const windowStart = addDays(today, 1 - pack.insights.windowDays);
+  const windowStart = addDays(today, 1 - pack.modules.insights.windowDays);
   const attacks = data.episodes
     .map((episode) => {
       const start = new Date(episode.startedAt);
@@ -121,7 +121,7 @@ function contextOf(data: InsightData, pack: ConditionPack): Context {
 }
 
 function monthlyFrequency(ctx: Context): Outcome {
-  const { minTrackedDays, months } = ctx.pack.insights.monthlyFrequency;
+  const { minTrackedDays, months } = ctx.pack.modules.insights.monthlyFrequency;
   if (ctx.trackedDays < minTrackedDays) {
     return { need: { kind: 'monthly_frequency', unit: 'days', min: minTrackedDays, have: ctx.trackedDays } };
   }
@@ -163,7 +163,7 @@ function lastRecordDate(ctx: Context): string | null {
 }
 
 function attackFreeStreak(ctx: Context): Outcome {
-  const { minTrackedDays, staleAfterDays, maxDays } = ctx.pack.insights.streak;
+  const { minTrackedDays, staleAfterDays, maxDays } = ctx.pack.modules.insights.streak;
   if (ctx.trackedDays < minTrackedDays) {
     return { need: { kind: 'attack_free_streak', unit: 'days', min: minTrackedDays, have: ctx.trackedDays } };
   }
@@ -208,7 +208,7 @@ function attackFreeStreak(ctx: Context): Outcome {
 }
 
 function triggerFrequency(ctx: Context): Outcome {
-  const { minEpisodes, minCount, top } = ctx.pack.insights.triggerFrequency;
+  const { minEpisodes, minCount, top } = ctx.pack.modules.insights.triggerFrequency;
   const of = ctx.inWindow.length;
   if (of < minEpisodes) return { need: { kind: 'trigger_frequency', unit: 'attacks', min: minEpisodes, have: of } };
   const tagged = new Map<string, Attack[]>();
@@ -224,7 +224,7 @@ function triggerFrequency(ctx: Context): Outcome {
       key,
       count: attacks.length,
       of,
-      windowDays: ctx.pack.insights.windowDays,
+      windowDays: ctx.pack.modules.insights.windowDays,
       episodeIds: idsOf(attacks),
     }));
   return { insights };
@@ -250,24 +250,24 @@ function spread<B extends string>(order: readonly [B, ...B[]], bucketOf: (attack
 }
 
 function timeOfDay(ctx: Context): Outcome {
-  const { minEpisodes } = ctx.pack.insights.timeOfDay;
+  const { minEpisodes } = ctx.pack.modules.insights.timeOfDay;
   if (ctx.inWindow.length < minEpisodes) {
     return { need: { kind: 'time_of_day', unit: 'attacks', min: minEpisodes, have: ctx.inWindow.length } };
   }
-  const ranges = ctx.pack.insights.timeOfDayBuckets;
+  const ranges = ctx.pack.modules.insights.timeOfDayBuckets;
   const partOf = (attack: Attack): DayPart =>
     DAY_PARTS.find((part) => attack.startHour >= ranges[part][0] && attack.startHour < ranges[part][1]) ?? 'night';
-  const result = spread(DAY_PARTS, partOf, ctx.inWindow, ctx.pack.insights.patternChanceMax);
-  return { insights: [{ kind: 'time_of_day', windowDays: ctx.pack.insights.windowDays, ...result }] };
+  const result = spread(DAY_PARTS, partOf, ctx.inWindow, ctx.pack.modules.insights.patternChanceMax);
+  return { insights: [{ kind: 'time_of_day', windowDays: ctx.pack.modules.insights.windowDays, ...result }] };
 }
 
 function weekday(ctx: Context): Outcome {
-  const { minEpisodes } = ctx.pack.insights.weekday;
+  const { minEpisodes } = ctx.pack.modules.insights.weekday;
   if (ctx.inWindow.length < minEpisodes) {
     return { need: { kind: 'weekday', unit: 'attacks', min: minEpisodes, have: ctx.inWindow.length } };
   }
-  const result = spread(WEEKDAYS, (attack) => weekdayOf(attack.startDate), ctx.inWindow, ctx.pack.insights.patternChanceMax);
-  return { insights: [{ kind: 'weekday', windowDays: ctx.pack.insights.windowDays, ...result }] };
+  const result = spread(WEEKDAYS, (attack) => weekdayOf(attack.startDate), ctx.inWindow, ctx.pack.modules.insights.patternChanceMax);
+  return { insights: [{ kind: 'weekday', windowDays: ctx.pack.modules.insights.windowDays, ...result }] };
 }
 
 interface Marked {
@@ -279,7 +279,7 @@ interface Marked {
 }
 
 function helped(ctx: Context): Outcome {
-  const { minDebriefs, minMarked, top } = ctx.pack.insights.helped;
+  const { minDebriefs, minMarked, top } = ctx.pack.modules.insights.helped;
   const debriefed = ctx.inWindow.filter((attack) => attack.episode.debriefedAt !== null);
   if (debriefed.length < minDebriefs) {
     return { need: { kind: 'helped', unit: 'debriefs', min: minDebriefs, have: debriefed.length } };
@@ -318,7 +318,7 @@ function helped(ctx: Context): Outcome {
       source: marked.source,
       count: marked.count,
       of: marked.of,
-      windowDays: ctx.pack.insights.windowDays,
+      windowDays: ctx.pack.modules.insights.windowDays,
       episodeIds: idsOf(debriefed.filter((attack) => marked.episodes.has(attack.episode.id))),
     }));
   return { insights };
@@ -326,7 +326,7 @@ function helped(ctx: Context): Outcome {
 
 function sleepBefore(ctx: Context): Outcome {
   const { pack, data } = ctx;
-  const rules = pack.insights.sleepBefore;
+  const rules = pack.modules.insights.sleepBefore;
   // A night is finished once its record day is over; an attack belongs to the record day it started in.
   const recordToday = recordDayOf(data.now, data.timeZone, pack.dayStartHour);
   const attacksOn = new Map<string, Attack[]>();
@@ -360,7 +360,7 @@ function sleepBefore(ctx: Context): Outcome {
     };
   }
   const hours = (list: typeof nights): number | null => {
-    const value = mean(list.map((night) => pack.sleepBandHours[night.band]));
+    const value = mean(list.map((night) => pack.modules.checkin.sleepBandHours[night.band]));
     return value === null ? null : round(value, 1);
   };
   const afterShort = new Set(followed(short).flatMap((night) => idsOf(night.attacks)));
@@ -371,7 +371,7 @@ function sleepBefore(ctx: Context): Outcome {
         key: 'short_sleep',
         count: followed(short).length,
         of: short.length,
-        windowDays: pack.insights.windowDays,
+        windowDays: pack.modules.insights.windowDays,
         episodeIds: idsOf(ctx.attacks.filter((attack) => afterShort.has(attack.episode.id))),
         baseline: { count: followed(other).length, of: other.length },
         avgHours: { attackNights: hours(followed(nights)), otherNights: hours(nights.filter((night) => night.attacks.length === 0)) },
@@ -392,16 +392,16 @@ const RULES: Readonly<Record<InsightKind, (ctx: Context) => Outcome>> = {
 };
 
 // One pass decides each kind, so a kind is either shown or still needed, never both.
-function evaluate(data: InsightData, pack: ConditionPack): Outcome[] {
+function evaluate(data: InsightData, pack: InsightsPack): Outcome[] {
   const ctx = contextOf(data, pack);
   return INSIGHT_KINDS.map((kind) => RULES[kind](ctx));
 }
 
-export function computeInsights(data: InsightData, pack: ConditionPack): Insight[] {
+export function computeInsights(data: InsightData, pack: InsightsPack): Insight[] {
   return evaluate(data, pack).flatMap((outcome) => ('insights' in outcome ? outcome.insights : []));
 }
 
-export function insightNeeds(data: InsightData, pack: ConditionPack): InsightNeed[] {
+export function insightNeeds(data: InsightData, pack: InsightsPack): InsightNeed[] {
   return evaluate(data, pack).flatMap((outcome) => ('need' in outcome ? [outcome.need] : []));
 }
 

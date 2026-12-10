@@ -8,8 +8,8 @@ import { classLabelKey } from '../../cabinet/medicationLabels';
 import { DOSE_MAX_LENGTH, NAME_MAX_LENGTH, saveMedication, useMedication } from '../../cabinet/medicationStore';
 import type { Medication, MedicationInput } from '../../cabinet/medicationStore';
 import { askNotificationPermission } from '../../cabinet/reminders';
-import { packs } from '../../condition';
 import type { MedicationClass } from '../../condition';
+import { useModule } from '../../condition/ConditionProvider';
 import { useI18n } from '../../i18n';
 import { parseClock } from '../../i18n/format';
 import { localDate } from '../../lib/localDate';
@@ -77,6 +77,7 @@ interface FormProps {
 function MedicationForm({ userId, id, medication }: FormProps): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
+  const cabinet = useModule('cabinet');
   const [name, setName] = useState(medication?.name ?? '');
   const [kind, setKind] = useState<Kind>(medication?.kind ?? 'acute');
   const [medicationClass, setMedicationClass] = useState<MedicationClass>(medication?.medicationClass ?? 'simple_analgesic');
@@ -181,7 +182,7 @@ function MedicationForm({ userId, id, medication }: FormProps): React.JSX.Elemen
           label={t('cabinet.class')}
           layout="list"
           value={medicationClass}
-          choices={packs.migraine.medicationClasses.map((value) => ({ value, label: t(classLabelKey(value)) }))}
+          choices={(cabinet?.medicationClasses ?? []).map((value) => ({ value, label: t(classLabelKey(value)) }))}
           onChange={setMedicationClass}
         />
         <Text style={[styles.help, { color: color.textMuted }]}>{t('cabinet.class.help')}</Text>

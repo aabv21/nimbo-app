@@ -1,13 +1,13 @@
 /** @jest-environment node */
 // The Haiku fallback classifier: its request shape, and a strict parse where anything off the schema is null.
 import { GUARD_KEYS, INTENTS } from '../companion/contract.ts';
-import { packs } from '../condition/index.ts';
+import { packFor } from '../condition/index.ts';
 import type { ClaudeEnv, JevEnv } from '../env.ts';
 import type { ReplyContext, ScreenDeps } from '../screen.ts';
 import { FALLBACK_SYSTEM_PROMPTS, fallbackInput, fallbackReply } from '../screenFallback.ts';
 import { fakeFetch, json, type Call } from './fakeFetch.ts';
 
-const pack = packs.migraine;
+const pack = packFor('migraine');
 const ENV: JevEnv & ClaudeEnv = {
   typesafeApiKey: 'typesafe-key-test',
   typesafeBaseUrl: 'http://typesafe.test',

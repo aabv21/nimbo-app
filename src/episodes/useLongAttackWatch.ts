@@ -2,7 +2,7 @@
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 
-import { packs } from '../condition';
+import { useModule } from '../condition/ConditionProvider';
 import { kvGet, kvSet } from '../lib/kv';
 import { useOnResume } from '../lib/useOnResume';
 import { currentUrgentCare, showUrgentCare } from '../redflags/urgentCare';
@@ -18,21 +18,22 @@ export function longAttackKey(userId: string, episodeId: string): string {
   return `redflag.long.${userId}.${episodeId}`;
 }
 
-/** Checks on mount and on every return to the foreground; mount it once, in the signed-in tree. */
+/** Checks on mount and on every return to the foreground; mount it once, in the signed-in tree. No attacks, no watch. */
 export function useLongAttackWatch(userId: string | null): void {
   // At launch the landing route `/` redirects with a replace, which would drop a screen pushed before it.
   const ready = usePathname() !== '/';
+  const settings = useModule('episodes');
 
   const check = useCallback(() => {
-    if (userId === null || !ready) return;
+    if (userId === null || !ready || settings === null) return;
     const episode = readOpenEpisode(userId);
     if (episode === null || kvGet(longAttackKey(userId, episode.id)) !== null) return;
-    if (Date.now() - new Date(episode.startedAt).getTime() < packs.migraine.limits.statusHours * HOUR_MS) return;
+    if (Date.now() - new Date(episode.startedAt).getTime() < settings.limits.statusHours * HOUR_MS) return;
     // Another urgent-care screen is up: this one would stack on it, so it waits for the next check.
     if (currentUrgentCare() !== null) return;
     showUrgentCare({ flags: ['long_attack'], source: 'duration', excerpt: null, episodeId: episode.id });
     kvSet(longAttackKey(userId, episode.id), new Date().toISOString());
-  }, [userId, ready]);
+  }, [userId, ready, settings]);
 
   useEffect(check, [check]);
   useOnResume(check);

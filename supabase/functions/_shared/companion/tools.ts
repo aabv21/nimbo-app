@@ -4,14 +4,15 @@
 import {
   type CatalogName,
   catalogKeys,
-  type ConditionPack,
+  type CompanionPack,
   crisisPlan,
   doseDaysForMonth,
+  hasModules,
   localDateIn,
   MAX_AHEAD_MS,
   type MedicationClass,
   overuseStatus,
-  packs,
+  packFor,
 } from '../condition/index.ts';
 import { isRecord, UUID } from '../guards.ts';
 import { computeInsights, type Insight, INSIGHT_KINDS, insightNeeds } from '../insights.ts';
@@ -60,9 +61,11 @@ export type ToolDefinition = {
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 const text = (description: string, format?: 'date' | 'date-time'): Schema => ({ type: 'string', ...(format === undefined ? {} : { format }), description });
 const choice = (values: readonly string[], description: string): Schema => ({ type: 'string', enum: sorted(values), description });
+const pack = packFor('migraine');
+if (!hasModules(pack, 'episodes')) throw new Error('the tool definitions list the episode catalogs');
 const keys = (catalog: CatalogName, description: string): Schema => ({
   type: 'array',
-  items: { type: 'string', enum: sorted(catalogKeys(packs.migraine, catalog)) },
+  items: { type: 'string', enum: sorted(catalogKeys(pack.modules.episodes, catalog)) },
   description,
 });
 const flag = (description: string): Schema => ({ type: 'boolean', description });
@@ -173,7 +176,7 @@ export type ToolState = { drafts: number; spans: Map<string, { start: number; en
 export type ToolEnv = Caller & {
   /** The caller's own id, for the RPCs that take it; RLS still limits every read to their rows. */
   userId: string;
-  pack: ConditionPack;
+  pack: CompanionPack;
   refs: Refs;
   timeZone: string;
   /** The request's day, YYYY-MM-DD. */
@@ -217,7 +220,7 @@ const optionalTime = (env: ToolEnv, value: unknown): number | null => (absent(va
 
 function keyList(env: ToolEnv, catalog: CatalogName, value: unknown): string[] {
   if (absent(value)) return [];
-  const allowed = catalogKeys(env.pack, catalog);
+  const allowed = catalogKeys(env.pack.modules.episodes, catalog);
   if (!Array.isArray(value) || !value.every((item) => typeof item === 'string' && allowed.includes(item))) throw new Invalid('unknown_key');
   return [...new Set(value as string[])];
 }
@@ -572,7 +575,7 @@ async function getSignals(env: ToolEnv): Promise<ToolOutcome> {
   // The request's day, as for check-ins and drafts: the phone's calendar wins over this clock in a stale zone, for the
   // rules and the stored row alike.
   const today = env.localDate;
-  const [records, stored] = await Promise.all([readRecords(env, now, env.pack.insights.windowDays), storedPressure(env, today, now)]);
+  const [records, stored] = await Promise.all([readRecords(env, now, env.pack.modules.insights.windowDays), storedPressure(env, today, now)]);
   // Not yet onboarded reads as onboarded now, so a quiet tracker cannot fire.
   const user: SignalUser = { ...records, timeZone, onboardedAt: records.onboardedAt ?? now.toISOString(), pressure: null };
   const signals = withStoredPressure(computeSignals(user, now, env.pack, today), stored, user, now, env.pack, [today]);

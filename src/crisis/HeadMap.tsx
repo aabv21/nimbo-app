@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { ClipPath, Defs, Ellipse, Path } from 'react-native-svg';
 
-import { isMessageKey, useI18n } from '../i18n';
+import { useModule } from '../condition/ConditionProvider';
+import { catalogLabelKey } from '../history/labels';
+import { useI18n } from '../i18n';
 import { controlHeight, crisisControlHeight, fonts, radius, space, type } from '../ui/theme';
 import { useTheme, useTones } from '../ui/themeContext';
 
@@ -134,12 +136,13 @@ export function HeadMap({ value, onChange }: HeadMapProps): React.JSX.Element {
   const { color } = useTheme();
   const tones = useTones();
   const { width: windowWidth } = useWindowDimensions();
+  const settings = useModule('episodes');
   const [view, setView] = useState<HeadView>('front');
   const scale = Math.min(MAX_SCALE, (windowWidth - 2 * space[3]) / DRAWING.width);
 
   const labelOf = (area: string): string => {
-    const key = `condition.painAreas.${area}`;
-    return isMessageKey(key) ? t(key) : area;
+    const key = catalogLabelKey('painAreas', area, settings);
+    return key === null ? area : t(key);
   };
   const toggle = (area: string): void => {
     onChange(value.includes(area) ? value.filter((key) => key !== area) : [...value, area]);

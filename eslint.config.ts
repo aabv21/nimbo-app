@@ -33,6 +33,20 @@ export default defineConfig(
     rules: { 'security/detect-object-injection': 'off' },
   },
   {
+    // The registry indexes its null-prototype table by a condition id, and a pack's modules by a module name from a fixed
+    // union; `conditionInView` takes the user it will resolve for before it reads their choice.
+    files: ['supabase/functions/_shared/condition/registry.ts'],
+    rules: {
+      'security/detect-object-injection': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    // The provider reads a pack's modules by a module name from a fixed union.
+    files: ['src/condition/ConditionProvider.tsx'],
+    rules: { 'security/detect-object-injection': 'off' },
+  },
+  {
     // The insights index a bucket record by a day part, weekday or rule kind from a fixed tuple, and count arrays by position;
     // their card text reads the same records with the same keys, and its test walks the catalogs by locale.
     files: ['supabase/functions/_shared/insights.ts', 'src/insights/insightText.ts', 'src/insights/__tests__/insightText.test.ts'],

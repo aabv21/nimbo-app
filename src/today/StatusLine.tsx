@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useDoses } from '../cabinet/doseStore';
 import { useMedications } from '../cabinet/medicationStore';
-import { packs } from '../condition';
+import { useModule } from '../condition/ConditionProvider';
 import type { Episode } from '../episodes/episodeStore';
 import { endEpisode } from '../episodes/episodeStore';
 import { formatClock, formatDuration, minutesBetween } from '../i18n/format';
@@ -16,7 +16,6 @@ import { useTheme } from '../ui/themeContext';
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
-const LONG_MS = packs.migraine.limits.longEpisodeHours * 60 * MINUTE_MS;
 
 export type TodayStatus = { kind: 'first' } | { kind: 'running'; episode: Episode } | { kind: 'none'; lastEnd: Date | null };
 
@@ -119,9 +118,11 @@ function overKey(userId: string, episodeId: string): string {
 export function OverQuestion({ userId, episode, now }: { userId: string; episode: Episode; now: Date }): React.JSX.Element | null {
   const { t, locale } = useI18n();
   const { color } = useTheme();
+  const settings = useModule('episodes');
   const [dismissed, setDismissed] = useState(() => Number(kvGet(overKey(userId, episode.id)) ?? '0'));
+  if (settings === null) return null;
   const started = new Date(episode.startedAt);
-  const stretch = Math.floor((now.getTime() - started.getTime()) / LONG_MS);
+  const stretch = Math.floor((now.getTime() - started.getTime()) / (settings.limits.longEpisodeHours * 60 * MINUTE_MS));
   if (stretch < 1 || stretch <= dismissed) return null;
 
   const minutes = minutesBetween(started, now);

@@ -7,7 +7,8 @@ import Animated from 'react-native-reanimated';
 import type { EntryOrExitLayoutType } from 'react-native-reanimated';
 
 import type { Medication } from '../cabinet/medicationStore';
-import type { CatalogName } from '../condition';
+import type { CatalogName, EpisodeSettings } from '../condition';
+import { useModule } from '../condition/ConditionProvider';
 import type { Episode } from '../episodes/episodeStore';
 import { dayTitle, stamp } from '../history/dateLabels';
 import { catalogLabelKey } from '../history/labels';
@@ -36,14 +37,21 @@ export function whenLabel(iso: string, now: Date, { t, locale }: Words): string 
   return day === localDate(yesterday) ? t('draft.v.yesterday_at', { time }) : stamp(date, locale);
 }
 
-function labels(catalog: CatalogName, keys: readonly string[], t: I18n['t']): string {
+function labels(catalog: CatalogName, keys: readonly string[], t: I18n['t'], settings: EpisodeSettings | null): string {
   return keys.flatMap((key) => {
-    const label = catalogLabelKey(catalog, key);
+    const label = catalogLabelKey(catalog, key, settings);
     return label === null ? [] : [t(label)];
   }).join(t('common.list.separator'));
 }
 
-function episodeRows(draft: EpisodeDraft, episodes: readonly Episode[], names: ReadonlyMap<string, string>, now: Date, text: Words): Row[] {
+function episodeRows(
+  draft: EpisodeDraft,
+  episodes: readonly Episode[],
+  names: ReadonlyMap<string, string>,
+  now: Date,
+  text: Words,
+  settings: EpisodeSettings | null,
+): Row[] {
   const { t, locale } = text;
   const unsaid = t('draft.v.unsaid');
   const rows: Row[] = [];
@@ -66,12 +74,12 @@ function episodeRows(draft: EpisodeDraft, episodes: readonly Episode[], names: R
   add('draft.k.started', draft.startedAt === null ? null : whenLabel(draft.startedAt, now, text), true);
   add('draft.k.ended', draft.endedAt === null ? null : whenLabel(draft.endedAt, now, text), true);
   add('crisis.intensity.label', draft.intensity === null ? null : String(draft.intensity), true);
-  add('draft.k.where', labels('painAreas', draft.painAreas, t), false);
-  add('draft.k.symptoms', labels('symptoms', draft.symptoms, t), false);
-  add('draft.k.trigger', labels('triggers', draft.triggers, t), true);
-  add('episode.reliefs', labels('reliefs', draft.reliefs, t), false);
-  add('draft.k.helped', labels('reliefs', draft.helped, t), false);
-  add('draft.k.not_helped', labels('reliefs', draft.didNotHelp, t), false);
+  add('draft.k.where', labels('painAreas', draft.painAreas, t, settings), false);
+  add('draft.k.symptoms', labels('symptoms', draft.symptoms, t, settings), false);
+  add('draft.k.trigger', labels('triggers', draft.triggers, t, settings), true);
+  add('episode.reliefs', labels('reliefs', draft.reliefs, t, settings), false);
+  add('draft.k.helped', labels('reliefs', draft.helped, t, settings), false);
+  add('draft.k.not_helped', labels('reliefs', draft.didNotHelp, t, settings), false);
   for (const dose of draft.doses) {
     add('draft.k.dose', t('draft.v.dose', { med: names.get(dose.medicationId) ?? unsaid, time: formatClock(new Date(dose.takenAt), locale) }), false);
   }
@@ -153,12 +161,13 @@ export const DraftCard = memo(function DraftCard({
   const { color } = useTheme();
   const motion = useMotion();
   const [invalid, setInvalid] = useState(false);
+  const settings = useModule('episodes');
 
   const names = new Map(medications.map((medication) => [medication.id, medication.name]));
   const medication = draft.kind === 'dose' ? medications.find((item) => item.id === draft.medicationId) : undefined;
   const rows =
     draft.kind === 'episode'
-      ? episodeRows(draft, episodes, names, now, i18n)
+      ? episodeRows(draft, episodes, names, now, i18n, settings)
       : draft.kind === 'dose'
         ? doseRows(draft, medication, episodes, now, i18n)
         : checkinRows(draft, i18n);

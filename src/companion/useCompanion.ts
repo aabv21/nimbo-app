@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { currentUserId } from '../auth/currentUser';
 import { localDateIn } from '../condition';
+import type { ConditionPack } from '../condition';
+import { useCondition, useModule } from '../condition/ConditionProvider';
 import { useI18n } from '../i18n';
 import { kvGet, kvSet } from '../lib/kv';
 import { deviceTimeZone } from '../lib/localDate';
@@ -64,7 +66,7 @@ function payloadOf(result: CompanionResponse): ChatPayload {
  * Stores the answer to user message `id`: the user's status and the assistant's line change together. `urgent` is a
  * red-flag answer whose flag keys this version may not know (`unchecked`), so its list can be empty.
  */
-function storeAnswer(userId: string, id: number, mode: Mode, result: CompanionResponse, urgent = result.redFlags.length > 0): void {
+function storeAnswer(userId: string, id: number, mode: Mode, result: CompanionResponse, pack: ConditionPack, urgent = result.redFlags.length > 0): void {
   // Another account since (a switch while the request was out), or the chat purged by a sign-out: the answer, and any
   // urgent-care screen with the asker's words, belongs to no one here now.
   const asked = currentUserId() === userId ? readMessage(userId, id) : null;
@@ -72,7 +74,7 @@ function storeAnswer(userId: string, id: number, mode: Mode, result: CompanionRe
   // The question's input, not the request's: a dictated message retried as text was still spoken.
   const assistant = { role: 'assistant' as const, input: asked.input, createdAt: Date.now(), mode };
   if (urgent) {
-    showUrgentCare({ flags: result.redFlags, excerpt: excerptOf(asked.text), source: asked.input, episodeId: null });
+    showUrgentCare({ flags: result.redFlags, excerpt: excerptOf(asked.text, pack), source: asked.input, episodeId: null });
   }
   localDb().withTransactionSync(() => {
     if (urgent) {
@@ -104,6 +106,8 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
   const user = userId ?? '';
   const messages = useChat(user);
   const check = useRedFlagCheck();
+  const pack = useCondition();
+  const settings = useModule('episodes');
   const network = Network.useNetworkState();
   const [typing, setTyping] = useState(false);
   const [down, setDown] = useState(false);
@@ -187,13 +191,13 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
       }
       // Stored even when the screen has gone: the answer belongs to the chat, not to this visit.
       if (outcome.ok) {
-        storeAnswer(user, id, mode, outcome.result, outcome.unchecked === true || outcome.result.redFlags.length > 0);
+        storeAnswer(user, id, mode, outcome.result, pack, outcome.unchecked === true || outcome.result.redFlags.length > 0);
         if (mounted.current) setDown(false);
       } else {
         handleFailure(id, outcome, day);
       }
     },
-    [user, mode, locale, episodeId, handleFailure],
+    [user, mode, locale, episodeId, handleFailure, pack],
   );
 
   const send = useCallback(
@@ -230,6 +234,8 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
 
   const confirm = useCallback(
     (messageId: number, draftRef: string): 'ok' | 'invalid' => {
+      // The companion needs every module, so a condition without `episodes` has no drafts to confirm.
+      if (settings === null) return 'invalid';
       try {
         // The stamp and the records in one transaction: a kill or a RangeError leaves neither without the other.
         localDb().withTransactionSync(() => {
@@ -241,7 +247,7 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
           const recordId = randomUUID();
           const doseIds = draft.kind === 'episode' ? draft.doses.map(() => randomUUID()) : [];
           updateMessage(user, messageId, { payload: { ...payload, confirmed: { ...payload.confirmed, [draftRef]: recordId } } });
-          applyDraft(user, draft, { recordId, doseIds }, message.input === 'voice' ? 'voice' : 'chat');
+          applyDraft(user, draft, { recordId, doseIds }, message.input === 'voice' ? 'voice' : 'chat', settings);
         });
         return 'ok';
       } catch {
@@ -249,7 +255,7 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
         return 'invalid';
       }
     },
-    [user],
+    [user, settings],
   );
 
   const day = companionDay();

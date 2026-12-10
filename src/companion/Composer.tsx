@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { matchRedFlagsAnyLocale, packs } from '../condition';
+import { matchRedFlagsAnyLocale } from '../condition';
+import { useCondition } from '../condition/ConditionProvider';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { AlertText } from '../ui/AlertText';
@@ -35,6 +36,7 @@ export function Composer({ disabled, placeholder, busy, dictationOver, onSend }:
   const { t } = useI18n();
   const { color } = useTheme();
   const tones = useTones();
+  const pack = useCondition();
   const { scaleStyle, pressedStyle, onPressIn, onPressOut } = usePressFeedback();
   const [text, setText] = useState('');
   const [spoken, setSpoken] = useState(false);
@@ -51,7 +53,7 @@ export function Composer({ disabled, placeholder, busy, dictationOver, onSend }:
   // A transcript waits in the field for Send, except a red flag: that goes at once, so urgent care opens now and the
   // send stores it as one, with nothing sent to the companion.
   const heard = (transcript: string): void => {
-    if (matchRedFlagsAnyLocale(transcript, packs.migraine).length > 0) {
+    if (matchRedFlagsAnyLocale(transcript, pack).length > 0) {
       onSend(transcript, 'voice');
       return;
     }

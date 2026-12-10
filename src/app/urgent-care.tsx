@@ -8,7 +8,8 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { emergencyNumber, packs } from '../condition';
+import { emergencyNumber } from '../condition';
+import { useCondition } from '../condition/ConditionProvider';
 import { isMessageKey, useI18n } from '../i18n';
 import { CallButton, dial, phoneRegion } from '../redflags/EmergencyCall';
 import { clearUrgentCare, currentUrgentCare } from '../redflags/urgentCare';
@@ -26,6 +27,8 @@ export default function UrgentCare(): React.JSX.Element {
   const { t } = useI18n();
   const { name, color } = useTheme();
   const tones = useTones();
+  // The pack's core only: urgent care is shell, open for every condition.
+  const pack = useCondition();
   // The reduced-motion fade in every theme: no movement to calm, and urgent words never wait longer at night.
   const fade = motionFor(name, true).duration.base;
   const [request] = useState(currentUrgentCare);
@@ -48,7 +51,7 @@ export default function UrgentCare(): React.JSX.Element {
   const regionName = regionKey !== null && isMessageKey(regionKey) ? t(regionKey) : null;
   const duration = request?.source === 'duration';
   const episodeId = request?.episodeId ?? null;
-  const why = packs.migraine.redFlags
+  const why = pack.redFlags
     .filter((flag) => request?.flags.includes(flag.key) === true)
     .flatMap((flag) => (isMessageKey(flag.whyKey) ? [{ key: flag.key, text: t(flag.whyKey) }] : []));
 

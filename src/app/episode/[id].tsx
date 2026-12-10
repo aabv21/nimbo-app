@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { useDoses } from '../../cabinet/doseStore';
 import { useMedications } from '../../cabinet/medicationStore';
 import type { CatalogName } from '../../condition';
+import { useModule } from '../../condition/ConditionProvider';
 import { deleteEpisode, useEpisode } from '../../episodes/episodeStore';
 import type { Episode } from '../../episodes/episodeStore';
 import { dayTitle } from '../../history/dateLabels';
@@ -61,6 +62,7 @@ function Detail({ userId, id }: { userId: string; id: string }): React.JSX.Eleme
   const episode = useEpisode(userId, id);
   const doses = useDoses(userId, { episodeId: id });
   const medications = useMedications(userId, { includeArchived: true });
+  const settings = useModule('episodes');
 
   if (episode === null) {
     // Deleted on another phone, or a stale link.
@@ -83,7 +85,7 @@ function Detail({ userId, id }: { userId: string; id: string }): React.JSX.Eleme
         });
   const labels = (catalog: CatalogName, keys: readonly string[]): string[] =>
     keys.flatMap((key) => {
-      const labelKey = catalogLabelKey(catalog, key);
+      const labelKey = catalogLabelKey(catalog, key, settings);
       return labelKey === null ? [] : [t(labelKey)];
     });
   const medicationName = (medicationId: string): string =>

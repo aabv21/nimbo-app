@@ -1,3 +1,4 @@
+import { hasModules, packFor } from '../../condition';
 import { catalogs, translate } from '../../i18n';
 import type { Locale, MessageKey, Params, PluralKey } from '../../i18n';
 import { translatePlural } from '../../i18n/plural';
@@ -6,9 +7,13 @@ import { cardLines, needLine } from '../insightText';
 import type { InsightTextContext } from '../insightText';
 
 const MED = '00000000-0000-4000-8000-000000000101';
+const migraine = packFor('migraine');
+if (!hasModules(migraine, 'insights', 'episodes', 'checkin')) throw new Error('migraine declares the insights');
+const pack = migraine;
 
 function ctxFor(locale: Locale): InsightTextContext {
   return {
+    pack,
     locale,
     t: (key: MessageKey, params?: Params) => translate(locale, key, params),
     tp: (key: PluralKey, count: number, params?: Params) => translatePlural(locale, key, count, params),

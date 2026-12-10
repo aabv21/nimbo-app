@@ -8,9 +8,13 @@ import { localDate } from '../../lib/localDate';
 import { resetAuth, READY_PROFILE } from '../../test/authMock';
 import { seedEpisode } from '../../test/episodeSeed';
 import { clearLocalDb } from '../../test/localDbTest';
-import { packs } from '../../condition';
+import { hasModules, packFor } from '../../condition';
 import { computeInsights, insightNeeds, parseRecordInputs } from '../index';
 import { usableZone, useRecords } from '../useRecords';
+
+const migraine = packFor('migraine');
+if (!hasModules(migraine, 'insights', 'episodes', 'checkin')) throw new Error('migraine declares the insights');
+const pack = migraine;
 
 jest.mock('expo-sqlite', () => require('../../test/sqliteNode'));
 jest.mock('expo-crypto', () => ({ randomUUID: () => (require('node:crypto') as typeof import('node:crypto')).randomUUID() }));
@@ -83,8 +87,8 @@ test('an unknown device zone reads as UTC, and the insights over it do not throw
   const { result } = await renderHook(() => useRecords(USER));
   expect(result.current.timeZone).toBe('UTC');
   const data = { ...result.current, timeZone: result.current.timeZone ?? 'UTC', now: new Date(), trackingSince: localDate(ago(20)) };
-  expect(() => computeInsights(data, packs.migraine)).not.toThrow();
-  expect(insightNeeds(data, packs.migraine).length).toBeGreaterThan(0);
+  expect(() => computeInsights(data, pack)).not.toThrow();
+  expect(insightNeeds(data, pack).length).toBeGreaterThan(0);
   expect(usableZone('')).toBe('UTC');
   expect(usableZone(undefined)).toBe('UTC');
   expect(usableZone('Europe/Lisbon')).toBe('Europe/Lisbon');

@@ -1,7 +1,7 @@
 /** @jest-environment node */
 // The Jev questions: one Noul per red flag and per guard key, the intent Choice, and their strict parsers.
 import { GUARD_KEYS, INTENTS } from '../companion/contract.ts';
-import { packs } from '../condition/index.ts';
+import { packFor } from '../condition/index.ts';
 import type { ReplyContext } from '../screen.ts';
 import { buildFallbackInputRequest, buildFallbackReplyRequest, FALLBACK_SYSTEM_PROMPTS } from '../screenFallback.ts';
 import {
@@ -14,7 +14,7 @@ import {
 } from '../screenQuestions.ts';
 import { jevAnswersWith } from '../../../../integration/mockServices.ts';
 
-const pack = packs.migraine;
+const pack = packFor('migraine');
 
 type Question = { type: string; instructions: unknown; criteria?: unknown };
 type JevRequest = { model: string; state: Record<string, unknown>; questions: Record<string, Question> };
