@@ -220,6 +220,13 @@ red flag, flagged at 0.3 or more (`RED_FLAG_THRESHOLD`), with these instructions
 | `pregnancy` | Does `message` say the person is pregnant or recently gave birth? |
 | `long_aura` | Does `message` say an aura has lasted more than an hour? |
 | `long_attack` | Does `message` say the attack has lasted more than 72 hours? |
+| `stroke` | Does `message` describe a face that droops, an arm that is weak, speech that is slurred, or balance or sight lost suddenly? |
+| `sudden_confusion` | Does `message` describe confusion or disorientation that started within hours or days? |
+
+The first seven are migraine's flags. The last two are brain health's, asked only when the caller follows brain health
+as well as migraine: the questions are those of the pack of what the caller follows
+([`architecture.md`](architecture.md#what-is-followed-in-the-functions)), and the Haiku schema below gains the same
+two keys.
 
 And one Choice `intent`, its options shuffled per request so their order carries no position bias. The
 companion acts on it only in crisis mode and only at 0.6 or more (`INTENT_ACT_P`). Instructions:

@@ -19,7 +19,7 @@ import { nextRoute } from '../auth/gate';
 import { useSignOut } from '../auth/useSignOut';
 import { ReminderSync } from '../cabinet/ReminderSync';
 import { clearReminders } from '../cabinet/reminders';
-import { NOTHING_FOLLOWED } from '../condition';
+import { hasModules, NOTHING_FOLLOWED } from '../condition';
 import { useCondition } from '../condition/ConditionProvider';
 import { FollowedProvider } from '../condition/FollowedProvider';
 import { routeAllowed, setupSteps } from '../condition/modules';
@@ -144,9 +144,11 @@ function GatedStack(): React.JSX.Element {
   // A sign-out made while the app was closed (or a clear the process died in) leaves reminders behind: any launch
   // that lands anywhere but Today cancels them (an account still in onboarding has none to keep). `/loading` is
   // undecided, so it waits for the target it resolves to.
+  // The same holds on Today once nothing followed has a cabinet: `ReminderSync` is gone, and so must its schedule be.
+  const cabinet = hasModules(pack, 'cabinet');
   useEffect(() => {
-    if (target !== '/today' && target !== '/loading') clearReminders().catch(() => undefined);
-  }, [target]);
+    if (target !== '/loading' && (target !== '/today' || !cabinet)) clearReminders().catch(() => undefined);
+  }, [target, cabinet]);
 
   if (target === '/loading') {
     return <LoadingView />;
@@ -158,13 +160,14 @@ function GatedStack(): React.JSX.Element {
         <FinishOnboarding userId={auth.userId} />
       ) : null}
       {target === '/today' ? <LongAttackWatch userId={auth.userId} /> : null}
-      {/* Gone with the signed-in tree, so a sign-out cancels the account's reminders. */}
-      {target === '/today' && auth.userId !== null ? <ReminderSync userId={auth.userId} /> : null}
+      {/* Gone with the signed-in tree, or with the cabinet no longer followed: either way the account's reminders are cancelled. */}
+      {target === '/today' && auth.userId !== null && hasModules(pack, 'cabinet') ? <ReminderSync userId={auth.userId} /> : null}
       {target === '/today' && auth.userId !== null ? <LanguageSync key={auth.userId} /> : null}
       {/* Only where Today is registered, so a tap on a push always lands on a screen that exists. */}
       {target === '/today' && auth.userId !== null ? (
         <>
-          <PushSync key={`push-${auth.userId}`} userId={auth.userId} />
+          {/* Only the signals push: someone who follows nothing with them registers no token. */}
+          {hasModules(pack, 'signals') ? <PushSync key={`push-${auth.userId}`} userId={auth.userId} /> : null}
           <PushClaimSync key={`claim-${auth.userId}`} userId={auth.userId} />
           <PushTapSync />
         </>
@@ -173,7 +176,7 @@ function GatedStack(): React.JSX.Element {
         {screen('index')}
         {/* Signed out: the intro stays registered after it is marked seen, so leaving it never unmounts it mid-step. */}
         <Stack.Protected guard={target === '/intro' || target === '/sign-in'}>{screen('(auth)')}</Stack.Protected>
-        <Stack.Protected guard={target === '/welcome/boundary' || target === '/welcome/ai-consent' || inSetup}>
+        <Stack.Protected guard={target === '/welcome/boundary' || target === '/welcome/follow' || target === '/welcome/ai-consent' || inSetup}>
           {screen('welcome')}
         </Stack.Protected>
         {/* The medications setup step adds through the cabinet form. */}
@@ -186,6 +189,7 @@ function GatedStack(): React.JSX.Element {
           {screen('(tabs)')}
           {screen('episode')}
           {screen('memory')}
+          {screen('evidence')}
           {screen('export')}
           {screen('delete-account')}
           {/* Draws its own scrim and sheet motion over Today, which stays visible below it. */}

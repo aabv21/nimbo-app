@@ -34,6 +34,7 @@ const ROWS: Record<Table, Row[]> = {
   medications: [{ id: idOf(2), user_id: USER_ID, name: 'Ibuprofen', kind: 'acute', class: 'simple_analgesic' }],
   doses: [{ id: idOf(3), user_id: USER_ID, medication_id: idOf(2), episode_id: idOf(1), taken_at: '2026-12-01T10:30:00Z' }],
   checkins: [{ user_id: USER_ID, local_date: '2026-12-01', sleep_band: '6_7' }],
+  habit_days: [{ user_id: USER_ID, local_date: '2026-12-01', activity_minutes: 30, social: true }],
   agent_notes: [{ id: idOf(4), user_id: USER_ID, text: 'Prefers short answers', created_at: '2026-12-01T09:00:00Z' }],
   entitlements: [{ user_id: USER_ID, granted: true, granted_until: null }],
   usage_counters: [{ user_id: USER_ID, day: '2026-12-01', kind: 'companion', count: 3 }],
@@ -48,6 +49,7 @@ const FOREIGN: Record<Table, Row> = {
   medications: { id: idOf(92), user_id: OTHER_ID, name: 'Sumatriptan' },
   doses: { id: idOf(93), user_id: OTHER_ID, medication_id: idOf(92) },
   checkins: { user_id: OTHER_ID, local_date: '2026-12-01' },
+  habit_days: { user_id: OTHER_ID, local_date: '2026-12-01', activity_minutes: 90 },
   agent_notes: { id: idOf(94), user_id: OTHER_ID, text: 'Walks at night' },
   entitlements: { user_id: OTHER_ID, granted: false },
   usage_counters: { user_id: OTHER_ID, day: '2026-12-01', kind: 'dictation', count: 9 },
@@ -148,7 +150,7 @@ describe('export-data', () => {
     const sql = readFileSync(new URL('../../../tests/account.test.sql', import.meta.url), 'utf8');
     const pinned = /create temporary table pinned_user_tables[\s\S]*?array\[([\s\S]*?)\]/.exec(sql)?.[1] ?? '';
     const names = [...pinned.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-    expect(names).toHaveLength(14);
+    expect(names).toHaveLength(15);
     expect([...names].sort()).toEqual([...EXPORTED_TABLES, ...EXCLUDED_TABLES].sort());
     expect(new Set([...EXPORTED_TABLES, ...EXCLUDED_TABLES]).size).toBe(EXPORTED_TABLES.length + EXCLUDED_TABLES.length);
     expect(EXCLUDED_TABLES).toEqual(['push_claims', 'push_claim_starts', 'push_tickets']);
@@ -172,6 +174,7 @@ describe('export-data', () => {
       medications: ROWS.medications,
       doses: ROWS.doses,
       checkins: ROWS.checkins,
+      habitDays: ROWS.habit_days,
       agentNotes: ROWS.agent_notes,
       signals: ROWS.signals,
       entitlement: ROWS.entitlements[0],
@@ -221,6 +224,7 @@ describe('export-data', () => {
       medications: 'created_at,id',
       doses: 'taken_at,id',
       checkins: 'local_date',
+      habit_days: 'local_date',
       agent_notes: 'created_at,id',
       signals: 'computed_at,id',
       usage_counters: 'day,kind',

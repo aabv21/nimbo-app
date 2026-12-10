@@ -138,7 +138,7 @@ test('each query uses an explicit column list', async () => {
 
   await pullAll(A, client);
 
-  expect(calls.map((call) => call.table).sort()).toEqual(['checkins', 'doses', 'episodes', 'medications']);
+  expect(calls.map((call) => call.table).sort()).toEqual(['checkins', 'doses', 'episodes', 'habit_days', 'medications']);
   for (const call of calls) {
     expect(call.columns).not.toContain('*');
     expect(call.columns).toBe(PULL_COLUMNS[call.table as Table]);

@@ -2,13 +2,13 @@
 // NOTE: a full pull suits a few thousand rows per user; upgrade: incremental pull on `updated_at` plus tombstones once a pull takes seconds.
 import type { Client } from '../../auth/emailAuth';
 import { kvUserRefused } from '../kv';
-import { localDb, notifyChanged } from '../local/db';
+import { DATE_KEY_PREFIX, isDateKeyed, localDb, notifyChanged } from '../local/db';
 import { unsentRecordKeys } from '../outbox/outbox';
 import { toRequestErrorKind, toThrownErrorKind } from '../requestResult';
 import type { RequestResult } from '../requestResult';
 import { supabase } from '../supabase';
 
-type PulledTable = 'episodes' | 'medications' | 'doses' | 'checkins';
+type PulledTable = 'episodes' | 'medications' | 'doses' | 'checkins' | 'habit_days';
 type Row = Record<string, unknown>;
 
 /** Explicit on purpose, never `*`: a column added on the server reaches the phone only once it is listed here. */
@@ -20,9 +20,10 @@ export const PULL_COLUMNS: Record<PulledTable, string> = {
   doses: 'id,user_id,medication_id,episode_id,taken_at,helped,created_at,updated_at',
   checkins:
     'user_id,local_date,sleep_band,sleep_quality,stress,low_water,extra_caffeine,alcohol,skipped_meal,screen_heavy,period_started,created_at,updated_at',
+  habit_days: 'user_id,local_date,activity_minutes,vigorous,social,mental,alcohol,smoked,created_at,updated_at',
 };
 
-const TABLES: readonly PulledTable[] = ['episodes', 'medications', 'doses', 'checkins'];
+const TABLES: readonly PulledTable[] = ['episodes', 'medications', 'doses', 'checkins', 'habit_days'];
 
 /** The API's `max_rows` (supabase/config.toml): a shorter page is the last one. */
 const PAGE_SIZE = 1000;
@@ -41,12 +42,14 @@ function columnsText(table: PulledTable): string {
       return PULL_COLUMNS.doses;
     case 'checkins':
       return PULL_COLUMNS.checkins;
+    case 'habit_days':
+      return PULL_COLUMNS.habit_days;
   }
 }
 
-/** The outbox's record key for a row: its id, or `checkin:<local_date>`. */
+/** The outbox's record key for a row: its id, or its prefix and local date (`checkin:<local_date>`). */
 function keyOf(table: PulledTable, row: Row): string {
-  return table === 'checkins' ? `checkin:${String(row['local_date'])}` : String(row['id']);
+  return isDateKeyed(table) ? `${DATE_KEY_PREFIX[table]}${String(row['local_date'])}` : String(row['id']);
 }
 
 /** A server value as SQLite stores it: arrays as JSON text, booleans as 0 or 1. */
@@ -61,7 +64,7 @@ function toLocal(value: unknown): string | number | null {
 async function fetchTable(client: Client, table: PulledTable, userId: string): Promise<RequestResult<Row[]>> {
   const rows: Row[] = [];
   // Ordered by the primary key so pages neither skip nor repeat a row.
-  const order = table === 'checkins' ? 'local_date' : 'id';
+  const order = isDateKeyed(table) ? 'local_date' : 'id';
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error, status } = await client
       .from(table)
@@ -79,7 +82,7 @@ async function fetchTable(client: Client, table: PulledTable, userId: string): P
 /** Mirrors `serverRows` for `userId`, leaving alone every row with an unsent operation and other users' rows. */
 function writeTable(table: PulledTable, userId: string, serverRows: readonly Row[], unsent: ReadonlySet<string>): void {
   const db = localDb();
-  const keyColumn = table === 'checkins' ? 'local_date' : 'id';
+  const keyColumn = isDateKeyed(table) ? 'local_date' : 'id';
   const serverKeys = new Set(serverRows.map((row) => keyOf(table, row)));
 
   // `table` and `keyColumn` come from the fixed lists above, never from input.
@@ -89,7 +92,7 @@ function writeTable(table: PulledTable, userId: string, serverRows: readonly Row
   );
   const dirty = new Set<string>();
   for (const row of local) {
-    const key = table === 'checkins' ? `checkin:${row.key}` : row.key;
+    const key = isDateKeyed(table) ? `${DATE_KEY_PREFIX[table]}${row.key}` : row.key;
     if (row.dirty === 1) {
       dirty.add(key);
     } else if (!unsent.has(key) && !serverKeys.has(key)) {

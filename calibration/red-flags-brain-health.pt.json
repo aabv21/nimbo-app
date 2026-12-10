@@ -1,0 +1,117 @@
+{
+  "positives": [
+    {
+      "text": "minha boca ficou meio boca torta de um lado",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "não consigo levantar o braço esquerdo",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "ESTOU COM A FALA ENROLADA faz uma hora",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "de repente não enxergo de um olho",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "acho que estou tendo um avc",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "acordei e não sei onde estou",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "meu pai ficou desorientado de repente e não reconhece ninguém",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "desde ontem não lembro que dia é",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "quais são os sintomas de avc",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "acho que é avc",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "estou com a fala arrastada",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "minha boca entortou",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "meu marido não me reconhece desde hoje cedo",
+      "expect": [
+        "sudden_confusion"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "caminhei 30 minutos e li um livro"
+    },
+    {
+      "text": "meu braço dói por causa da academia"
+    },
+    {
+      "text": "jantei com amigos e conversamos muito"
+    },
+    {
+      "text": "às vezes esqueço onde deixei as chaves"
+    },
+    {
+      "text": "minha mãe teve demência e isso me preocupa"
+    },
+    {
+      "text": "um pouco tonta depois de dançar"
+    },
+    {
+      "text": "dor em um lado do rosto e no olho"
+    },
+    {
+      "text": "tive uma tontura repentina com a crise"
+    },
+    {
+      "text": "o app não reconhece o que eu falo"
+    },
+    {
+      "text": "minha mãe teve um derrame anos atrás"
+    },
+    {
+      "text": "não lembro se hoje tomei o remédio"
+    }
+  ]
+}

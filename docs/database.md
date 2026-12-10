@@ -2,7 +2,7 @@
 
 The backend is Supabase (Postgres 17), run locally through the `db:*` scripts ([`local-stack.md`](local-stack.md)).
 This document covers what the migrations create: `public.profiles`, its policies and grants, the
-signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, and the hourly monitor's RPCs, receipts queue and job. Schema changes are new migration files in
+signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, what a person follows, the family answers and the habit days, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, and the hourly monitor's RPCs, receipts queue and job. Schema changes are new migration files in
 `supabase/migrations/`; a merged migration is never edited. The diagram [`diagrams/data-model.svg`](diagrams/data-model.svg) shows how the pieces relate, and [`architecture.md`](architecture.md#the-consent-model) explains why consent is RPC-only.
 
 ## `public.profiles`
@@ -13,7 +13,9 @@ the signup trigger. A client never inserts a row, so every client write is an up
 | Column | Type | Notes |
 | --- | --- | --- |
 | `user_id` | `uuid` | primary key, references `auth.users (id)` |
-| `following` | `text[]` | what the person follows, `not null default '{migraine}'`; check allows only registered condition ids, and no more of them than there are conditions (pinned to the registry by `scripts/__tests__/schema-parity.test.ts`); readers treat it as a set; empty is allowed until onboarding asks; not client-writable yet, since there is one condition ([what is followed](architecture.md#conditions-and-modules)) |
+| `following` | `text[]` | what the person follows, `not null default '{migraine}'`; `profiles_following_check` allows only registered condition ids (`migraine`, `brain_health`), and no more of them than there are conditions (pinned to the registry by `scripts/__tests__/schema-parity.test.ts`); readers treat it as a set; empty is allowed only until onboarding ends (`profiles_following_onboarded_check`); client-writable ([what is followed](architecture.md#conditions-and-modules)) |
+| `following_chosen_at` | `timestamptz` | nullable; when the user first chose what to follow, null until the choice screen is answered; set only by the `profiles_stamp_following_chosen` trigger, not client-writable ([brain health](#brain-health-what-is-followed-the-family-answers-and-habit-days)) |
+| `family_history` | `jsonb` | `not null default '{}'`; whether a parent, brother or sister had each condition, one key per registered condition's family question (`migraine`, `dementia`), each `yes`, `no` or `unsure` (`profiles_family_history_check`); shown back and exported, never used in a calculation; client-writable |
 | `language` | `app_language` | nullable (`en`, `es`, `pt`); null follows the device |
 | `timezone` | `text` | nullable; 1 to 64 characters; an IANA zone name, else `22023` from the `profiles_check_timezone` trigger ([the hourly monitor](#the-hourly-monitor)) |
 | `theme` | `app_theme` | `not null default 'system'` (`system`, `day`, `dark`, `dim`); `system` follows the phone between `day` and `dark` |
@@ -47,16 +49,19 @@ RLS is enabled. The migration revokes every default privilege on the table from 
 `profiles_update_own` has both `using` and `with check` on `user_id = (select auth.uid())`, so a row
 cannot be moved to another user. Update is granted on these columns only: `language`, `timezone`,
 `theme`, `reduce_motion`, `notify_start`, `notify_end`, `notify_daily_cap`, `lock_screen_detail`,
-`coarse_lat`, `coarse_lon`, `known_triggers`, `priority`, `track_period`. Updating any other column (every consent
-column and both consent versions, `following`, `onboarding_completed_at`, `user_id`) fails with `42501`. Insert and delete are
+`coarse_lat`, `coarse_lon`, `known_triggers`, `priority`, `track_period`, `following`, `family_history`: fifteen in
+all. Updating any other column (every consent
+column and both consent versions, `following_chosen_at`, `onboarding_completed_at`, `user_id`) fails with `42501`. Insert and delete are
 revoked outright, so they also fail with `42501` rather than silently matching no rows.
 
 ## Signup and update triggers
 
 - `on_auth_user_created` runs `handle_new_user()` after an insert on `auth.users` and inserts the profile row with every default.
 - `profiles_set_updated_at` runs `set_updated_at()` before each update.
+- `profiles_stamp_following_chosen` runs `private.stamp_following_chosen()` before an update of `following`
+  ([brain health](#brain-health-what-is-followed-the-family-answers-and-habit-days)).
 
-Both functions are revoked from `public`, `anon` and `authenticated`: a trigger still fires, only a direct call is blocked.
+The functions are revoked from `public`, `anon` and `authenticated`: a trigger still fires, only a direct call is blocked.
 
 ## Functions
 
@@ -97,7 +102,7 @@ and answers `403 consent_required` when `ai_consent_version` is null or behind i
 
 ## Tracking tables
 
-Added by `20261127120000_tracking.sql`. Every table has `user_id uuid not null references auth.users on delete cascade`,
+Added by `20261127120000_tracking.sql`, and `habit_days` by `20261210130000_brain_health.sql`. Every table has `user_id uuid not null references auth.users on delete cascade`,
 `created_at`, and `updated_at` kept by `set_updated_at`. RLS is on, each has one read-own `select`
 policy `to authenticated`, and `anon` and `authenticated` hold nothing but `select`: every write is an
 RPC (a direct insert, update or delete fails with `42501`).
@@ -108,9 +113,10 @@ RPC (a direct insert, update or delete fails with `42501`).
 | `medications` | `id uuid` pk; `name` (1 to 80 characters, trimmed); `kind`; `form` (default `oral`); `class`; `dose_text` (at most 120); `min_interval_minutes` 15 to 4320; `schedule`, `schedule_time`, `schedule_anchor`; `archived_at`. Checks: a schedule only on a preventive, a schedule needs a time, monthly and quarterly need an anchor |
 | `doses` | `id uuid` pk; `medication_id` references `medications`; `episode_id` references `episodes` with `on delete set null`; `taken_at` |
 | `checkins` | primary key `(user_id, local_date)`; `sleep_band`, `sleep_quality`, `stress`; booleans `low_water`, `extra_caffeine`, `alcohol`, `skipped_meal`, `screen_heavy`, `period_started` (default false) |
+| `habit_days` | primary key `(user_id, local_date)`, one row per answered day; `activity_minutes smallint` (default 0, check 0 to 1440, a day's length; 90 stands for "90 or more"); booleans `vigorous`, `social`, `mental`, `alcohol`, `smoked` (default false) |
 
 Indexes: `episodes (user_id, started_at desc)`, `doses (user_id, taken_at desc)`, `doses (episode_id)`,
-`doses (medication_id)`, `medications (user_id)`. The debrief columns are added by `20261128120100_companion_data.sql` (see [Companion data](#companion-data)).
+`doses (medication_id)`, `medications (user_id)`; `habit_days` has none beyond its primary key, which `user_id` leads. The debrief columns are added by `20261128120100_companion_data.sql` (see [Companion data](#companion-data)).
 
 Enums: `episode_source` (`manual`, `voice`, `chat`), `medication_kind` (`preventive`, `acute`),
 `medication_form` (`oral`, `injection`, `nasal`, `other`), `medication_class` (the condition pack's seven
@@ -152,6 +158,7 @@ stored earlier. `p_fields` keys are column names.
 | `log_dose(p_id, p_medication_id, p_taken_at, p_episode_id)` | Inserts, idempotent on the id. `P0002` when the medication, or the episode when given, is not the caller's. |
 | `delete_dose(p_id)` | Deletes; a missing or foreign row is not an error. |
 | `save_checkin(p_local_date, p_fields)` | Upserts on `(user_id, local_date)`, merging only the keys present. A date later than the UTC date in 24 hours plus one day (a local day ahead of UTC, on a clock up to a day fast), or before 2000, is `22023`. Keys: `sleep_band, sleep_quality, stress, low_water, extra_caffeine, alcohol, skipped_meal, screen_heavy, period_started`. |
+| `save_habit_day(p_local_date, p_fields)` | Upserts on `(user_id, local_date)` with `save_checkin`'s date bounds and merge rule: only the keys sent change a day that exists, and a new day takes the default for a key left out, so `{}` is an answered day with nothing done. Minutes outside 0 to 1440 are `23514`. It writes no check-in. Keys: `activity_minutes, vigorous, social, mental, alcohol, smoked`. |
 
 The key check, the time clamp (`client_time`) and the json-to-array conversion are functions in a `private` schema that
 the API does not expose and no API role can use.
@@ -168,6 +175,36 @@ non-empty `following` instead of an AI answer: someone who follows nothing with 
 AI, and `ai_enabled` stays false until `set_ai_consent`. `monitor_targets()` returns the column, so it is dropped and
 created again with the same grants. Push this migration before the functions that read the column: the new `companion`
 and `monitor` fail on a database without it, while the ones from before it ignore it.
+
+## Brain health: what is followed, the family answers and habit days
+
+`20261210130000_brain_health.sql` adds the second condition's data
+([conditions and modules](architecture.md#conditions-and-modules)).
+
+- **What is followed.** `profiles_following_check` now accepts `migraine` and `brain_health`, at most two ids: the
+  registry's ids, which `scripts/__tests__/schema-parity.test.ts` holds equal to the check. `following` becomes
+  client-writable (`grant update (following, family_history)`), since a person now chooses.
+  `profiles_following_onboarded_check` (`onboarding_completed_at is null or following <> '{}'`) keeps an onboarded
+  profile from following nothing; before onboarding ends an empty list is still allowed.
+- **The first choice.** `following_chosen_at` is stamped by `private.stamp_following_chosen()`, the trigger function
+  of `profiles_stamp_following_chosen` (`before update of following`): it sets
+  `coalesce(old.following_chosen_at, now())`, so the first write that names `following` stamps it and a later change
+  keeps that stamp. The phone's gate asks what to follow until the stamp is set
+  ([the gate](architecture.md#sign-in-and-the-gate)). The column has no client grant, so a client can make the choice
+  but not write the stamp (`42501`), and the function is revoked from `public`, `anon` and `authenticated`.
+- **The family answers.** `family_history` holds one answer per family question. `profiles_family_history_check`
+  accepts only a JSON object whose keys are the registered conditions' family keys (`migraine`, `dementia`; the same
+  parity test holds the list equal to the packs' `familyKey`s) and whose values are `yes`, `no` or `unsure`. A null
+  answer, a list, another key or another value is `23514`; `{}` clears the answers.
+- **Habit days.** `habit_days` joins the [tracking tables](#tracking-tables): RLS on, one read-own policy
+  (`habit_days_select_own`), every privilege revoked from `anon` and `authenticated` and only `select` granted back,
+  the `habit_days_set_updated_at` trigger, and the cascade from `auth.users`. Its one writer is `save_habit_day`
+  ([tracking RPCs](#tracking-rpcs)), a `security definer` function with an empty `search_path` that calls
+  `private.check_keys`, revoked from `public` and `anon` and granted to `authenticated`.
+- **The pins.** `habit_days` is in `account.test.sql`'s `pinned_user_tables` and in `export-data`'s `EXPORTED_TABLES`
+  ([account deletion and export](#account-deletion-and-export)); `api_audit.test.sql` pins `save_habit_day` among the
+  client RPCs and the `jsonb` RPCs, `habit_days SELECT` among the table grants and the two new columns among the
+  profile's update grants.
 
 ## Premium access
 
@@ -341,15 +378,15 @@ pushed one is not pushed as `quiet:never` either, which errs on the side of fewe
 
 `export-data` and `delete-account` need no table of their own ([`api.md`](api.md#export-data)). Deletion is Auth's admin
 delete of the `auth.users` row; every `public` table with a `user_id` has an `on delete cascade` foreign key to it, so the
-rows go in the same statement. Those tables are exactly 14: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
-`agent_notes`, `entitlements`, `usage_counters`, `signals`, `push_tokens` and `consent_events`, which `export-data`
+rows go in the same statement. Those tables are exactly 15: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
+`habit_days`, `agent_notes`, `entitlements`, `usage_counters`, `signals`, `push_tokens` and `consent_events`, which `export-data`
 exports, and `push_claims`, `push_claim_starts` and `push_tickets`, which it leaves out (transient security and delivery
 data). `doses.medication_id` references `medications` with NO ACTION, not cascade: its check runs at the end of the
 statement, after the cascade has removed the doses too, so the deletion succeeds; RESTRICT would refuse it.
 `consent_events` cascade too: consent records are kept as long as the account, and the policy says so.
 
 `supabase/tests/account.test.sql` pins all of it. A query over `pg_constraint` finds no `public` table with a `user_id`
-lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 14 names of its `pinned_user_tables`
+lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 15 names of its `pinned_user_tables`
 list; every `public` foreign key to `auth.users` (an `owner_id`, a second key) must cascade and sit on a pinned table; and
 deleting a user with a row in every table leaves none of theirs and every row of another user. `export-data`'s unit test
 reads `pinned_user_tables` from that file and requires `EXPORTED_TABLES` plus `EXCLUDED_TABLES` to equal it, so the two
@@ -382,7 +419,7 @@ privacy policy discloses it as the sign-in security logs.
 
 ## Tests
 
-pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (13), `entitlements.test.sql` (29), `quota.test.sql` (20), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (53), `account.test.sql` (17), `api_audit.test.sql` (41) and `database_audit.test.sql` (20). `profiles.test.sql` covers
+pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (32), `habits.test.sql` (21), `entitlements.test.sql` (29), `quota.test.sql` (26), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (58), `account.test.sql` (17), `api_audit.test.sql` (41) and `database_audit.test.sql` (20). `profiles.test.sql` covers
 the signup row and its defaults, own-row visibility, the update grants and each refused column,
 both RPCs including the repeat and withdrawal cases, the value checks, function privileges for
 `anon` and `authenticated`, and the refused insert and delete. `consent.test.sql` covers both consent tables (RLS, the seeded versions, the
@@ -393,7 +430,7 @@ the newer version kept and no event, an AI withdrawal under an older version acc
 kept, one event naming the older text), a caller with no profile row refused with no event, `set_ai_consent`'s version on a
 decline and its refusals (a terms-only version included), another user's history hidden, every refused client write to
 the history, the texts and both version columns, `complete_onboarding` refusing stamps without a version, `anon`, and
-the cascade on user delete. `tracking.test.sql` covers RLS and the refused direct writes on the four tables, each RPC's idempotency, patch semantics (including a moved start, a start after the end as `23514`, times ten minutes ahead stored as now, a clamped start stopping at the stored end, and times two days ahead as `22023`), ownership (`P0002`), catalog and range errors, and `anon` privileges. `onboarding_profile.test.sql` covers `complete_onboarding`, the trigger catalog check, the priorities and `track_period`. `entitlements.test.sql` covers own-row reads, the `updated_at` trigger, each refused write, the boundary at exactly now, `service_role`, the grant and purchase time cases (an expired purchase beside a grant and the reverse), the `42501` for another user, and `anon`. `quota.test.sql` covers the 41st `companion` call refused, `dictation` counted apart, another user's own budget, the day rule (a day three days off and a null day count on the UTC day, one day ahead gets its own counter), a zero or null limit, RLS with no policy, and no execute or select for `anon` or `authenticated`. `companion_data.test.sql` covers the relief checks on `helped` and `did_not_help`, `debriefed` stamping once (a repeat keeps an earlier stamp) and `false` clearing it, a non-boolean `debriefed` as `22023`, a replayed debrief, `set_dose_helped` set, repeated, cleared by omitting `p_helped` and refused on another user's dose, `agent_notes` read-own and its refused direct writes, the 200-character, blank and control-character notes, the 21st note, `delete_agent_note` leaving another user's note, the signed-out `42501`s and `anon`. `record_inputs.test.sql` covers the caller's own episodes, check-ins, doses and medications
+the cascade on user delete. `tracking.test.sql` covers RLS and the refused direct writes on the four tables, each RPC's idempotency, patch semantics (including a moved start, a start after the end as `23514`, times ten minutes ahead stored as now, a clamped start stopping at the stored end, and times two days ahead as `22023`), ownership (`P0002`), catalog and range errors, and `anon` privileges. `onboarding_profile.test.sql` covers `complete_onboarding`, the trigger catalog check, the priorities and `track_period`; what `following` accepts as the client writes it (an unknown id and more ids than there are conditions as `23514`, brain health alone, both), an onboarded profile refused an empty list while one still in onboarding may hold it, the choice stamp (null on a new profile, set by a write of `following`, kept by a later change, `42501` for a client that writes it), and `family_history` (empty by default, both answers accepted and cleared, and a value outside yes, no and unsure, a null, a key that is no family question and a list each as `23514`). `habits.test.sql` covers `habit_days` (RLS on, user A seeing only A's day, a direct insert, update and delete refused with `42501`) and `save_habit_day`: a second save on a date merging into one row, a correction back to zero, `{}` saved as a row with every default, a date two days ahead accepted and one three days ahead or before 2000 as `22023`, an unknown key as `22023`, 1441 or negative minutes as `23514`, no check-in written, and `anon` refused. `entitlements.test.sql` covers own-row reads, the `updated_at` trigger, each refused write, the boundary at exactly now, `service_role`, the grant and purchase time cases (an expired purchase beside a grant and the reverse), the `42501` for another user, and `anon`. `quota.test.sql` covers the 41st `companion` call refused, `dictation` counted apart, another user's own budget, the day rule (a day three days off and a null day count on the UTC day, one day ahead gets its own counter), a zero or null limit, RLS with no policy, and no execute or select for `anon` or `authenticated`. `companion_data.test.sql` covers the relief checks on `helped` and `did_not_help`, `debriefed` stamping once (a repeat keeps an earlier stamp) and `false` clearing it, a non-boolean `debriefed` as `22023`, a replayed debrief, `set_dose_helped` set, repeated, cleared by omitting `p_helped` and refused on another user's dose, `agent_notes` read-own and its refused direct writes, the 200-character, blank and control-character notes, the 21st note, `delete_agent_note` leaving another user's note, the signed-out `42501`s and `anon`. `record_inputs.test.sql` covers the caller's own episodes, check-ins, doses and medications
 (archived included), `hasLocation` turning true once an area is saved, another user's id giving empty lists and a null zone, the
 `p_since` cut (an ended attack before it dropped, an open one kept, an older dose dropped, the check-in day before kept), no
 `coarse_lat` or `coarse_lon` key or value in the output, `anon` refused and `service_role` granted. `weather_cache.test.sql` covers
@@ -425,7 +462,7 @@ minutes old but not 5 minutes or 25 hours, forgotten once checked), `push_ticket
 monitor function refused to `anon` and `authenticated`, granted to the service role and a definer with an empty
 `search_path`, `request_monitor()` owned by `postgres`, without the Vault secrets doing nothing and with them posting once with the header and the
 30 s timeout, the job at `5 * * * *`, and the prune (signals 30 days stale go, pushed or not, but the newest pushed quiet
-stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 14 user tables, every foreign key to `auth.users` cascading from a pinned table,
+stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 15 user tables, every foreign key to `auth.users` cascading from a pinned table,
 `doses` → `medications` staying NO ACTION, a deletion of a user with doses on a medication, an open episode and a row in
 every table leaving none of theirs and all of another user's, `save_signals` for a deleted user answering and storing
 nothing while another foreign key error (a probe key added in the test's transaction) still raises `23503` (still

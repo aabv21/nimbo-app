@@ -21,7 +21,7 @@ const valid = {
 
 test('the limits, and the red flags the response may name are the pack\'s', () => {
   expect([MAX_TURNS, TURN_MAX_CHARS, TOTAL_MAX_CHARS]).toEqual([12, 500, 4000]);
-  expect(RED_FLAG_KEYS).toEqual(packFor('migraine').redFlags.map((flag) => flag.key));
+  expect(RED_FLAG_KEYS).toEqual([...packFor('migraine').redFlags, ...packFor('brain_health').redFlags].map((flag) => flag.key));
 });
 
 describe('parseCompanionRequest', () => {

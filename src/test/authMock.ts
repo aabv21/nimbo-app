@@ -26,6 +26,8 @@ export const READY_PROFILE: Profile = {
   priority: null,
   trackPeriod: false,
   following: ['migraine'],
+  followingChosenAt: '2026-11-21T10:00:00Z',
+  familyHistory: {},
 };
 
 let state: AuthContextValue;

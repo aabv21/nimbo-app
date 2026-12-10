@@ -66,16 +66,20 @@
       "id": "checkins",
       "type": "database",
       "label": "public.checkins",
-      "sublabel": "one per local date",
+      "sublabel": "+ habit_days, per local date",
       "row": 1,
       "col": 0,
-      "tag": "RLS"
+      "tag": "RLS",
+      "size": [
+        170,
+        60
+      ]
     },
     {
       "id": "trackingRpcs",
       "type": "security",
       "label": "Tracking RPCs",
-      "sublabel": "9, set_dose_helped too",
+      "sublabel": "10, save_habit_day too",
       "row": 1,
       "col": 1
     },
@@ -313,7 +317,7 @@
       "id": "app-profiles",
       "from": "app",
       "to": "profiles",
-      "label": "update 13 columns",
+      "label": "update 15 columns",
       "fromSide": "top",
       "toSide": "bottom"
     },
@@ -516,7 +520,8 @@
       "title": "Ownership",
       "items": [
         "Every user table cascades from auth.users",
-        "delete-account deletes the user, export-data reads all"
+        "delete-account deletes the user, export-data reads all",
+        "The owner updates following and family_history"
       ]
     },
     {
@@ -524,7 +529,8 @@
       "title": "RPC-only writes",
       "items": [
         "Health rows, consent and tokens via RPCs",
-        "accept_terms, set_ai_consent take version, locale"
+        "accept_terms, set_ai_consent take version, locale",
+        "A trigger stamps following_chosen_at"
       ]
     },
     {

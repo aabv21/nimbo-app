@@ -1,0 +1,113 @@
+# Brain health with the run's user: follow it in Profile, turn migraine off (which withdraws the AI the previous flow
+# turned on), then on Today save a day, correct a day of last week, see the week and open the evidence page. The day of
+# last week is its Sunday, so the flow does not depend on the weekday it runs on. Runs after companion-draft.yaml and
+# before privacy.yaml, which deletes the user.
+appId: com.aabv21.nimbo
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 60000
+
+# Follow brain health too, then stop following migraine: the sheet says what stops, and Confirm does it.
+- tapOn:
+    id: "tab-profile"
+- scrollUntilVisible:
+    element:
+      id: "follow-brain_health"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "follow-brain_health"
+- waitForAnimationToEnd
+- tapOn:
+    id: "follow-migraine"
+- scrollUntilVisible:
+    element:
+      id: "profile-follow-off-confirm"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "profile-follow-off-confirm"
+# With migraine gone, so are its tabs.
+- extendedWaitUntil:
+    notVisible:
+      id: "tab-history"
+    timeout: 20000
+
+# Today is the habits entry: 30 minutes today.
+- tapOn:
+    id: "tab-today"
+- extendedWaitUntil:
+    visible:
+      id: "habits-minutes-30"
+    timeout: 15000
+- tapOn:
+    id: "habits-minutes-30"
+- scrollUntilVisible:
+    element:
+      id: "habits-save"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "habits-save"
+- extendedWaitUntil:
+    visible:
+      id: "habits-saved"
+    timeout: 10000
+
+# Last week's Sunday: open it from the week card, log 20 minutes, and come back to today.
+- scrollUntilVisible:
+    element:
+      id: "habits-week-last"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "habits-week-last"
+- tapOn:
+    id: "habits-week-day-6"
+- scrollUntilVisible:
+    element:
+      id: "habits-back-today"
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: "habits-minutes-20"
+- scrollUntilVisible:
+    element:
+      id: "habits-save"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "habits-save"
+- extendedWaitUntil:
+    visible:
+      id: "habits-saved"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "habits-week-total"
+    direction: DOWN
+    centerElement: true
+
+# The evidence page opens from the week card and comes back.
+- scrollUntilVisible:
+    element:
+      id: "habits-evidence"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "habits-evidence"
+- extendedWaitUntil:
+    visible:
+      id: "evidence-back"
+    timeout: 10000
+- tapOn:
+    id: "evidence-back"
+- extendedWaitUntil:
+    visible:
+      id: "habits-evidence"
+    timeout: 10000

@@ -9,11 +9,11 @@ Versión 2026-12-01 · Última actualización 2026-12-01
 <a id="summary"></a>
 ## En resumen
 
-Nimbo es un diario de migraña con un acompañante de IA opcional. Registra tus crisis, tus medicamentos y tus check-ins diarios, te los muestra y describe patrones en ellos. Nimbo no es un dispositivo médico: no diagnostica, no trata ni previene ninguna enfermedad, y no reemplaza a un profesional de la salud.
+Nimbo es un diario de salud con un acompañante de IA opcional. Tú eliges qué seguir: migraña, salud del cerebro o ambas. Para la migraña registra tus crisis, tus medicamentos y tus check-ins diarios, te los muestra y describe patrones en ellos. Para la salud del cerebro registra algunos hábitos diarios y suma tu semana. Nimbo no es un dispositivo médico: no diagnostica, no trata ni previene ninguna enfermedad, y no reemplaza a un profesional de la salud.
 
 Esta página es el aviso de privacidad de Nimbo: explica qué datos recoge, para qué, dónde se guardan, quién los procesa, cuánto tiempo se conservan y cómo ejerces tus derechos. En resumen:
 
-- Tus registros de migraña son datos de salud. Nimbo los guarda solo con tu consentimiento específico.
+- Lo que registras en Nimbo son datos de salud. Nimbo lo guarda solo con tu consentimiento específico.
 - El acompañante de IA es una segunda elección, aparte. Sin ella, nada va a un servicio de IA.
 - Tus datos nunca se venden, nunca se usan para publicidad y nunca se analizan para otros. Nimbo no tiene anuncios, ni analítica, ni rastreo.
 - Puedes exportar tus datos o eliminar tu cuenta desde la app en cualquier momento, o por correo.
@@ -34,7 +34,7 @@ Nimbo es para personas adultas. Antes de crear una cuenta confirmas que tienes 1
 <a id="health-data-consent"></a>
 ## Tus datos de salud y tu consentimiento
 
-> **Tus registros de migraña son datos de salud, una categoría sensible de datos personales.** Eso incluye tus crisis, tus medicamentos y dosis, tus check-ins (sueño, estrés, agua, cafeína, alcohol, comidas, pantallas y período), tus desencadenantes y notas, las respuestas de la configuración inicial sobre tus desencadenantes y prioridades, las notas de Nimbo sobre ti y las señales calculadas a partir de tus registros.
+> **Lo que registras en Nimbo son datos de salud, una categoría sensible de datos personales.** Eso incluye tus crisis, tus medicamentos y dosis, tus check-ins (sueño, estrés, agua, cafeína, alcohol, comidas, pantallas y período), tus desencadenantes y notas, las respuestas de la configuración inicial sobre tus desencadenantes y prioridades, las notas de Nimbo sobre ti, las señales calculadas a partir de tus registros, tus días de hábitos (actividad física, tiempo con otras personas, lectura o aprendizaje, alcohol y tabaco) y, si lo respondes, si un familiar cercano tuvo migraña o demencia.
 >
 > **Nimbo los guarda solo con tu consentimiento específico y expreso**, que das en la pantalla “Antes de empezar” al marcar “Acepto que Nimbo guarde mis registros de migraña, medicamentos y check-ins, que son datos de salud, en servidores en Estados Unidos, para mostrármelos y encontrar patrones.” Nimbo los usa solo para llevar tu diario, mostrártelo, calcular tus patrones y señales, avisarte del uso excesivo de medicamentos y recordarte tu medicamento preventivo.
 >
@@ -53,10 +53,13 @@ Nimbo recoge solo lo que cada función necesita. Estas son las finalidades neces
 
 - **Tu cuenta.** Tu correo electrónico y una contraseña, que Supabase Auth guarda solo como hash. Si entras con Google, o con Apple en un iPhone, Nimbo recibe el token de identidad que ese servicio emite para ti, con tu correo. Sirve para iniciar sesión. Obligatorio.
 - **Tus ajustes.** Tu idioma, tu zona horaria, la apariencia, el movimiento reducido, el horario y la cantidad diaria de avisos, si la pantalla bloqueada muestra detalles, y tus respuestas de la configuración inicial (tu prioridad, los desencadenantes que ya conoces y si registras tu período). Sirven para que la app funcione en tu idioma y tu hora, y para elegir el momento de las señales. Tú eliges cada uno.
-- **Tu zona aproximada, solo si lo permites.** Durante la configuración, Nimbo puede leer tu ubicación una vez, con el permiso “mientras usas la app”, y la guarda redondeada a un decimal (una celda de unos 11 km de lado). Nunca guarda tu posición exacta, y en Android la app no puede pedir la ubicación precisa. Sirve solo para la señal de presión atmosférica. Opcional.
+- **Tu zona aproximada, solo si lo permites.** Durante la configuración, Nimbo puede leer tu ubicación una vez, con el permiso “mientras usas la app”, y la guarda redondeada a un decimal (una celda de unos 11 km de lado). Nunca guarda tu posición exacta, y en Android la app no puede pedir la ubicación precisa. Sirve solo para la señal de presión atmosférica. Opcional. Si dejas de seguir la migraña, Nimbo la borra.
 - **Tus crisis.** Cuándo empezó y terminó cada una, la intensidad de 0 a 10, dónde dolió, tus síntomas y desencadenantes, lo que probaste, lo que ayudó y lo que no, tus notas (hasta 2000 caracteres), si la registraste tocando, por voz o en el chat, y cuándo respondiste la revisión del día siguiente. Las escribes o tocas tú. Sirven para tu diario, el Historial, los patrones y el aviso de uso excesivo.
 - **Tus medicamentos y dosis.** El nombre de cada medicamento, si es agudo o preventivo, su forma y su clase, el texto de dosis que escribes, el tiempo mínimo entre dosis, su horario y si lo archivaste; y de cada dosis, la hora, la crisis a la que pertenece y si ayudó. Sirven para tu botiquín, el aviso de uso excesivo, tus patrones y los recordatorios del preventivo.
 - **Tus check-ins diarios.** La franja y la calidad de tu sueño, tu nivel de estrés, y si tomaste poca agua, tomaste cafeína de más, bebiste alcohol, te saltaste una comida, tuviste un día de muchas pantallas o empezó tu período. Los tocas tú. Sirven para tu diario y las señales.
+- **Lo que sigues.** Si sigues migraña, salud del cerebro o ambas, y cuándo elegiste por primera vez. Sirve para mostrarte solo las pantallas de lo que sigues. Obligatorio: eliges al menos una.
+- **Tus días de hábitos, si sigues salud del cerebro.** Por cada día que registras: los minutos de actividad física, si fue intensa, y si viste o hablaste con alguien, leíste, aprendiste o jugaste algo, bebiste alcohol o fumaste. Los tocas tú. Sirven solo para mostrarte el día y sumar tu semana. Nunca se envían a la IA, y Nimbo no calcula con ellos ningún puntaje, riesgo ni predicción.
+- **Tus antecedentes familiares, solo si respondes.** Si tu padre, tu madre, un hermano o una hermana tuvieron migraña o demencia: sí, no o “no lo sé”. Sirven solo para mostrártelo, para poner primero la parte familiar de la página de evidencia y para tu exportación, pensada para tu médico. No cambian ningún número, patrón ni señal, y nunca se envían a la IA. Nimbo nunca pregunta por genes ni por resultados de pruebas. Opcional, y puedes borrarlo.
 - **Señales.** Razones breves que calcula el código de Nimbo a partir de tus propios registros y, si diste tu zona, del pronóstico de presión: por ejemplo una crisis larga, muchos días con medicamento en un mes o una noche corta. Son razones tomadas de tus registros, nunca predicciones, riesgos ni porcentajes.
 - **El acompañante de IA, solo con tu consentimiento de IA.** Lo que recibe se describe en la sección siguiente, [La IA de Nimbo](#ai). El servidor guarda solo las notas breves de Nimbo sobre ti.
 - **Tu voz, solo con la IA encendida y solo mientras mantienes presionado el micrófono.** Ver [La IA de Nimbo](#ai). Nimbo nunca graba ni guarda audio.
@@ -174,10 +177,10 @@ En México, esto incluye tus derechos ARCO (acceso, rectificación, cancelación
 
 En la app:
 
-- Edita cualquier crisis, medicamento o check-in; borra una crisis o una dosis (para corregir una dosis, bórrala y regístrala de nuevo); archiva un medicamento. Para borrar por completo tus medicamentos y check-ins, elimina tu cuenta o escribe a Nimbo.
+- Edita cualquier crisis, medicamento, check-in o día de hábitos; borra una crisis o una dosis (para corregir una dosis, bórrala y regístrala de nuevo); archiva un medicamento. Para borrar por completo tus medicamentos, check-ins y días de hábitos, elimina tu cuenta o escribe a Nimbo.
 - Mira y borra las notas de Nimbo en Perfil → “Lo que sé de ti”.
 - Enciende o apaga la IA en Perfil.
-- **Exportar mis datos** (Perfil → “Tus datos”) te da un archivo JSON con los registros que guarda el servidor: el correo de tu cuenta, cuándo se creó, tu último inicio de sesión y tus métodos de inicio de sesión, tus ajustes (incluida tu zona aproximada), crisis, medicamentos, dosis, check-ins, las notas de Nimbo, señales, registros de consentimiento, estado premium, conteos de uso y tus teléfonos registrados (tipo de teléfono y último registro; nunca el token de notificaciones). La conversación no se incluye: vive solo en tu teléfono.
+- **Exportar mis datos** (Perfil → “Tus datos”) te da un archivo JSON con los registros que guarda el servidor: el correo de tu cuenta, cuándo se creó, tu último inicio de sesión y tus métodos de inicio de sesión, tus ajustes (incluidos tu zona aproximada, lo que sigues y tus respuestas sobre antecedentes familiares), crisis, medicamentos, dosis, check-ins, días de hábitos, las notas de Nimbo, señales, registros de consentimiento, estado premium, conteos de uso y tus teléfonos registrados (tipo de teléfono y último registro; nunca el token de notificaciones). La conversación no se incluye: vive solo en tu teléfono.
 - **Eliminar mi cuenta** (Perfil → “Tus datos”): ver [Eliminar tu cuenta](#delete-your-account).
 
 Por correo, escribe a [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) desde la dirección de tu cuenta, para que Nimbo compruebe que eres tú. Indica qué derecho quieres ejercer y sobre qué datos. Las solicitudes son gratuitas y se responden en un plazo de 15 días. Por ejemplo, escribe para quitar tu zona aproximada, que la app no muestra después de la configuración.

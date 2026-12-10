@@ -9,11 +9,11 @@ Version 2026-12-01 · Last updated 2026-12-01
 <a id="summary"></a>
 ## In short
 
-Nimbo is a migraine diary with an optional AI companion. It records your attacks, medications and daily check-ins, shows them back to you and describes patterns in them. Nimbo is not a medical device: it does not diagnose, treat or prevent any condition, and it does not replace a health professional.
+Nimbo is a health diary with an optional AI companion. You choose what to follow: migraine, brain health or both. For migraine it records your attacks, medications and daily check-ins, shows them back to you and describes patterns in them. For brain health it records a few daily habits and adds up your week. Nimbo is not a medical device: it does not diagnose, treat or prevent any condition, and it does not replace a health professional.
 
 This page explains what Nimbo collects, why, where it is kept, who processes it, how long it is kept and how you use your rights. In short:
 
-- Your migraine records are health data. Nimbo stores them only with your specific consent.
+- What you record in Nimbo is health data. Nimbo stores it only with your specific consent.
 - The AI companion is a second, separate choice. Without it, nothing goes to an AI service.
 - Your data is never sold, never used for ads and never analyzed for anyone else. Nimbo has no ads, no analytics and no tracking.
 - You can export your data or delete your account from the app at any time, or by email.
@@ -34,7 +34,7 @@ Nimbo is for adults. You confirm that you are 18 or older before you create an a
 <a id="health-data-consent"></a>
 ## Your health data and your consent
 
-> **Your migraine records are health data, a sensitive category of personal data.** That covers your attacks, your medications and doses, your check-ins (sleep, stress, water, caffeine, alcohol, meals, screen time and periods), your triggers and notes, the onboarding answers about your triggers and priorities, Nimbo’s notes about you and the signals computed from your records.
+> **What you record in Nimbo is health data, a sensitive category of personal data.** That covers your attacks, your medications and doses, your check-ins (sleep, stress, water, caffeine, alcohol, meals, screen time and periods), your triggers and notes, the onboarding answers about your triggers and priorities, Nimbo’s notes about you, the signals computed from your records, your habit days (physical activity, time with people, reading or learning, alcohol and tobacco) and, if you answer it, whether a close relative had migraine or dementia.
 >
 > **Nimbo stores them only with your specific consent**, which you give on the “Before you start” screen by ticking “I agree that Nimbo stores my migraine records, medications and check-ins, which are health data, on servers in the United States, to show them back to me and find patterns.” Nimbo uses them only to keep your diary, show it back to you, compute your patterns and signals, warn you about medication overuse and remind you of your preventive medication.
 >
@@ -53,10 +53,13 @@ Nimbo collects only what each feature needs. For each kind of data, here is what
 
 - **Your account.** Your email address and a password, which Supabase Auth stores only as a hash. If you sign in with Google, or with Apple on an iPhone, Nimbo receives the identity token that service issues for you, with your email address. Used to sign you in. Required.
 - **Your settings.** Your language, time zone, appearance, reduced motion, the hours and the daily number of notifications, whether the lock screen shows details, and your onboarding answers (your priority, the triggers you already know and whether you track your period). Used to run the app in your language and time, and to time the signals. You choose each one.
-- **Your approximate area, only if you allow it.** During setup Nimbo can read your location once, with the “while using the app” permission, and keeps it rounded to one decimal (a cell about 11 km across). It never keeps your exact position, and the app cannot request precise location on Android. Used only for the air pressure signal. Optional.
+- **Your approximate area, only if you allow it.** During setup Nimbo can read your location once, with the “while using the app” permission, and keeps it rounded to one decimal (a cell about 11 km across). It never keeps your exact position, and the app cannot request precise location on Android. Used only for the air pressure signal. Optional. If you stop following migraine, Nimbo erases it.
 - **Your attacks.** When each started and ended, the intensity from 0 to 10, where it hurt, your symptoms and triggers, what you tried, what helped and what did not, your notes (up to 2,000 characters), whether you logged it by tapping, by voice or in the chat, and when you answered the day-after check. Typed or tapped by you. Used for your diary, History, patterns and the overuse guard.
 - **Your medications and doses.** Each medication’s name, whether it is acute or preventive, its form and class, the dose text you write, the minimum time between doses, its schedule and whether you archived it; and each dose’s time, the attack it belongs to and whether it helped. Used for your medicine cabinet, the overuse guard, your patterns and the preventive reminders.
 - **Your daily check-ins.** Your sleep time band and quality, your stress level, and whether you drank little water, had extra caffeine, drank alcohol, skipped a meal, had a heavy screen day or started your period. Tapped by you. Used for your diary and the signals.
+- **What you follow.** Whether you follow migraine, brain health or both, and when you first chose. Used to show you only the screens of what you follow. Required: you choose at least one.
+- **Your habit days, if you follow brain health.** For each day you log: the minutes of physical activity, whether it was intense, and whether you saw or talked to someone, read, learned or played something, drank alcohol or smoked. Tapped by you. Used only to show the day back to you and add up your week. They are never sent to the AI, and Nimbo computes no score, risk or prediction from them.
+- **Your family history, only if you answer.** Whether a parent, brother or sister had migraine or dementia: yes, no or “I don’t know”. Used only to show it back to you, to put the family part of the evidence page first, and in your export, which is meant for your doctor. It changes no number, pattern or signal, and it is never sent to the AI. Nimbo never asks about genes or test results. Optional, and you can clear it.
 - **Signals.** Short reasons computed by Nimbo’s code from your own records and, if you gave your area, the pressure forecast: for example a long attack, many days with medication in a month or a short night. They are reasons from your records, never predictions, risks or percentages.
 - **The AI companion, only with your AI consent.** What it receives is described in the next section, [Nimbo’s AI](#ai). The server keeps only Nimbo’s short notes about you.
 - **Your voice, only with the AI on and only while you hold the mic.** See [Nimbo’s AI](#ai). Nimbo never records or keeps audio.
@@ -172,10 +175,10 @@ You have the right to:
 
 In the app:
 
-- Edit any attack, medication or check-in; delete an attack or a dose (to fix a dose, delete it and log it again); archive a medication. To erase your medications and check-ins entirely, delete your account or write to Nimbo.
+- Edit any attack, medication, check-in or habit day; delete an attack or a dose (to fix a dose, delete it and log it again); archive a medication. To erase your medications, check-ins and habit days entirely, delete your account or write to Nimbo.
 - See and delete Nimbo’s notes in Profile → “What I know about you”.
 - Turn the AI on or off in Profile.
-- **Export my data** (Profile → “Your data”) gives you a JSON file with the records the server keeps: your account’s email, when it was created, your last sign-in and your sign-in methods, your settings (your approximate area included), attacks, medications, doses, check-ins, Nimbo’s notes, signals, consent records, premium status, usage counts and your registered phones (phone type and last registration; never the push token). The conversation is not included: it lives only on your phone.
+- **Export my data** (Profile → “Your data”) gives you a JSON file with the records the server keeps: your account’s email, when it was created, your last sign-in and your sign-in methods, your settings (your approximate area, what you follow and your family history answers included), attacks, medications, doses, check-ins, habit days, Nimbo’s notes, signals, consent records, premium status, usage counts and your registered phones (phone type and last registration; never the push token). The conversation is not included: it lives only on your phone.
 - **Delete my account** (Profile → “Your data”): see [Deleting your account](#delete-your-account).
 
 By email, write to [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) from your account’s address, so Nimbo can check it is you. Requests are free and answered within 15 days. For example, write to remove your approximate area, which the app does not show after setup.

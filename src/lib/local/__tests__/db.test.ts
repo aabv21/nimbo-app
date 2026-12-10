@@ -4,18 +4,18 @@ import { forgetUserRows, localDb, notifyChanged, purgeOtherUsers, purgeUser, sub
 
 jest.mock('expo-sqlite', () => require('../../../test/sqliteNode'));
 
-test('opens once, at schema version 3, with every mirror table, the outbox and the chat', () => {
+test('opens once, at schema version 4, with every mirror table, the outbox and the chat', () => {
   const db = localDb();
   expect(localDb()).toBe(db);
-  expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version;')?.user_version).toBe(3);
+  expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version;')?.user_version).toBe(4);
   const tables = db
     .getAllSync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;")
     .map((row) => row.name);
-  expect(tables).toEqual(['chat_messages', 'checkins', 'doses', 'episodes', 'medications', 'outbox']);
+  expect(tables).toEqual(['chat_messages', 'checkins', 'doses', 'episodes', 'habit_days', 'medications', 'outbox']);
 });
 
 test('every mirror table has user_id and a 0/1 dirty flag', () => {
-  for (const table of ['episodes', 'medications', 'doses', 'checkins']) {
+  for (const table of ['episodes', 'medications', 'doses', 'checkins', 'habit_days']) {
     // `table` comes from the fixed list above.
     const columns = localDb().getAllSync<{ name: string }>(`PRAGMA table_info(${table});`).map((column) => column.name);
     expect(columns).toEqual(expect.arrayContaining(['user_id', 'dirty']));

@@ -42,7 +42,9 @@ export type RedFlagKey =
   | 'head_injury'
   | 'pregnancy'
   | 'long_aura'
-  | 'long_attack';
+  | 'long_attack'
+  | 'stroke'
+  | 'sudden_confusion';
 
 export interface RedFlag {
   readonly key: RedFlagKey;
@@ -135,6 +137,17 @@ export interface SignalSettings {
 /** No settings yet: declaring it switches the companion on. */
 export type CompanionSettings = Readonly<Record<string, never>>;
 
+/** The daily habits entry and its week, counted against the one weekly amount a guideline states. */
+export interface HabitSettings {
+  /** Minutes of activity a day can be given; the last one means "that or more". */
+  readonly minuteChoices: readonly number[];
+  readonly weeklyMinutes: number;
+  /** A vigorous minute counts as this many moderate ones. */
+  readonly vigorousFactor: number;
+  /** Earlier weeks shown under the current one. */
+  readonly pastWeeks: number;
+}
+
 /** Declared means on, absent means off. */
 export interface ConditionModules {
   readonly episodes?: EpisodeSettings;
@@ -144,6 +157,7 @@ export interface ConditionModules {
   readonly insights?: InsightSettings;
   readonly signals?: SignalSettings;
   readonly companion?: CompanionSettings;
+  readonly habits?: HabitSettings;
 }
 
 export type ModuleName = keyof ConditionModules;
@@ -152,6 +166,8 @@ export interface ConditionPack {
   readonly id: string;
   /** Local hour a record day starts: an attack at 02:30 belongs to the night before. */
   readonly dayStartHour: number;
+  /** The key of this condition's question in the profile's family answers; null when it asks none. */
+  readonly familyKey: string | null;
   /** In the order the urgent-care screen lists them. */
   readonly redFlags: readonly RedFlag[];
   readonly push: {

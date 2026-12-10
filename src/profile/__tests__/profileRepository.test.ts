@@ -39,6 +39,8 @@ const ROW = {
   terms_version: '2026-12-01',
   ai_consent_version: null,
   following: ['migraine'],
+  following_chosen_at: '2026-11-21T10:00:00Z',
+  family_history: { dementia: 'yes' },
   // Columns the app does not read; they must not leak into the cached profile.
   created_at: '2026-11-01T09:00:00Z',
 };
@@ -63,6 +65,8 @@ const PROFILE: Profile = {
   termsVersion: '2026-12-01',
   aiConsentVersion: null,
   following: ['migraine'],
+  followingChosenAt: '2026-11-21T10:00:00Z',
+  familyHistory: { dementia: 'yes' },
 };
 
 type Outcome = { data: unknown; error: { code?: string; message: string } | null; status: number };
@@ -323,4 +327,19 @@ test('a cached priority this build does not know reads as null', async () => {
   kvSet('profile.u1', JSON.stringify({ ...PROFILE, priority: 'doctor' }));
 
   expect(readCachedProfileSync('u1')).toEqual({ ...PROFILE, priority: null });
+});
+
+test('a profile cached before the choice and the family question existed reads as not chosen and not answered', async () => {
+  const { kvSet } = await import('../../lib/kv');
+  const earlier: Record<string, unknown> = { ...PROFILE };
+  delete earlier['followingChosenAt'];
+  delete earlier['familyHistory'];
+  kvSet('profile.u1', JSON.stringify(earlier));
+  expect(readCachedProfileSync('u1')).toEqual({ ...PROFILE, followingChosenAt: null, familyHistory: {} });
+});
+
+test('a family answer this build cannot read is left out, and the profile still loads', async () => {
+  const { kvSet } = await import('../../lib/kv');
+  kvSet('profile.u1', JSON.stringify({ ...PROFILE, familyHistory: { dementia: 'yes', migraine: 'maybe', other: 3 } }));
+  expect(readCachedProfileSync('u1')?.familyHistory).toEqual({ dementia: 'yes' });
 });

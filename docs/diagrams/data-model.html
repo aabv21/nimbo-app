@@ -5161,13 +5161,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <!-- Connection paths (before components for correct z-order) -->
         <path data-edge-from="users" data-edge-to="trig" data-edge-label="new user" data-edge-key="0" data-edge-id="users-trig" data-composition-points="160,110;240,110" d="M 160 110 L 240 110" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="trig" data-edge-to="profiles" data-edge-label="inserts row" data-edge-key="1" data-edge-id="trig-profiles" data-composition-points="360,110;440,110" d="M 360 110 L 440 110" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="app" data-edge-to="profiles" data-edge-label="update 13 columns" data-edge-key="2" data-edge-id="app-profiles" data-composition-points="500,184;500,140" d="M 500 184 L 500 140" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="app" data-edge-to="profiles" data-edge-label="update 15 columns" data-edge-key="2" data-edge-id="app-profiles" data-composition-points="500,184;500,140" d="M 500 184 L 500 140" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="app" data-edge-to="profileRpcs" data-edge-key="3" data-edge-id="app-profileRpcs" data-composition-points="560,200;600,200;600,117;640,117" d="M 560 200 L 592 200 Q 600 200 600 192 L 600 125 Q 600 117 608 117 L 640 117" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="profileRpcs" data-edge-to="profiles" data-edge-label="server time" data-edge-key="4" data-edge-id="profileRpcs-profiles" data-composition-points="640,103;560,103" d="M 640 103 L 560 103" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="app" data-edge-to="premium" data-edge-key="5" data-edge-id="app-premium" data-composition-points="560,214;640,214" d="M 560 214 L 640 214" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="premium" data-edge-to="entitlements" data-edge-label="reads" data-edge-key="6" data-edge-id="premium-entitlements" data-composition-points="760,214;840,214" d="M 760 214 L 840 214" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="app" data-edge-to="trackingRpcs" data-edge-label="outbox" data-edge-key="7" data-edge-id="app-trackingRpcs" data-composition-points="440,214;360,214" d="M 440 214 L 360 214" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="trackingRpcs" data-edge-to="checkins" data-edge-key="8" data-edge-id="rpcs-checkins" data-composition-points="240,214;160,214" d="M 240 214 L 160 214" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="trackingRpcs" data-edge-to="checkins" data-edge-key="8" data-edge-id="rpcs-checkins" data-composition-points="240,214;210,214" d="M 240 214 L 210 214" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="trackingRpcs" data-edge-to="episodes" data-edge-key="9" data-edge-id="rpcs-episodes" data-composition-points="286,244;286,266;100,266;100,288" d="M 286 244 L 286 258 Q 286 266 278 266 L 108 266 Q 100 266 100 274 L 100 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="trackingRpcs" data-edge-to="doses" data-edge-key="10" data-edge-id="rpcs-doses" data-composition-points="300,244;300,288" d="M 300 244 L 300 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="trackingRpcs" data-edge-to="medications" data-edge-key="11" data-edge-id="rpcs-medications" data-composition-points="314,244;314,266;500,266;500,288" d="M 314 244 L 314 258 Q 314 266 322 266 L 492 266 Q 500 266 500 274 L 500 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
@@ -5253,21 +5253,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="fine" x="900" y="236" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
-        <g id="node-checkins" data-node-id="checkins" data-node-label="public.checkins" tabindex="0" role="button" aria-label="Focus public.checkins, one per local date, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="one per local date" data-node-tag="RLS" data-node-context="Architecture component">
-          <title>public.checkins · one per local date · Architecture component · RLS</title>
-          <rect x="40" y="184" width="120" height="60" rx="6" class="c-mask"/>
-          <rect x="40" y="184" width="120" height="60" rx="6" class="c-database" stroke-width="1.5"/>
+        <g id="node-checkins" data-node-id="checkins" data-node-label="public.checkins" tabindex="0" role="button" aria-label="Focus public.checkins, + habit_days, per local date, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="+ habit_days, per local date" data-node-tag="RLS" data-node-context="Architecture component">
+          <title>public.checkins · + habit_days, per local date · Architecture component · RLS</title>
+          <rect x="40" y="184" width="170" height="60" rx="6" class="c-mask"/>
+          <rect x="40" y="184" width="170" height="60" rx="6" class="c-database" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(46 190) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="100" y="212" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">public.checkins</text>
-        <text data-detail="context" x="100" y="228" class="t-muted" font-size="9" text-anchor="middle">one per local date</text>
-        <text data-detail="fine" x="100" y="236" class="t-database" font-size="7" text-anchor="middle">RLS</text>
+          <text data-node-label="" data-detail-anchor="" x="125" y="212" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">public.checkins</text>
+        <text data-detail="context" x="125" y="228" class="t-muted" font-size="9" text-anchor="middle">+ habit_days, per local date</text>
+        <text data-detail="fine" x="125" y="236" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
-        <g id="node-trackingRpcs" data-node-id="trackingRpcs" data-node-label="Tracking RPCs" tabindex="0" role="button" aria-label="Focus Tracking RPCs, 9, set_dose_helped too, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="9, set_dose_helped too" data-node-context="Architecture component">
-          <title>Tracking RPCs · 9, set_dose_helped too · Architecture component</title>
+        <g id="node-trackingRpcs" data-node-id="trackingRpcs" data-node-label="Tracking RPCs" tabindex="0" role="button" aria-label="Focus Tracking RPCs, 10, save_habit_day too, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="10, save_habit_day too" data-node-context="Architecture component">
+          <title>Tracking RPCs · 10, save_habit_day too · Architecture component</title>
           <rect x="240" y="184" width="120" height="60" rx="6" class="c-mask"/>
           <rect x="240" y="184" width="120" height="60" rx="6" class="c-security" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(246 190) scale(0.6875)">
@@ -5275,7 +5275,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="300" y="212" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Tracking RPCs</text>
-        <text data-detail="context" x="300" y="228" class="t-muted" font-size="8.4" text-anchor="middle">9, set_dose_helped too</text>
+        <text data-detail="context" x="300" y="228" class="t-muted" font-size="8.4" text-anchor="middle">10, save_habit_day too</text>
         </g>
 
         <g id="node-app" data-node-id="app" data-node-label="Nimbo app" tabindex="0" role="button" aria-label="Focus Nimbo app, role authenticated, Architecture component" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="role authenticated" data-node-context="Architecture component">
@@ -5568,9 +5568,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="368.6" y="90" width="62.8" height="14" rx="3" class="c-mask"/>
           <text x="400" y="100" class="t-backend" font-size="8" text-anchor="middle">inserts row</text>
         </g>
-        <g data-detail="context" data-edge-from="app" data-edge-to="profiles" data-edge-label="update 13 columns" data-edge-key="2" data-edge-id="app-profiles">
+        <g data-detail="context" data-edge-from="app" data-edge-to="profiles" data-edge-label="update 15 columns" data-edge-key="2" data-edge-id="app-profiles">
           <rect x="454.2" y="164" width="91.6" height="14" rx="3" class="c-mask"/>
-          <text x="500" y="174" class="t-muted" font-size="8" text-anchor="middle">update 13 columns</text>
+          <text x="500" y="174" class="t-muted" font-size="8" text-anchor="middle">update 15 columns</text>
         </g>
 
         <g data-detail="context" data-edge-from="profileRpcs" data-edge-to="profiles" data-edge-label="server time" data-edge-key="4" data-edge-id="profileRpcs-profiles">
@@ -5869,6 +5869,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>&bull; Every user table cascades from auth.users</li>
           <li>&bull; delete-account deletes the user, export-data reads all</li>
+          <li>&bull; The owner updates following and family_history</li>
         </ul>
       </div>
 
@@ -5880,6 +5881,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>&bull; Health rows, consent and tokens via RPCs</li>
           <li>&bull; accept_terms, set_ai_consent take version, locale</li>
+          <li>&bull; A trigger stamps following_chosen_at</li>
         </ul>
       </div>
 

@@ -1,6 +1,7 @@
 // The companion's vocabulary, shared by the function and the app (through src/companion/contract.ts).
 // Server code cannot import src/, so the check-in draft spells its choices out rather than reusing the app's types.
 
+import { RED_FLAG_KEYS } from '../condition/index.ts';
 import type { Locale, RedFlagKey } from '../condition/index.ts';
 import { isRecord, UUID } from '../guards.ts';
 import type { QuotaKind } from '../quota.ts';
@@ -81,15 +82,7 @@ export type Guard = 'ok' | 'replaced' | 'degraded';
 export type ReplacedReason = GuardKey | 'refusal';
 
 const LOCALES = ['en', 'es', 'pt'] as const satisfies readonly Locale[];
-export const RED_FLAG_KEYS = [
-  'thunderclap',
-  'weakness',
-  'fever_stiff_neck',
-  'head_injury',
-  'pregnancy',
-  'long_aura',
-  'long_attack',
-] as const satisfies readonly RedFlagKey[];
+export { RED_FLAG_KEYS };
 
 /** The history the app sends: turns of plain text, the first and last the user's. */
 export const MAX_TURNS = 12;

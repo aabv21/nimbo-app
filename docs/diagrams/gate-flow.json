@@ -45,9 +45,9 @@
     "launch",
     "gate",
     "boundary",
+    "follow",
     "ai",
     "setup",
-    "outbox",
     "today"
   ],
   "nodes": [
@@ -107,9 +107,18 @@
       "width": 140
     },
     {
-      "id": "ai",
+      "id": "follow",
       "lane": "consent",
       "col": 3,
+      "type": "backend",
+      "label": "What to follow",
+      "sublabel": "profiles.following",
+      "width": 140
+    },
+    {
+      "id": "ai",
+      "lane": "consent",
+      "col": 4,
       "type": "backend",
       "label": "AI consent",
       "sublabel": "set_ai_consent",
@@ -118,20 +127,12 @@
     {
       "id": "setup",
       "lane": "consent",
-      "col": 4,
+      "col": 5,
       "type": "backend",
       "label": "Setup steps",
       "sublabel": "of the followed modules",
-      "width": 140
-    },
-    {
-      "id": "outbox",
-      "lane": "consent",
-      "col": 5,
-      "type": "messagebus",
-      "label": "Outbox",
-      "sublabel": "complete_onboarding",
-      "width": 140
+      "width": 140,
+      "tag": "complete_onboarding"
     },
     {
       "id": "today",
@@ -194,8 +195,15 @@
     {
       "id": "e7",
       "from": "boundary",
-      "to": "ai",
+      "to": "follow",
       "label": "all ticked",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e13",
+      "from": "follow",
+      "to": "ai",
+      "label": "chosen",
       "variant": "emphasis"
     },
     {
@@ -208,15 +216,8 @@
     {
       "id": "e9",
       "from": "setup",
-      "to": "outbox",
-      "label": "last step",
-      "variant": "emphasis"
-    },
-    {
-      "id": "e10",
-      "from": "outbox",
       "to": "today",
-      "label": "stamped on the phone",
+      "label": "queued in the outbox",
       "variant": "emphasis"
     },
     {
@@ -248,8 +249,9 @@
       "title": "Answers",
       "items": [
         "Each answer carries its text version and locale",
-        "Setup finishes offline: the stamp syncs later",
-        "No companion followed: no AI question"
+        "The choice is asked once; the server stamps it",
+        "No companion followed: no AI question",
+        "Setup finishes offline: the stamp syncs later"
       ]
     },
     {

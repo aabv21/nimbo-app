@@ -166,7 +166,7 @@ test('a version 1 database with an episode and an outbox op opens as the current
     const opened = db.localDb();
 
     expect(opened).toBe(v1);
-    expect(opened.getFirstSync<{ user_version: number }>('PRAGMA user_version;')?.user_version).toBe(3);
+    expect(opened.getFirstSync<{ user_version: number }>('PRAGMA user_version;')?.user_version).toBe(4);
     expect(opened.getFirstSync('SELECT triggers, helped, did_not_help, debriefed_at, dirty FROM episodes WHERE id = ?;', ['e1'])).toEqual({
       triggers: '["stress"]',
       helped: '[]',
@@ -184,7 +184,7 @@ test('a version 1 database with an episode and an outbox op opens as the current
   });
 });
 
-test('a version 2 database with chat rows opens as version 3: old messages read as typed, new ones keep their input', () => {
+test('a version 2 database with chat rows opens as the current version: old messages read as typed, new ones keep their input', () => {
   const v2 = new SQLiteDatabase();
   v2.execSync(SCHEMA_V1);
   v2.execSync(SCHEMA_V2);
@@ -201,7 +201,7 @@ test('a version 2 database with chat rows opens as version 3: old messages read 
     const opened = db.localDb();
 
     expect(opened).toBe(v2);
-    expect(opened.getFirstSync<{ user_version: number }>('PRAGMA user_version;')?.user_version).toBe(3);
+    expect(opened.getFirstSync<{ user_version: number }>('PRAGMA user_version;')?.user_version).toBe(4);
     expect(chat.readChat('user-a')).toEqual([expect.objectContaining({ text: 'from before', status: 'unsent', input: 'text' })]);
     expect(opened.getFirstSync('SELECT helped, dirty FROM episodes WHERE id = ?;', ['e1'])).toEqual({ helped: '["sleep"]', dirty: 1 });
     const id = chat.appendMessage('user-a', message('after the upgrade', { input: 'voice' }));

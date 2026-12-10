@@ -1,6 +1,6 @@
 // export-data and delete-account on the local stack: two users with rows in every user table (tracking rows through the
 // app's RPCs, the server-only ones through the service client), A's export, paging, the daily export limit, the gateway's
-// JWT check, and A's deletion cascading through all 14 tables. Needs `pnpm db:start` and `pnpm env:local`.
+// JWT check, and A's deletion cascading through all 15 tables. Needs `pnpm db:start` and `pnpm env:local`.
 
 import { randomBytes, randomUUID } from 'node:crypto';
 
@@ -33,7 +33,7 @@ function call(name: 'export-data' | 'delete-account', authorization: string, bod
 const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 const today = (): string => new Date().toISOString().slice(0, 10);
 
-/** A signed-in user with a row in every one of the 14 user tables. */
+/** A signed-in user with a row in every one of the 15 user tables. */
 async function seed(label: string): Promise<Seeded> {
   const email = uniqueEmail(label);
   const id = await createUser(email, PASSWORD);
@@ -55,6 +55,7 @@ async function seed(label: string): Promise<Seeded> {
     () => client.rpc('log_dose', { p_id: doseIds[0] ?? '', p_medication_id: medicationId, p_taken_at: minutesAgo(90), p_episode_id: episodeId }),
     () => client.rpc('log_dose', { p_id: doseIds[1] ?? '', p_medication_id: medicationId, p_taken_at: minutesAgo(30) }),
     () => client.rpc('save_checkin', { p_local_date: today(), p_fields: { sleep_band: '6_7' } }),
+    () => client.rpc('save_habit_day', { p_local_date: today(), p_fields: { activity_minutes: 30, social: true } }),
     () => client.rpc('save_agent_note', { p_text: 'Prefers short answers' }),
     () => client.rpc('register_push_token', { p_token: pushToken, p_platform: 'android', p_device_secret: randomBytes(32).toString('hex') }),
   ];
@@ -97,7 +98,7 @@ afterAll(async () => {
 
 type Exported = Record<string, unknown> & { schemaVersion: number; termsVersion: string | null; account: { email: string; providers: string[] }; episodes: unknown[] };
 
-test('both users start with a row in each of the 14 user tables', async () => {
+test('both users start with a row in each of the 15 user tables', async () => {
   for (const user of [a, b]) {
     for (const table of USER_TABLES) expect([table, await rowCount(table, user.id)]).not.toEqual([table, 0]);
   }
@@ -115,7 +116,7 @@ test('A’s export has every section filled, the versions and the account, and n
   expect(body.account.email).toBe(a.email);
   expect(body.account.providers).toContain('email');
   const sections = new Map(Object.entries(body));
-  for (const section of ['episodes', 'medications', 'doses', 'checkins', 'agentNotes', 'signals', 'usageCounters', 'consentEvents', 'pushDevices']) {
+  for (const section of ['episodes', 'medications', 'doses', 'checkins', 'habitDays', 'agentNotes', 'signals', 'usageCounters', 'consentEvents', 'pushDevices']) {
     const rows = sections.get(section);
     expect([section, Array.isArray(rows) && rows.length > 0]).toEqual([section, true]);
   }
@@ -168,7 +169,7 @@ test('a garbage bearer gets 401 from both functions', async () => {
   }
 });
 
-test('A’s delete removes the account and every row of A in the 14 tables, and leaves B alone', async () => {
+test('A’s delete removes the account and every row of A in the 15 tables, and leaves B alone', async () => {
   const response = await call('delete-account', `Bearer ${a.token}`);
   expect([response.status, await response.json()]).toEqual([200, { outcome: 'deleted' }]);
 

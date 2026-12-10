@@ -139,6 +139,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"habit_days": {
+                  Row: {
+                    "activity_minutes": number,"alcohol": boolean,"created_at": string,"local_date": string,"mental": boolean,"smoked": boolean,"social": boolean,"updated_at": string,"user_id": string,"vigorous": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "activity_minutes"?: number,"alcohol"?: boolean,"created_at"?: string,"local_date": string,"mental"?: boolean,"smoked"?: boolean,"social"?: boolean,"updated_at"?: string,"user_id": string,"vigorous"?: boolean
+                  }
+                  Update: {
+                    "activity_minutes"?: number,"alcohol"?: boolean,"created_at"?: string,"local_date"?: string,"mental"?: boolean,"smoked"?: boolean,"social"?: boolean,"updated_at"?: string,"user_id"?: string,"vigorous"?: boolean
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"medications": {
                   Row: {
                     "archived_at": string | null,"class": Database["public"]['Enums']["medication_class"],"created_at": string,"dose_text": string | null,"form": Database["public"]['Enums']["medication_form"],"id": string,"kind": Database["public"]['Enums']["medication_kind"],"min_interval_minutes": number | null,"name": string,"schedule": Database["public"]['Enums']["medication_schedule"] | null,"schedule_anchor": string | null,"schedule_time": string | null,"updated_at": string,"user_id": string
@@ -155,14 +169,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "adult_confirmed_at": string | null,"ai_consent_answered_at": string | null,"ai_consent_at": string | null,"ai_consent_version": string | null,"ai_enabled": boolean,"boundary_accepted_at": string | null,"coarse_lat": number | null,"coarse_lon": number | null,"created_at": string,"following": (string)[],"known_triggers": (string)[],"language": Database["public"]['Enums']["app_language"] | null,"lock_screen_detail": boolean,"notify_daily_cap": number,"notify_end": string,"notify_start": string,"onboarding_completed_at": string | null,"priority": string | null,"reduce_motion": boolean,"terms_version": string | null,"theme": Database["public"]['Enums']["app_theme"],"timezone": string | null,"track_period": boolean,"updated_at": string,"user_id": string
+                    "adult_confirmed_at": string | null,"ai_consent_answered_at": string | null,"ai_consent_at": string | null,"ai_consent_version": string | null,"ai_enabled": boolean,"boundary_accepted_at": string | null,"coarse_lat": number | null,"coarse_lon": number | null,"created_at": string,"family_history": NonNullable<Json>,"following": (string)[],"following_chosen_at": string | null,"known_triggers": (string)[],"language": Database["public"]['Enums']["app_language"] | null,"lock_screen_detail": boolean,"notify_daily_cap": number,"notify_end": string,"notify_start": string,"onboarding_completed_at": string | null,"priority": string | null,"reduce_motion": boolean,"terms_version": string | null,"theme": Database["public"]['Enums']["app_theme"],"timezone": string | null,"track_period": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "adult_confirmed_at"?: string | null,"ai_consent_answered_at"?: string | null,"ai_consent_at"?: string | null,"ai_consent_version"?: string | null,"ai_enabled"?: boolean,"boundary_accepted_at"?: string | null,"coarse_lat"?: number | null,"coarse_lon"?: number | null,"created_at"?: string,"following"?: (string)[],"known_triggers"?: (string)[],"language"?: Database["public"]['Enums']["app_language"] | null,"lock_screen_detail"?: boolean,"notify_daily_cap"?: number,"notify_end"?: string,"notify_start"?: string,"onboarding_completed_at"?: string | null,"priority"?: string | null,"reduce_motion"?: boolean,"terms_version"?: string | null,"theme"?: Database["public"]['Enums']["app_theme"],"timezone"?: string | null,"track_period"?: boolean,"updated_at"?: string,"user_id": string
+                    "adult_confirmed_at"?: string | null,"ai_consent_answered_at"?: string | null,"ai_consent_at"?: string | null,"ai_consent_version"?: string | null,"ai_enabled"?: boolean,"boundary_accepted_at"?: string | null,"coarse_lat"?: number | null,"coarse_lon"?: number | null,"created_at"?: string,"family_history"?: NonNullable<Json>,"following"?: (string)[],"following_chosen_at"?: string | null,"known_triggers"?: (string)[],"language"?: Database["public"]['Enums']["app_language"] | null,"lock_screen_detail"?: boolean,"notify_daily_cap"?: number,"notify_end"?: string,"notify_start"?: string,"onboarding_completed_at"?: string | null,"priority"?: string | null,"reduce_motion"?: boolean,"terms_version"?: string | null,"theme"?: Database["public"]['Enums']["app_theme"],"timezone"?: string | null,"track_period"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "adult_confirmed_at"?: string | null,"ai_consent_answered_at"?: string | null,"ai_consent_at"?: string | null,"ai_consent_version"?: string | null,"ai_enabled"?: boolean,"boundary_accepted_at"?: string | null,"coarse_lat"?: number | null,"coarse_lon"?: number | null,"created_at"?: string,"following"?: (string)[],"known_triggers"?: (string)[],"language"?: Database["public"]['Enums']["app_language"] | null,"lock_screen_detail"?: boolean,"notify_daily_cap"?: number,"notify_end"?: string,"notify_start"?: string,"onboarding_completed_at"?: string | null,"priority"?: string | null,"reduce_motion"?: boolean,"terms_version"?: string | null,"theme"?: Database["public"]['Enums']["app_theme"],"timezone"?: string | null,"track_period"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "adult_confirmed_at"?: string | null,"ai_consent_answered_at"?: string | null,"ai_consent_at"?: string | null,"ai_consent_version"?: string | null,"ai_enabled"?: boolean,"boundary_accepted_at"?: string | null,"coarse_lat"?: number | null,"coarse_lon"?: number | null,"created_at"?: string,"family_history"?: NonNullable<Json>,"following"?: (string)[],"following_chosen_at"?: string | null,"known_triggers"?: (string)[],"language"?: Database["public"]['Enums']["app_language"] | null,"lock_screen_detail"?: boolean,"notify_daily_cap"?: number,"notify_end"?: string,"notify_start"?: string,"onboarding_completed_at"?: string | null,"priority"?: string | null,"reduce_motion"?: boolean,"terms_version"?: string | null,"theme"?: Database["public"]['Enums']["app_theme"],"timezone"?: string | null,"track_period"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -350,6 +364,9 @@ isOneToOne: false
 { Args: { "p_text": string }; Returns: string
                            },
 "save_checkin":
+{ Args: { "p_fields": Json,"p_local_date": string }; Returns: undefined
+                           },
+"save_habit_day":
 { Args: { "p_fields": Json,"p_local_date": string }; Returns: undefined
                            },
 "save_medication":

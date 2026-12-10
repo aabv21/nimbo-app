@@ -145,3 +145,16 @@ test('users with nothing that declares signals fetch no weather while migraine s
   expect(weatherCalls(calls)).toEqual([]);
   expect(usersOf(calls, 'record_inputs')).toEqual([]);
 });
+
+// The second registered condition, through the registry itself.
+test('someone who follows brain health alone gets no signal, no forecast and no push', async () => {
+  const { status, body, calls } = await run(['brain_health'], ['migraine']);
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ targets: 2, evaluated: 1, skipped: 0, failed: 0, pushed: 1 });
+  for (const name of ['record_inputs', 'save_signals', 'claim_signal_push', 'save_push_tickets']) expect(usersOf(calls, name)).toEqual([USER_B]);
+});
+
+test('following brain health as well as migraine costs nobody their signals', async () => {
+  const { body } = await run(['migraine', 'brain_health'], ['brain_health', 'migraine']);
+  expect(body).toMatchObject({ targets: 2, evaluated: 2, failed: 0, pushed: 2 });
+});

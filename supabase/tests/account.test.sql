@@ -39,7 +39,7 @@ select is_empty(
 -- only copy in SQL; export-data's unit test reads it from this file and checks EXPORTED_TABLES plus EXCLUDED_TABLES equal it.
 create temporary table pinned_user_tables on commit drop as
 select pg_catalog.unnest(array[
-  'profiles', 'episodes', 'medications', 'doses', 'checkins', 'agent_notes', 'entitlements',
+  'profiles', 'episodes', 'medications', 'doses', 'checkins', 'habit_days', 'agent_notes', 'entitlements',
   'usage_counters', 'signals', 'push_tokens', 'consent_events',
   'push_claims', 'push_claim_starts', 'push_tickets'
 ]::text[]) as name;
@@ -80,7 +80,7 @@ select is(
   'doses.medication_id references medications with NO ACTION'
 );
 
--- 3. Both users with a row in every one of the 14 tables (the profile comes from the signup trigger).
+-- 3. Both users with a row in every one of the 15 tables (the profile comes from the signup trigger).
 insert into public.episodes (id, user_id, started_at, ended_at) values
   ('aaaaaaaa-0000-4000-8000-00000000000a', '11111111-1111-1111-1111-111111111111', now() - interval '2 hours', null),
   ('bbbbbbbb-0000-4000-8000-00000000000b', '22222222-2222-2222-2222-222222222222', now() - interval '2 hours', null);
@@ -94,6 +94,9 @@ insert into public.doses (id, user_id, medication_id, episode_id, taken_at) valu
 insert into public.checkins (user_id, local_date, sleep_band) values
   ('11111111-1111-1111-1111-111111111111', current_date, '6_7'),
   ('22222222-2222-2222-2222-222222222222', current_date, '7_8');
+insert into public.habit_days (user_id, local_date, activity_minutes) values
+  ('11111111-1111-1111-1111-111111111111', current_date, 30),
+  ('22222222-2222-2222-2222-222222222222', current_date, 20);
 insert into public.agent_notes (user_id, text) values
   ('11111111-1111-1111-1111-111111111111', 'Prefers short answers'),
   ('22222222-2222-2222-2222-222222222222', 'Walks in the evening');
@@ -128,6 +131,7 @@ create temporary view account_rows as
   union all select 'medications', user_id from public.medications
   union all select 'doses', user_id from public.doses
   union all select 'checkins', user_id from public.checkins
+  union all select 'habit_days', user_id from public.habit_days
   union all select 'agent_notes', user_id from public.agent_notes
   union all select 'entitlements', user_id from public.entitlements
   union all select 'usage_counters', user_id from public.usage_counters
@@ -140,8 +144,8 @@ create temporary view account_rows as
 
 select is(
   (select count(distinct tbl)::integer from account_rows where user_id = '11111111-1111-1111-1111-111111111111'),
-  14,
-  'user A has rows in all 14 user tables before the deletion'
+  15,
+  'user A has rows in all 15 user tables before the deletion'
 );
 
 -- 4. Deleting A (what the admin API does) cascades through every table, the NO ACTION doses included.
@@ -152,13 +156,13 @@ select lives_ok(
 
 select is_empty(
   $$ select tbl from account_rows where user_id = '11111111-1111-1111-1111-111111111111' $$,
-  'no row of the deleted user is left in any of the 14 tables'
+  'no row of the deleted user is left in any of the 15 tables'
 );
 
 select results_eq(
   $$ select tbl, count(*)::integer from account_rows where user_id = '22222222-2222-2222-2222-222222222222' group by tbl order by tbl $$,
   $$ values ('agent_notes', 1), ('checkins', 1), ('consent_events', 1), ('doses', 1), ('entitlements', 1), ('episodes', 1),
-            ('medications', 1), ('profiles', 1), ('push_claim_starts', 1), ('push_claims', 1), ('push_tickets', 1),
+            ('habit_days', 1), ('medications', 1), ('profiles', 1), ('push_claim_starts', 1), ('push_claims', 1), ('push_tickets', 1),
             ('push_tokens', 1), ('signals', 1), ('usage_counters', 1) $$,
   'user B keeps every row'
 );

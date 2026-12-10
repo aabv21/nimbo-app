@@ -11,6 +11,7 @@ import {
   NOTHING_FOLLOWED,
   packFor,
   packsWith,
+  RED_FLAG_KEYS,
   requireModules,
   UnknownConditionError,
 } from '../index.ts';
@@ -116,7 +117,7 @@ test('requireModules returns the pack it narrows, and names only the modules it 
   expect(() => requireModules(checkinOnly, 'checkin', 'episodes', 'cabinet')).toThrow(new Error('fixture_checkin_only does not declare episodes, cabinet'));
 });
 test('the fixtures are not registered, and each is a pack the registry would accept', () => {
-  expect(Object.keys(conditions)).toEqual(['migraine']);
+  expect(Object.keys(conditions)).toEqual(['migraine', 'brain_health']);
   for (const pack of [checkinOnly, episodesAndCabinet]) {
     expect(pack.redFlags.length).toBeGreaterThan(0);
     expect(missingDependencies(pack)).toEqual([]);
@@ -126,4 +127,35 @@ test("the fixtures' red flag is one no migraine phrase raises", () => {
   expect(matchRedFlagsAnyLocale('my grip gave out', checkinOnly)).toEqual(['weakness']);
   expect(matchRedFlagsAnyLocale('my grip gave out', packFor('migraine'))).toEqual([]);
   expect(matchRedFlagsAnyLocale('since lunch my left arm is numb', checkinOnly)).toEqual([]);
+});
+
+test('following both gives one pack in the registry\'s order, the same object each time', () => {
+  const both = followedPack(['brain_health', 'migraine']);
+  expect(both?.id).toBe('migraine+brain_health');
+  expect(followedPack(['migraine', 'brain_health'])).toBe(both);
+  expect(both?.modules.habits).toBe(packFor('brain_health').modules.habits);
+  expect(both?.modules.episodes).toBe(packFor('migraine').modules.episodes);
+  expect(followedPack(['brain_health'])).toBe(packFor('brain_health'));
+});
+test('brain health declares the habits and nothing that needs the AI, the cabinet or a push', () => {
+  expect(Object.keys(packFor('brain_health').modules)).toEqual(['habits']);
+  expect(packFor('brain_health').modules.habits).toEqual({ minuteChoices: [0, 10, 20, 30, 45, 60, 90], weeklyMinutes: 150, vigorousFactor: 2, pastWeeks: 4 });
+});
+test('each registered condition names its own family question', () => {
+  const keys = Object.values(conditions).map((pack) => pack.familyKey);
+  expect(keys).toEqual(['migraine', 'dementia']);
+  expect(NOTHING_FOLLOWED.familyKey).toBeNull();
+});
+test('the red-flag keys a reply may carry are those of every registered condition', () => {
+  expect(RED_FLAG_KEYS).toEqual([...packFor('migraine').redFlags, ...packFor('brain_health').redFlags].map((flag) => flag.key));
+  expect(RED_FLAG_KEYS).toContain('stroke');
+  expect(RED_FLAG_KEYS).toContain('sudden_confusion');
+});
+test('a stroke sign raises the flag in each language, for brain health alone', () => {
+  const pack = packFor('brain_health');
+  expect(matchRedFlagsAnyLocale('my face is drooping on the left', pack)).toEqual(['stroke']);
+  expect(matchRedFlagsAnyLocale('tengo la boca torcida desde hace una hora', pack)).toEqual(['stroke']);
+  expect(matchRedFlagsAnyLocale('estou com a fala enrolada', pack)).toEqual(['stroke']);
+  expect(matchRedFlagsAnyLocale('de repente confundida, no sé dónde estoy', pack)).toEqual(['sudden_confusion']);
+  expect(matchRedFlagsAnyLocale('I walked 30 minutes today', pack)).toEqual([]);
 });
