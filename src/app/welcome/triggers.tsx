@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useAuth } from '../../auth/AuthProvider';
 import { Chip } from '../../checkin/Chip';
-import { packs } from '../../condition';
+import { useModule } from '../../condition/ConditionProvider';
 import { isMessageKey, useI18n } from '../../i18n';
 import { OnboardingStep, SETUP_STEPS } from '../../onboarding/OnboardingStep';
 import { useProfileChange } from '../../profile/useProfileChange';
@@ -20,6 +20,7 @@ export default function Triggers(): React.JSX.Element {
   const { t } = useI18n();
   const { profile } = useAuth();
   const { change } = useProfileChange();
+  const settings = useModule('episodes');
   // In the order picked, as the user ranks them.
   const [picked, setPicked] = useState<readonly string[]>(() => profile?.knownTriggers ?? []);
   const [saving, setSaving] = useState(false);
@@ -56,7 +57,7 @@ export default function Triggers(): React.JSX.Element {
       }
     >
       <View style={styles.chips}>
-        {packs.migraine.triggers.map((item) => {
+        {(settings?.triggers ?? []).map((item) => {
           const selected = picked.includes(item.key);
           return (
             <Chip

@@ -3,9 +3,13 @@
 import { en } from '../../../../src/i18n/en.ts';
 import { es } from '../../../../src/i18n/es.ts';
 import { pt } from '../../../../src/i18n/pt.ts';
+import { packFor, requireModules } from '../condition/index.ts';
 import type { Locale } from '../condition/types.ts';
 import { NEUTRAL, pushLanguageOf, signalPushCopy, SLEPT, TITLES } from '../pushCopy.ts';
 import type { Signal } from '../signals.ts';
+
+const migraine = requireModules(packFor('migraine'), 'signals');
+const settings = migraine.modules.signals;
 
 const SIGNALS: readonly Signal[] = [
   { kind: 'long_attack', cause: 'long_attack:e1', causeKey: 'long_attack:e1:12', evidence: { episodeId: 'e1', hoursOpen: 15, stage: 12 } },
@@ -38,13 +42,13 @@ test('the seven kinds are all covered', () => {
 });
 
 test.each(SIGNALS.map((signal) => [signal.kind, signal] as const))('es without the opt-in, %s is exactly the neutral title', (_kind, signal) => {
-  expect(signalPushCopy(signal, 'es', false)).toEqual({ title: 'Tienes una nota de Nimbo' });
+  expect(signalPushCopy(signal, 'es', false, settings)).toEqual({ title: 'Tienes una nota de Nimbo' });
 });
 
 test('without the opt-in, no kind in any language carries a health word', () => {
   for (const language of LOCALES) {
     for (const signal of SIGNALS) {
-      const copy = signalPushCopy(signal, language, false);
+      const copy = signalPushCopy(signal, language, false, settings);
       expect(copy).not.toHaveProperty('body');
       expect(JSON.stringify(copy)).not.toMatch(HEALTH_WORDS);
     }
@@ -54,11 +58,11 @@ test('without the opt-in, no kind in any language carries a health word', () => 
 test('with the opt-in, the overuse body says the day count and never the class or a medication', () => {
   for (const language of LOCALES) {
     for (const signal of SIGNALS.filter((entry) => entry.kind === 'overuse_warn' || entry.kind === 'overuse_limit')) {
-      const copy = signalPushCopy(signal, language, true);
+      const copy = signalPushCopy(signal, language, true, settings);
       expect(JSON.stringify(copy)).not.toMatch(CLASS_OR_MEDICATION);
     }
   }
-  expect(signalPushCopy(SIGNALS[1] as Signal, 'en', true)).toEqual({ title: 'Medication days', body: '8 of 10 days this month.' });
+  expect(signalPushCopy(SIGNALS[1] as Signal, 'en', true, settings)).toEqual({ title: 'Medication days', body: '8 of 10 days this month.' });
 });
 
 test.each([
@@ -66,7 +70,7 @@ test.each([
   ['es', 'La presión baja 6,5 hPa en las próximas 24 h.'],
   ['pt', 'A pressão cai 6,5 hPa nas próximas 24 h.'],
 ] as const)('with the opt-in, numbers use the %s decimal separator', (language, body) => {
-  expect(signalPushCopy(SIGNALS[5] as Signal, language, true).body).toBe(body);
+  expect(signalPushCopy(SIGNALS[5] as Signal, language, true, settings).body).toBe(body);
 });
 
 test.each([
@@ -76,7 +80,7 @@ test.each([
   ['quiet_tracker', 'No check-in lately', 'No check-in for 3 days.'],
 ] as const)('with the opt-in, %s reads its template in en', (kind, title, body) => {
   const signal = SIGNALS.find((entry) => entry.kind === kind) as Signal;
-  expect(signalPushCopy(signal, 'en', true)).toEqual({ title, body });
+  expect(signalPushCopy(signal, 'en', true, settings)).toEqual({ title, body });
 });
 
 test.each([
@@ -88,8 +92,8 @@ test.each([
   ['pt', 1, 'Sem check-in há 1 dia.'],
 ] as const)('quiet tracker in %s states the real stretch (%i days) when given', (language, days, body) => {
   const quiet = SIGNALS.find((entry) => entry.kind === 'quiet_tracker') as Signal;
-  expect(signalPushCopy(quiet, language, true, { days, over: false }).body).toBe(body);
-  expect(signalPushCopy(quiet, language, false, { days, over: false })).toEqual({ title: NEUTRAL[language] });
+  expect(signalPushCopy(quiet, language, true, settings, { days, over: false }).body).toBe(body);
+  expect(signalPushCopy(quiet, language, false, settings, { days, over: false })).toEqual({ title: NEUTRAL[language] });
 });
 
 test.each([
@@ -98,13 +102,13 @@ test.each([
   ['pt', 'Sem check-in há mais de 90 dias.'],
 ] as const)('a quiet stretch known only to pass the window reads "over" it in %s', (language, body) => {
   const quiet = SIGNALS.find((entry) => entry.kind === 'quiet_tracker') as Signal;
-  expect(signalPushCopy(quiet, language, true, { days: 90, over: true }).body).toBe(body);
+  expect(signalPushCopy(quiet, language, true, settings, { days: 90, over: true }).body).toBe(body);
 });
 
 test('every detail body in every language is a full sentence with no placeholder left', () => {
   for (const language of LOCALES) {
     for (const signal of SIGNALS) {
-      const { body } = signalPushCopy(signal, language, true);
+      const { body } = signalPushCopy(signal, language, true, settings);
       expect(body).toMatch(/\.$/);
       expect(body).not.toMatch(/[{}]|undefined|NaN/);
     }
@@ -128,7 +132,7 @@ describe('parity with the app catalogs', () => {
       pressure: catalog['signal.pressure.title'],
       quiet: catalog['signal.quiet.title'],
     });
-    for (const signal of SIGNALS) expect(Object.values(TITLES[language])).toContain(signalPushCopy(signal, language, true).title);
+    for (const signal of SIGNALS) expect(Object.values(TITLES[language])).toContain(signalPushCopy(signal, language, true, settings).title);
   });
 
   test.each(LOCALES)('each %s sleep band phrase equals its signal.sleep.slept.<band> key', (language) => {

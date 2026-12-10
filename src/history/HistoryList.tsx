@@ -4,6 +4,7 @@ import type { ListRenderItem } from '@shopify/flash-list';
 import { useCallback, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import type { EpisodeSettings } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
 import { Button } from '../ui/Button';
@@ -28,9 +29,11 @@ interface HistoryListProps {
   onOpen: (id: string) => void;
   /** Below the last row, clear of the tab bar. */
   bottomPadding: number;
+  /** The condition's episodes module, for the rows' tags. */
+  settings: EpisodeSettings;
 }
 
-export function HistoryList({ episodes, now, header, empty, query, onQuery, onOpenFilters, onOpen, bottomPadding }: HistoryListProps): React.JSX.Element {
+export function HistoryList({ episodes, now, header, empty, query, onQuery, onOpenFilters, onOpen, bottomPadding, settings }: HistoryListProps): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
 
@@ -61,10 +64,11 @@ export function HistoryList({ episodes, now, header, empty, query, onQuery, onOp
           episode={item.episode}
           // Only an open attack counts up; an ended row keeps its props, so the memo skips it each minute.
           now={item.episode.endedAt === null ? now : null}
+          settings={settings}
           onPress={onOpen}
         />
       ),
-    [color.text, now, onOpen],
+    [color.text, now, settings, onOpen],
   );
 
   // FlashList measures each row, so headers and rows of any height need no size estimate; the type keeps their cells apart.

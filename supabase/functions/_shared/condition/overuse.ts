@@ -1,5 +1,5 @@
 // Medication-overuse guard: pure, so the phone and any Edge Function count the same way.
-import type { ConditionPack, MedicationClass } from './types.ts';
+import type { MedicationClass, OverusePack } from './types.ts';
 
 export type OveruseLevel = 'ok' | 'warn' | 'limit';
 
@@ -12,7 +12,7 @@ export interface OveruseEntry {
 
 export interface OveruseStatus {
   readonly byClass: Record<MedicationClass, OveruseEntry>;
-  /** ICHD-3 8.2.6: the `pack.combinedClasses` together, none individually overused; above `ok` only with two or more of them. */
+  /** ICHD-3 8.2.6: the `combinedClasses` together, none individually overused; above `ok` only with two or more of them. */
   readonly combined: OveruseEntry & { readonly classes: readonly MedicationClass[] };
 }
 
@@ -25,23 +25,24 @@ function levelOf(days: number, limit: number | null, warnRatio: number): Overuse
 /** `doseDays`: the local dates (`YYYY-MM-DD`) with an acute dose, per class, in one calendar month. */
 export function overuseStatus(
   doseDays: Readonly<Partial<Record<MedicationClass, readonly string[]>>>,
-  pack: ConditionPack,
+  pack: OverusePack,
 ): OveruseStatus {
+  const { overuse } = pack.modules;
   const byClass = {} as Record<MedicationClass, OveruseEntry>;
   const tracked: MedicationClass[] = [];
   const distinct = new Set<string>();
 
-  for (const medicationClass of pack.medicationClasses) {
+  for (const medicationClass of pack.modules.cabinet.medicationClasses) {
     const dates = new Set(doseDays[medicationClass] ?? []);
-    const limit = pack.overuseDayLimits[medicationClass];
-    byClass[medicationClass] = { days: dates.size, limit, level: levelOf(dates.size, limit, pack.overuseWarnRatio) };
-    if (pack.combinedClasses.includes(medicationClass) && dates.size > 0) {
+    const limit = overuse.overuseDayLimits[medicationClass];
+    byClass[medicationClass] = { days: dates.size, limit, level: levelOf(dates.size, limit, overuse.overuseWarnRatio) };
+    if (overuse.combinedClasses.includes(medicationClass) && dates.size > 0) {
       tracked.push(medicationClass);
       for (const date of dates) distinct.add(date);
     }
   }
 
-  const limit = pack.combinedClassDayLimit;
-  const level = tracked.length >= 2 ? levelOf(distinct.size, limit, pack.overuseWarnRatio) : 'ok';
+  const limit = overuse.combinedClassDayLimit;
+  const level = tracked.length >= 2 ? levelOf(distinct.size, limit, overuse.overuseWarnRatio) : 'ok';
   return { byClass, combined: { days: distinct.size, limit, level, classes: tracked } };
 }

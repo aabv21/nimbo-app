@@ -9,6 +9,7 @@ import { logDose } from '../cabinet/doseStore';
 import { saveMedication } from '../cabinet/medicationStore';
 import type { MedicationInput } from '../cabinet/medicationStore';
 import { saveCheckin } from '../checkin/checkinStore';
+import { ConditionProvider } from '../condition/ConditionProvider';
 import { endEpisode, readOpenEpisode, startEpisode, updateEpisode } from '../episodes/episodeStore';
 import { formatClock } from '../i18n/format';
 import { translate } from '../i18n';
@@ -17,6 +18,7 @@ import { kvGet } from '../lib/kv';
 import { localDate } from '../lib/localDate';
 import { listOutbox } from '../lib/outbox/outbox';
 import { READY_PROFILE, resetAuth } from '../test/authMock';
+import { episodesAndCabinet, migraineEpisodes } from '../test/conditionFixture';
 import { clearLocalDb } from '../test/localDbTest';
 
 jest.mock('expo-sqlite', () => require('../test/sqliteNode'));
@@ -121,7 +123,7 @@ test('an open attack shows its running time, this attack and the way back to it'
 
 test('this attack shows once it holds an intensity', async () => {
   const id = startEpisode('user-1', new Date(2026, 10, 26, 9, 0));
-  updateEpisode('user-1', id, { intensity: 7 });
+  updateEpisode('user-1', id, { intensity: 7 }, migraineEpisodes);
   await render(<Today />);
 
   expect(screen.getByRole('header', { name: t('today.attack.title') })).toBeOnTheScreen();
@@ -311,6 +313,17 @@ test('during an attack the note says Nimbo is here', async () => {
 test('with the AI off the note has no Reply', async () => {
   resetAuth({ profile: { ...READY_PROFILE, aiEnabled: false, onboardingCompletedAt: NOW.toISOString() } });
   await render(<Today />);
+  expect(screen.getByText(t('today.note.first'))).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: t('today.note.reply') })).not.toBeOnTheScreen();
+});
+
+test('under a condition without the companion, the note has no Reply with the AI on', async () => {
+  resetAuth({ profile: { ...READY_PROFILE, onboardingCompletedAt: NOW.toISOString() } });
+  await render(
+    <ConditionProvider pack={episodesAndCabinet}>
+      <Today />
+    </ConditionProvider>,
+  );
   expect(screen.getByText(t('today.note.first'))).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: t('today.note.reply') })).not.toBeOnTheScreen();
 });

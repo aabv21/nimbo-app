@@ -67,7 +67,7 @@ pnpm start
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md): where it runs, the gate flow, consent, offline logging and sync, crisis mode, red flags, the overuse guard, reminders, premium, privacy and data rights, security and the design decisions, with diagrams.
+- [`docs/architecture.md`](docs/architecture.md): where it runs, the gate flow, the conditions and their modules (and how to add one), consent, offline logging and sync, crisis mode, red flags, the overuse guard, reminders, premium, privacy and data rights, security and the design decisions, with diagrams.
 - [`docs/ai.md`](docs/ai.md): the companion's models, prompts, guards and costs. [`docs/red-team.md`](docs/red-team.md): the attacks the guards cover. [`docs/api.md`](docs/api.md): each Edge Function's request and statuses.
 - [`docs/app.md`](docs/app.md): the modules under `src/`. [`docs/database.md`](docs/database.md): the schema. [`docs/local-stack.md`](docs/local-stack.md): the local stack.
 - [`docs/testing.md`](docs/testing.md): the test suites. [`docs/native-config.md`](docs/native-config.md): native config. [`docs/owner-runbook.md`](docs/owner-runbook.md): the owner's steps. [`docs/owner-session.md`](docs/owner-session.md): the live session for v1.0.0. [`docs/audits/`](docs/audits/README.md): the audits.

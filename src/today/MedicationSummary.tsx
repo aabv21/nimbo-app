@@ -11,20 +11,20 @@ import { useMedications } from '../cabinet/medicationStore';
 import type { Medication } from '../cabinet/medicationStore';
 import { nextPreventive } from '../cabinet/nextPreventive';
 import { mostUrgent, OveruseNotice } from '../cabinet/OveruseNotice';
-import { overuseStatus, packs } from '../condition';
+import { hasModules, overuseStatus } from '../condition';
 import type { MedicationClass, OveruseEntry, OveruseLevel, OveruseStatus } from '../condition';
+import { useCondition } from '../condition/ConditionProvider';
 import { formatClock } from '../i18n/format';
 import { useI18n } from '../i18n';
 import { Button } from '../ui/Button';
 import { fonts, radius, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
 
-const pack = packs.migraine;
-
 export interface MedicationMonth {
   /** Every medication on the phone, archived ones included: their past doses still count. */
   medications: readonly Medication[];
-  status: OveruseStatus;
+  /** Null when the condition has no overuse guard: there is nothing to count against. */
+  status: OveruseStatus | null;
   /** The highest level across the classes and the combined count. */
   level: OveruseLevel;
   /** The classes to show: the active acute ones and any with a dose this month, in the pack's order. */
@@ -37,9 +37,14 @@ export interface MedicationMonth {
   anyDose: boolean;
 }
 
+/** Without the overuse guard and the cabinet in the condition, the month of a user with nothing in it. */
 export function useMedicationMonth(userId: string, now: Date, timeZone: string): MedicationMonth {
+  const pack = useCondition();
   const medications = useMedications(userId, { includeArchived: true });
   const doses = useDoses(userId);
+  if (!hasModules(pack, 'overuse', 'cabinet')) {
+    return { medications: [], status: null, level: 'ok', classes: [], daysLeft: daysLeftInMonth(now, timeZone), next: null, empty: true, anyDose: false };
+  }
   const days = doseDaysForMonth(doses, medications, now, timeZone);
   const status = overuseStatus(days, pack);
   const active = medications.filter((medication) => !medication.archived);
@@ -50,7 +55,7 @@ export function useMedicationMonth(userId: string, now: Date, timeZone: string):
     medications,
     status,
     level: mostUrgent(status)?.entry.level ?? 'ok',
-    classes: pack.medicationClasses.flatMap((medicationClass) => {
+    classes: pack.modules.cabinet.medicationClasses.flatMap((medicationClass) => {
       const entry = entries.get(medicationClass);
       return shown.has(medicationClass) && entry !== undefined ? [{ medicationClass, entry }] : [];
     }),
@@ -106,7 +111,7 @@ export function MedicationSummary({ month }: { month: MedicationMonth }): React.
         </>
       ) : (
         <>
-          <OveruseNotice status={month.status} daysLeft={month.daysLeft} />
+          {month.status === null ? null : <OveruseNotice status={month.status} daysLeft={month.daysLeft} />}
           <View style={[styles.card, { backgroundColor: color.surface, borderColor: color.border }]}>
             {month.classes.length === 0 ? null : (
               <>

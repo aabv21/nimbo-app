@@ -7,6 +7,7 @@ import type { Client } from '../../auth/emailAuth';
 import { setCurrentUserId } from '../../auth/currentUser';
 import type { Database } from '../../lib/database.types';
 import { kvGet, kvRemove } from '../../lib/kv';
+import { migraine as pack } from '../../test/conditionFixture';
 import { fetchTodayPressure, freshPressure, readCachedPressure, removeCachedSignals } from '../signalRepository';
 
 const NOW = new Date('2026-11-27T17:00:00Z');
@@ -40,7 +41,7 @@ beforeEach(() => {
 });
 
 const TODAY = ['2026-11-27'] as const;
-const signalAt = (row: unknown, now = NOW) => freshPressure(row, now);
+const signalAt = (row: unknown, now = NOW) => freshPressure(row, now, pack);
 
 test('reads the day’s pressure row with named columns and keeps it for that day', async () => {
   const { client, urls } = clientAnswering(200, [ROW]);

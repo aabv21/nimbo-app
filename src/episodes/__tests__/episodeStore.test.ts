@@ -5,6 +5,7 @@ import { localDb } from '../../lib/local/db';
 import { listOutbox } from '../../lib/outbox/outbox';
 import type { OutboxOp } from '../../lib/outbox/outbox';
 import type { SendResult } from '../../lib/outbox/runOutbox';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { clearLocalDb } from '../../test/localDbTest';
 import { deleteEpisode, endEpisode, readOpenEpisode, startEpisode, updateEpisode, useEpisode, useEpisodes, useOpenEpisode } from '../episodeStore';
 
@@ -129,7 +130,7 @@ describe('startEpisode', () => {
 describe('updateEpisode', () => {
   test('an intensity of 7 queues update_episode with that key only', () => {
     const id = startEpisode('user-a', STARTED);
-    updateEpisode('user-a', id, { intensity: 7 });
+    updateEpisode('user-a', id, { intensity: 7 }, migraineEpisodes);
 
     expect(episodeRow(id)?.intensity).toBe(7);
     expect(listOutbox('user-a')[1]).toEqual(
@@ -139,7 +140,7 @@ describe('updateEpisode', () => {
 
   test('lists are stored as JSON and sent under their column names', () => {
     const id = startEpisode('user-a', STARTED);
-    updateEpisode('user-a', id, { painAreas: ['temple_left', 'eye_left'], symptoms: ['nausea'] });
+    updateEpisode('user-a', id, { painAreas: ['temple_left', 'eye_left'], symptoms: ['nausea'] }, migraineEpisodes);
 
     expect(readOpenEpisode('user-a')).toEqual(expect.objectContaining({ painAreas: ['temple_left', 'eye_left'], symptoms: ['nausea'] }));
     expect(listOutbox('user-a')[1]?.args).toEqual({ p_id: id, p_fields: { pain_areas: ['temple_left', 'eye_left'], symptoms: ['nausea'] } });
@@ -147,7 +148,7 @@ describe('updateEpisode', () => {
 
   test('a start moved earlier queues update_episode with started_at', () => {
     const id = startEpisode('user-a', STARTED);
-    updateEpisode('user-a', id, { startedAt: '2026-11-27T14:10:00.000Z' });
+    updateEpisode('user-a', id, { startedAt: '2026-11-27T14:10:00.000Z' }, migraineEpisodes);
 
     expect(episodeRow(id)?.started_at).toBe('2026-11-27T14:10:00.000Z');
     expect(listOutbox('user-a')[1]?.args).toEqual({ p_id: id, p_fields: { started_at: '2026-11-27T14:10:00.000Z' } });
@@ -168,7 +169,7 @@ describe('updateEpisode', () => {
     const before = episodeRow(id);
 
     expect(() => {
-      updateEpisode('user-a', id, patch);
+      updateEpisode('user-a', id, patch, migraineEpisodes);
     }).toThrow(RangeError);
     expect(episodeRow(id)).toEqual(before);
     expect(listOutbox('user-a').map((op) => op.kind)).toEqual(['log_episode', 'end_episode']);
@@ -176,14 +177,14 @@ describe('updateEpisode', () => {
 
   test('notes of exactly 2,000 characters are saved and queued', () => {
     const id = startEpisode('user-a', STARTED);
-    updateEpisode('user-a', id, { notes: 'a'.repeat(2000) });
+    updateEpisode('user-a', id, { notes: 'a'.repeat(2000) }, migraineEpisodes);
     expect(readOpenEpisode('user-a')?.notes).toHaveLength(2000);
     expect(listOutbox('user-a')[1]?.args).toEqual({ p_id: id, p_fields: { notes: 'a'.repeat(2000) } });
   });
 
   test('another user’s episode is left alone and nothing is queued', () => {
     const id = startEpisode('user-a', STARTED);
-    updateEpisode('user-b', id, { intensity: 3 });
+    updateEpisode('user-b', id, { intensity: 3 }, migraineEpisodes);
     expect(episodeRow(id)?.intensity).toBeNull();
     expect(listOutbox('user-b')).toEqual([]);
   });
@@ -263,7 +264,7 @@ describe('the hooks', () => {
     expect(open.result.current?.id).toBe(newer);
     expect(await renderHook(() => useEpisode('user-b', newer)).then((hook) => hook.result.current)).toBeNull();
 
-    updateEpisode('user-a', newer, { intensity: 4 });
+    updateEpisode('user-a', newer, { intensity: 4 }, migraineEpisodes);
     await flushMicrotasks();
     expect(one.result.current?.intensity).toBe(4);
 

@@ -1,8 +1,7 @@
 // The six signal rules and the push decision: pure and synchronous, so the phone, the companion and the hourly
 // monitor compute the same rows and the caller owns every read (docs/architecture.md#signals-and-the-monitor).
-import { doseDaysForMonth, localDateIn } from './condition/doseDays.ts';
-import { overuseStatus } from './condition/overuse.ts';
-import type { ConditionPack, MedicationClass, SignalKind, SleepBand } from './condition/types.ts';
+import { doseDaysForMonth, localDateIn, overuseStatus } from './condition/index.ts';
+import type { MedicationClass, SignalKind, SignalsPack, SleepBand } from './condition/types.ts';
 import { isRecord } from './guards.ts';
 import { addDays, daysBetween, recordDayOf } from './localDays.ts';
 import type { RecordCheckin, RecordEpisode, Records } from './records.ts';
@@ -88,34 +87,34 @@ export function monitorSelects(user: { timeZone: string | null; onboardedAt: str
 }
 
 /** `weather` chosen at onboarding, or tagged on enough attacks that started in the window. */
-export function weatherApplies(user: Pick<SignalUser, 'knownTriggers' | 'episodes' | 'timeZone'>, now: Date, pack: ConditionPack): boolean {
+export function weatherApplies(user: Pick<SignalUser, 'knownTriggers' | 'episodes' | 'timeZone'>, now: Date, pack: SignalsPack): boolean {
   if (user.knownTriggers.includes('weather')) return true;
   const today = localDateIn(now, user.timeZone);
-  const from = addDays(today, 1 - pack.insights.windowDays);
+  const from = addDays(today, 1 - pack.modules.insights.windowDays);
   const tagged = user.episodes.filter((episode) => {
     const date = localDateIn(new Date(episode.startedAt), user.timeZone);
     return episode.triggers.includes('weather') && date >= from && date <= today;
   });
-  return tagged.length >= pack.signals.pressure.minTaggedEpisodes;
+  return tagged.length >= pack.modules.signals.pressure.minTaggedEpisodes;
 }
 
 interface Day {
   user: SignalUser;
   now: Date;
-  pack: ConditionPack;
+  pack: SignalsPack;
   today: string;
   windowStart: string;
 }
 
-function dayOf(user: SignalUser, now: Date, pack: ConditionPack, today = localDateIn(now, user.timeZone)): Day {
-  return { user, now, pack, today, windowStart: addDays(today, 1 - pack.insights.windowDays) };
+function dayOf(user: SignalUser, now: Date, pack: SignalsPack, today = localDateIn(now, user.timeZone)): Day {
+  return { user, now, pack, today, windowStart: addDays(today, 1 - pack.modules.insights.windowDays) };
 }
 
 function longAttacks({ user, now, pack }: Day): Signal[] {
   return user.episodes.flatMap((episode): Signal[] => {
     if (episode.endedAt !== null) return [];
     const hoursOpen = Math.floor((now.getTime() - Date.parse(episode.startedAt)) / HOUR_MS);
-    const reached = pack.signals.longAttackHours.filter((hours) => hoursOpen >= hours);
+    const reached = pack.modules.signals.longAttackHours.filter((hours) => hoursOpen >= hours);
     if (reached.length === 0) return [];
     const stage = Math.max(...reached);
     return [
@@ -133,7 +132,7 @@ function overuse({ user, now, pack, today }: Day): Signal[] {
   const medications = user.medications.map((med) => ({ id: med.id, kind: med.kind, medicationClass: med.class }));
   const status = overuseStatus(doseDaysForMonth(user.doses, medications, now, user.timeZone), pack);
   const month = today.slice(0, 7);
-  const entries = [...pack.medicationClasses.map((scope) => [scope, status.byClass[scope]] as const), ['combined', status.combined] as const];
+  const entries = [...pack.modules.cabinet.medicationClasses.map((scope) => [scope, status.byClass[scope]] as const), ['combined', status.combined] as const];
   return entries.flatMap(([scope, entry]): Signal[] => {
     if (entry.level === 'ok' || entry.limit === null) return [];
     return [
@@ -176,16 +175,16 @@ function nightsOf({ user, now, pack, windowStart }: Day): { attack: Night[]; oth
 
 function shortSleep(day: Day): Signal | null {
   const { user, pack, today } = day;
-  const rules = pack.signals.shortSleep;
+  const rules = pack.modules.signals.shortSleep;
   const band = user.checkins.find((checkin) => checkin.localDate === today)?.sleepBand ?? null;
   if (band === null) return null;
   const { attack, other } = nightsOf(day);
   if (attack.length < rules.minAttackNights || other.length === 0) return null;
-  const hours = (nights: readonly Night[]): number => mean(nights.map((night) => pack.sleepBandHours[night.band]));
+  const hours = (nights: readonly Night[]): number => mean(nights.map((night) => pack.modules.checkin.sleepBandHours[night.band]));
   const attackHours = hours(attack);
   const otherHours = hours(other);
   if (otherHours - attackHours < rules.minGapHours - SLACK) return null;
-  if (pack.sleepBandHours[band] >= attackHours - SLACK) return null;
+  if (pack.modules.checkin.sleepBandHours[band] >= attackHours - SLACK) return null;
   return {
     kind: 'short_sleep',
     cause: 'short_sleep',
@@ -196,7 +195,7 @@ function shortSleep(day: Day): Signal | null {
 
 function pressure({ user, now, pack, today }: Day): Signal | null {
   const forecast = user.pressure;
-  const rules = pack.signals.pressure;
+  const rules = pack.modules.signals.pressure;
   if (forecast === null || !weatherApplies(user, now, pack)) return null;
   // A NaN age (an unreadable stamp) fails this test too.
   if (!(now.getTime() - Date.parse(forecast.fetchedAt) <= rules.maxForecastAgeHours * HOUR_MS)) return null;
@@ -222,7 +221,7 @@ function pressure({ user, now, pack, today }: Day): Signal | null {
 }
 
 function quietTracker({ user, pack, today }: Day): Signal | null {
-  const days = pack.signals.quietTrackerDays;
+  const days = pack.modules.signals.quietTrackerDays;
   if (!isTime(user.onboardedAt) || daysBetween(localDateIn(new Date(user.onboardedAt), user.timeZone), today) < days) return null;
   const last = user.checkins.map((checkin) => checkin.localDate).filter((date) => date <= today).sort().at(-1) ?? null;
   if (last !== null && last >= addDays(today, -days)) return null;
@@ -238,14 +237,14 @@ export type QuietStretch = { days: number; over: boolean };
  * in the records. Past the records' window "none" may mean "older than the window", so it reads as over that window.
  * Null for any other signal.
  */
-export function quietDaysOf(signal: Signal, user: Pick<SignalUser, 'timeZone' | 'onboardedAt'>, now: Date, pack: ConditionPack): QuietStretch | null {
+export function quietDaysOf(signal: Signal, user: Pick<SignalUser, 'timeZone' | 'onboardedAt'>, now: Date, pack: SignalsPack): QuietStretch | null {
   if (signal.kind !== 'quiet_tracker') return null;
   const today = localDateIn(now, user.timeZone);
   const last = signal.evidence.lastCheckinDate;
   if (last !== null) return { days: daysBetween(last, today), over: false };
   if (!isTime(user.onboardedAt)) return null;
   const sinceOnboarding = daysBetween(localDateIn(new Date(user.onboardedAt), user.timeZone), today);
-  const window = pack.insights.windowDays;
+  const window = pack.modules.insights.windowDays;
   return sinceOnboarding > window ? { days: window, over: true } : { days: sinceOnboarding, over: false };
 }
 
@@ -260,8 +259,8 @@ export function withoutRepeatedQuiet(signals: readonly Signal[], pushLog: readon
 
 const present = <T>(value: T | null): T[] => (value === null ? [] : [value]);
 
-function byPriority(signals: readonly Signal[], pack: ConditionPack): Signal[] {
-  const { priority } = pack.signals;
+function byPriority(signals: readonly Signal[], pack: SignalsPack): Signal[] {
+  const { priority } = pack.modules.signals;
   const rank = (kind: SignalKind): number => {
     const index = priority.indexOf(kind);
     return index === -1 ? priority.length : index;
@@ -272,16 +271,16 @@ function byPriority(signals: readonly Signal[], pack: ConditionPack): Signal[] {
 
 const attackOpen = (episodes: readonly RecordEpisode[]): boolean => episodes.some((episode) => episode.endedAt === null);
 
-function suppressed(signals: readonly Signal[], episodes: readonly RecordEpisode[], pack: ConditionPack): Signal[] {
+function suppressed(signals: readonly Signal[], episodes: readonly RecordEpisode[], pack: SignalsPack): Signal[] {
   if (!attackOpen(episodes)) return [...signals];
-  return signals.filter((signal) => !pack.signals.suppressDuringAttack.includes(signal.kind));
+  return signals.filter((signal) => !pack.modules.signals.suppressDuringAttack.includes(signal.kind));
 }
 
 /**
  * Every signal for `now`, highest priority first; `user.timeZone` must be one the runtime knows (`monitorSelects`).
  * `today` defaults to `now`'s date in that zone; the companion passes the request's day.
  */
-export function computeSignals(user: SignalUser, now: Date, pack: ConditionPack, today?: string): Signal[] {
+export function computeSignals(user: SignalUser, now: Date, pack: SignalsPack, today?: string): Signal[] {
   const day = dayOf(user, now, pack, today);
   const all = [
     ...longAttacks(day),
@@ -295,8 +294,8 @@ export function computeSignals(user: SignalUser, now: Date, pack: ConditionPack,
 }
 
 /** The rows Today shows. */
-export function todayRows(signals: readonly Signal[], pack: ConditionPack): Signal[] {
-  return signals.slice(0, pack.signals.maxOnToday);
+export function todayRows(signals: readonly Signal[], pack: SignalsPack): Signal[] {
+  return signals.slice(0, pack.modules.signals.maxOnToday);
 }
 
 /**
@@ -307,14 +306,14 @@ export function signalRecords(
   signal: Signal,
   user: SignalUser,
   now: Date,
-  pack: ConditionPack,
+  pack: SignalsPack,
   today?: string,
 ): { episodeIds: string[]; doseIds: string[] } {
   switch (signal.kind) {
     case 'overuse_warn':
     case 'overuse_limit': {
       const { scope } = signal.evidence;
-      const classes: readonly MedicationClass[] = scope === 'combined' ? pack.combinedClasses : [scope];
+      const classes: readonly MedicationClass[] = scope === 'combined' ? pack.modules.overuse.combinedClasses : [scope];
       const counted = new Set(user.medications.filter((med) => med.kind === 'acute' && classes.includes(med.class)).map((med) => med.id));
       const month = localDateIn(now, user.timeZone).slice(0, 8);
       const doseIds = user.doses
@@ -378,7 +377,7 @@ const skip = (reason: PushSkip): PushDecision => ({ causeKey: null, reason });
  * The one signal to push this run, or why none. Every user is evaluated each hour; the window only decides
  * whether to push. Pushes counted against the cap are those on today's local date.
  */
-export function decidePush(signals: readonly Signal[], ctx: PushContext, now: Date, pack: ConditionPack): PushDecision {
+export function decidePush(signals: readonly Signal[], ctx: PushContext, now: Date, pack: SignalsPack): PushDecision {
   const { timeZone } = ctx;
   if (!knownZone(timeZone)) return skip('no_timezone');
   if (!insideWindow(localClockIn(now, timeZone), ctx.notifyStart, ctx.notifyEnd)) return skip('outside_window');
@@ -471,9 +470,9 @@ export function signalFromRow(row: unknown): Signal | null {
  * computed more than the pack's `maxForecastAgeHours` ago. The monitor refreshes a row that still holds every hour, so
  * an older one is a forecast nobody re-checked (docs/architecture.md#signals-and-the-monitor).
  */
-export function freshPressureFromRow(row: unknown, now: Date, pack: ConditionPack): Signal | null {
+export function freshPressureFromRow(row: unknown, now: Date, pack: SignalsPack): Signal | null {
   if (!isRecord(row) || !isTime(row.computed_at)) return null;
-  if (!(now.getTime() - Date.parse(row.computed_at) <= pack.signals.pressure.maxForecastAgeHours * HOUR_MS)) return null;
+  if (!(now.getTime() - Date.parse(row.computed_at) <= pack.modules.signals.pressure.maxForecastAgeHours * HOUR_MS)) return null;
   const signal = signalFromRow(row);
   return signal?.kind === 'pressure' ? signal : null;
 }
@@ -488,7 +487,7 @@ export function withStoredPressure(
   stored: Signal | null,
   user: Pick<SignalUser, 'timeZone' | 'episodes'>,
   now: Date,
-  pack: ConditionPack,
+  pack: SignalsPack,
   days: readonly string[] = [localDateIn(now, user.timeZone)],
 ): Signal[] {
   if (stored === null || stored.kind !== 'pressure' || !days.some((day) => stored.causeKey === `pressure:${day}`)) return byPriority(computed, pack);

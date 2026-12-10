@@ -2,6 +2,7 @@ import type { Dose } from '../../cabinet/doseStore';
 import type { Episode } from '../../episodes/episodeStore';
 import { translate } from '../../i18n';
 import type { MessageKey } from '../../i18n';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { EMPTY_FILTER, filterEpisodes } from '../filterEpisodes';
 import type { EpisodeFilter } from '../filterEpisodes';
 
@@ -36,7 +37,7 @@ const en = (key: string): string => translate('en', key as MessageKey);
 const es = (key: string): string => translate('es', key as MessageKey);
 const ids = (list: readonly Episode[]): string[] => list.map((item) => item.id);
 const run = (episodes: readonly Episode[], filter: Partial<EpisodeFilter>, doses: readonly Dose[] = [], label = en): string[] =>
-  ids(filterEpisodes(episodes, doses, { ...EMPTY_FILTER, ...filter }, NOW, label));
+  ids(filterEpisodes(episodes, doses, { ...EMPTY_FILTER, ...filter }, NOW, label, migraineEpisodes));
 
 test('EMPTY_FILTER keeps everything, in the given order', () => {
   const all = [episode('c', 90), episode('a', 1), episode('b', 400)];

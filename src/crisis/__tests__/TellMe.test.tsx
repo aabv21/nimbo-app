@@ -20,6 +20,7 @@ import { kvRemove, kvSet } from '../../lib/kv';
 import { localDb } from '../../lib/local/db';
 import { listOutbox } from '../../lib/outbox/outbox';
 import { READY_PROFILE, resetAuth } from '../../test/authMock';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { emitRecognition, hear, recognition, settle } from '../../test/dictation';
 import { clearLocalDb } from '../../test/localDbTest';
 import { ThemeContext } from '../../ui/themeContext';
@@ -230,7 +231,7 @@ test('Android back with a draft waiting puts it aside and keeps crisis mode open
 
 test('offline, the transcript is appended to the notes and the saved-note line shows', async () => {
   mockNetwork.state = { isConnected: false, isInternetReachable: false };
-  updateEpisode(USER, episodeId, { notes: 'Started at work.' });
+  updateEpisode(USER, episodeId, { notes: 'Started at work.' }, migraineEpisodes);
   await open();
   await tell('left temple, nausea');
   expect(mockedAsk).not.toHaveBeenCalled();
@@ -258,7 +259,7 @@ test('a request refused on the way (the companion quota) also lands in the notes
 
 test('notes of 1,990 characters plus a 50-character transcript are saved at 2,000 characters exactly', async () => {
   mockNetwork.state = { isConnected: false, isInternetReachable: false };
-  updateEpisode(USER, episodeId, { notes: 'n'.repeat(1990) });
+  updateEpisode(USER, episodeId, { notes: 'n'.repeat(1990) }, migraineEpisodes);
   await open();
   await tell('t'.repeat(50));
   const notes = readEpisode(USER, episodeId)?.notes ?? '';
@@ -271,7 +272,7 @@ test('notes of 1,990 characters plus a 50-character transcript are saved at 2,00
 
 test('notes already at 2,000 show notes_full and queue no update_episode', async () => {
   mockNetwork.state = { isConnected: false, isInternetReachable: false };
-  updateEpisode(USER, episodeId, { notes: 'n'.repeat(NOTES_MAX_LENGTH) });
+  updateEpisode(USER, episodeId, { notes: 'n'.repeat(NOTES_MAX_LENGTH) }, migraineEpisodes);
   const before = updateOps();
   await open();
   await tell('left temple, nausea');
@@ -282,7 +283,7 @@ test('notes already at 2,000 show notes_full and queue no update_episode', async
 
 test('a cut never splits an emoji in two', async () => {
   mockNetwork.state = { isConnected: false, isInternetReachable: false };
-  updateEpisode(USER, episodeId, { notes: 'n'.repeat(1997) });
+  updateEpisode(USER, episodeId, { notes: 'n'.repeat(1997) }, migraineEpisodes);
   await open();
   await tell('a😣b');
   // 1997 + newline leaves two units: "a" fits, the emoji's pair does not.
@@ -292,7 +293,7 @@ test('a cut never splits an emoji in two', async () => {
 
 test('a red flag on the offline notes path opens urgent care once and saves nothing', async () => {
   mockNetwork.state = { isConnected: false, isInternetReachable: false };
-  updateEpisode(USER, episodeId, { notes: 'Started at work.' });
+  updateEpisode(USER, episodeId, { notes: 'Started at work.' }, migraineEpisodes);
   const before = updateOps();
   await open();
   await tell('the worst headache of my life, it came on all at once');

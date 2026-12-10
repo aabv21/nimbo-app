@@ -1,6 +1,7 @@
 import { catalogs, translate } from '../../i18n';
 import type { Locale, MessageKey, Params, PluralKey } from '../../i18n';
 import { translatePlural } from '../../i18n/plural';
+import { migraine as pack } from '../../test/conditionFixture';
 import type { Insight, InsightNeed } from '../index';
 import { cardLines, needLine } from '../insightText';
 import type { InsightTextContext } from '../insightText';
@@ -9,6 +10,7 @@ const MED = '00000000-0000-4000-8000-000000000101';
 
 function ctxFor(locale: Locale): InsightTextContext {
   return {
+    pack,
     locale,
     t: (key: MessageKey, params?: Params) => translate(locale, key, params),
     tp: (key: PluralKey, count: number, params?: Params) => translatePlural(locale, key, count, params),

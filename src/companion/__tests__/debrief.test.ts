@@ -1,7 +1,7 @@
 import type { Dose } from '../../cabinet/doseStore';
 import type { Medication } from '../../cabinet/medicationStore';
-import { packs } from '../../condition';
 import type { Episode } from '../../episodes/episodeStore';
+import { migraine as pack } from '../../test/conditionFixture';
 import { DEBRIEF_FROM_HOUR, DEBRIEF_MAX_AGE_DAYS, debriefChips, debriefDue, debriefGreetingKey } from '../debrief';
 
 const ZONE = 'America/Bogota';
@@ -106,28 +106,28 @@ describe('debriefChips', () => {
   const doses = [dose('d1', MED, '2026-11-26T15:30:00Z'), dose('d2', MED, '2026-11-26T17:30:00Z'), dose('d3', MED, '2026-11-20T10:00:00Z', 'other')];
 
   test('step 1 lists the attack’s reliefs, then its medications, then the other pack reliefs, each once', () => {
-    const chips = debriefChips('helped', withReliefs, doses, [medication], packs.migraine, { helped: [] });
+    const chips = debriefChips('helped', withReliefs, doses, [medication], pack, { helped: [] });
     expect(chips.slice(0, 3).map((chip) => chip.key)).toEqual(['dark_room', 'cold_pack', MED]);
-    expect(chips.map((chip) => chip.key)).toHaveLength(packs.migraine.reliefs.length + 1);
+    expect(chips.map((chip) => chip.key)).toHaveLength(pack.modules.episodes.reliefs.length + 1);
     expect(new Set(chips.map((chip) => chip.key)).size).toBe(chips.length);
     expect(chips[0]).toEqual({ key: 'dark_room', kind: 'relief', labelKey: 'condition.reliefs.dark_room', label: null });
   });
 
   test('a dose chip carries the medication name, once however many doses of it the attack had', () => {
-    const chips = debriefChips('helped', withReliefs, doses, [medication], packs.migraine, { helped: [] });
+    const chips = debriefChips('helped', withReliefs, doses, [medication], pack, { helped: [] });
     expect(chips.filter((chip) => chip.kind === 'dose')).toEqual([{ key: MED, kind: 'dose', labelKey: null, label: 'Ibuprofen 400 mg' }]);
   });
 
   test('step 2 leaves out what step 1 picked', () => {
-    const chips = debriefChips('not_helped', withReliefs, doses, [medication], packs.migraine, { helped: ['dark_room', MED] });
+    const chips = debriefChips('not_helped', withReliefs, doses, [medication], pack, { helped: ['dark_room', MED] });
     expect(chips.map((chip) => chip.key)).not.toContain('dark_room');
     expect(chips.map((chip) => chip.key)).not.toContain(MED);
     expect(chips.map((chip) => chip.key)).toContain('cold_pack');
   });
 
   test('step 3 is the pack’s triggers', () => {
-    const chips = debriefChips('triggers', withReliefs, doses, [medication], packs.migraine, { helped: [] });
-    expect(chips.map((chip) => chip.key)).toEqual(packs.migraine.triggers.map((item) => item.key));
+    const chips = debriefChips('triggers', withReliefs, doses, [medication], pack, { helped: [] });
+    expect(chips.map((chip) => chip.key)).toEqual(pack.modules.episodes.triggers.map((item) => item.key));
     expect(chips.every((chip) => chip.kind === 'trigger')).toBe(true);
   });
 });

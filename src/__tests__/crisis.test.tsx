@@ -9,6 +9,8 @@ import Crisis from '../app/crisis';
 import { logDose } from '../cabinet/doseStore';
 import { saveMedication } from '../cabinet/medicationStore';
 import type { MedicationInput } from '../cabinet/medicationStore';
+import type { ConditionPack } from '../condition';
+import { ConditionProvider } from '../condition/ConditionProvider';
 import { readOpenEpisode, startEpisode } from '../episodes/episodeStore';
 import { formatClock, formatDuration } from '../i18n/format';
 import { translate } from '../i18n';
@@ -16,6 +18,7 @@ import type { MessageKey, Params } from '../i18n';
 import { localDb } from '../lib/local/db';
 import { listOutbox } from '../lib/outbox/outbox';
 import { READY_PROFILE, resetAuth } from '../test/authMock';
+import { episodesAndCabinet } from '../test/conditionFixture';
 import { clearLocalDb } from '../test/localDbTest';
 import { ThemeContext } from '../ui/themeContext';
 
@@ -53,12 +56,14 @@ const ACUTE: MedicationInput = {
 const forceDim = jest.fn();
 let episodeId = '';
 
-async function open(): Promise<void> {
-  await render(
+/** `pack`: another condition in view than the provider's own. */
+async function open(pack?: ConditionPack): Promise<void> {
+  const layer = (
     <ThemeContext.Provider value={{ name: 'day', reduceMotion: false, forceDim }}>
       <Crisis />
-    </ThemeContext.Provider>,
+    </ThemeContext.Provider>
   );
+  await render(pack === undefined ? layer : <ConditionProvider pack={pack}>{layer}</ConditionProvider>);
 }
 
 function outboxKinds(): string[] {
@@ -383,6 +388,26 @@ test('with the AI off, "Tell me" is absent', async () => {
   resetAuth({ profile: { ...READY_PROFILE, aiEnabled: false } });
   await open();
   expect(screen.queryByRole('button', { name: t('crisis.tell') })).toBeNull();
+});
+
+describe('under a condition without the companion', () => {
+  test('with the AI on, "Tell me" is absent and the ended view promises no debrief', async () => {
+    await open(episodesAndCabinet);
+    expect(screen.getByRole('header', { name: t('today.status.running') })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: t('crisis.tell') })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: t('crisis.over') }));
+    await fireEvent.press(screen.getByRole('button', { name: t('crisis.over.confirm') }));
+    expect(screen.getByRole('header', { name: t('crisis.ended.title') })).toBeOnTheScreen();
+    expect(screen.queryByText(t('crisis.ended.debrief'))).toBeNull();
+  });
+
+  test('with the AI off, the symptoms say nothing about the AI', async () => {
+    resetAuth({ profile: { ...READY_PROFILE, aiEnabled: false } });
+    await open(episodesAndCabinet);
+    expect(screen.getByText(t('crisis.symptoms.title'))).toBeOnTheScreen();
+    expect(screen.queryByText(t('crisis.ai_off'))).toBeNull();
+  });
 });
 
 test('at large text sizes the chips and the saved line wrap inside the screen instead of running past its edge', async () => {

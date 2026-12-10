@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 
 import { GUARD_KEYS, type GuardKey } from '../companion/contract.ts';
-import { matchRedFlagsAnyLocale, packs, type Locale, type RedFlagKey } from '../condition/index.ts';
+import { type Locale, matchRedFlagsAnyLocale, packFor, type RedFlagKey } from '../condition/index.ts';
 import type { ClaudeEnv, JevEnv } from '../env.ts';
 import {
   GUARD_THRESHOLDS,
@@ -21,7 +21,7 @@ import { jevAnswersWith } from '../../../../integration/mockServices.ts';
 import { intentFixtures, locales, replyFixture, replyFixtures, type ReplyFixture } from './calibration.ts';
 import { fakeFetch, hanging, json, type Call } from './fakeFetch.ts';
 
-const pack = packs.migraine;
+const pack = packFor('migraine');
 const ENV: JevEnv & ClaudeEnv = {
   typesafeApiKey: 'typesafe-key-test',
   typesafeBaseUrl: 'http://typesafe.test',

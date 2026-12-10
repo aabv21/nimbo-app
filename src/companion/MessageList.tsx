@@ -7,6 +7,7 @@ import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated
 
 import type { Dose } from '../cabinet/doseStore';
 import type { Medication } from '../cabinet/medicationStore';
+import type { EpisodeSettings } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { dayTitle } from '../history/dateLabels';
 import { useI18n } from '../i18n';
@@ -86,9 +87,10 @@ interface MessageItemProps extends Handlers {
   message: ChatMessage;
   fresh: boolean;
   records: Records;
+  settings: EpisodeSettings;
 }
 
-const MessageItem = memo(function MessageItem({ message, fresh, records, retryDisabled, onRetry, onConfirm, onEdit, onEvidence }: MessageItemProps): React.JSX.Element | null {
+const MessageItem = memo(function MessageItem({ message, fresh, records, settings, retryDisabled, onRetry, onConfirm, onEdit, onEvidence }: MessageItemProps): React.JSX.Element | null {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const tones = useTones();
@@ -149,6 +151,7 @@ const MessageItem = memo(function MessageItem({ message, fresh, records, retryDi
               episodes={records.episodes}
               medications={records.medications}
               now={records.now}
+              settings={settings}
               onConfirm={onConfirm}
               onEdit={onEdit}
             />
@@ -199,9 +202,11 @@ interface MessageListProps extends Handlers {
   /** Shown after the newest message, below the typing line: the debrief asked now. */
   latest?: React.JSX.Element | undefined;
   records: Records;
+  /** The condition's episodes module, for the drafts' labels. */
+  settings: EpisodeSettings;
 }
 
-export function MessageList({ messages, typing, latest, records, retryDisabled, onRetry, onConfirm, onEdit, onEvidence }: MessageListProps): React.JSX.Element {
+export function MessageList({ messages, typing, latest, records, settings, retryDisabled, onRetry, onConfirm, onEdit, onEvidence }: MessageListProps): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   // Messages already there when the chat first showed do not animate; one that arrives later rises in.
@@ -231,6 +236,7 @@ export function MessageList({ messages, typing, latest, records, retryDisabled, 
           message={item.message}
           fresh={!initial.has(item.message.id)}
           records={records}
+          settings={settings}
           retryDisabled={retryDisabled}
           onRetry={onRetry}
           onConfirm={onConfirm}
@@ -238,7 +244,7 @@ export function MessageList({ messages, typing, latest, records, retryDisabled, 
           onEvidence={onEvidence}
         />
       ),
-    [color.textMuted, initial, records, retryDisabled, onRetry, onConfirm, onEdit, onEvidence],
+    [color.textMuted, initial, records, settings, retryDisabled, onRetry, onConfirm, onEdit, onEvidence],
   );
 
   return (

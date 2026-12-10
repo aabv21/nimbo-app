@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLEEP_BANDS, STRESS_LEVELS } from '../checkin/CheckinCard';
 import { Chip } from '../checkin/Chip';
-import { packs } from '../condition';
+import type { EpisodeSettings } from '../condition';
 import { IntensityScale } from '../crisis/IntensityScale';
 import { DateTimeField } from '../history/DateTimeField';
 import { useI18n } from '../i18n';
@@ -61,7 +61,7 @@ function KeyChips({ items, title, selected, onChange }: KeyChipsProps): React.JS
   );
 }
 
-function EpisodeFields({ draft, onChange }: { draft: EpisodeDraft; onChange: (draft: EpisodeDraft) => void }): React.JSX.Element {
+function EpisodeFields({ draft, settings, onChange }: { draft: EpisodeDraft; settings: EpisodeSettings; onChange: (draft: EpisodeDraft) => void }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
   const unsaid = t('draft.v.unsaid');
@@ -96,9 +96,9 @@ function EpisodeFields({ draft, onChange }: { draft: EpisodeDraft; onChange: (dr
           }}
         />
       </View>
-      <KeyChips items={packs.migraine.triggers} title={t('draft.k.trigger')} selected={draft.triggers} onChange={(triggers) => { onChange({ ...draft, triggers }); }} />
+      <KeyChips items={settings.triggers} title={t('draft.k.trigger')} selected={draft.triggers} onChange={(triggers) => { onChange({ ...draft, triggers }); }} />
       <KeyChips
-        items={packs.migraine.reliefs}
+        items={settings.reliefs}
         title={t('draft.k.helped')}
         selected={draft.helped}
         onChange={(helped) => {
@@ -137,12 +137,14 @@ const TITLE: Record<Draft['kind'], MessageKey> = { episode: 'draft.episode.title
 
 interface DraftEditorProps {
   draft: Draft;
+  /** The condition's episodes module: an episode draft's chips are its catalogs. */
+  settings: EpisodeSettings;
   onSave: (draft: Draft) => void;
   /** Called once the sheet has left the screen. */
   onClosed: () => void;
 }
 
-export function DraftEditor({ draft: initial, onSave, onClosed }: DraftEditorProps): React.JSX.Element {
+export function DraftEditor({ draft: initial, settings, onSave, onClosed }: DraftEditorProps): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
   const insets = useSafeAreaInsets();
@@ -166,7 +168,7 @@ export function DraftEditor({ draft: initial, onSave, onClosed }: DraftEditorPro
                 <X size={24} color={color.textMuted} />
               </Pressable>
             </View>
-            {draft.kind === 'episode' ? <EpisodeFields draft={draft} onChange={setDraft} /> : null}
+            {draft.kind === 'episode' ? <EpisodeFields draft={draft} settings={settings} onChange={setDraft} /> : null}
             {draft.kind === 'dose' ? (
               <DateTimeField
                 label={t('draft.k.when')}

@@ -8,8 +8,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '../../../auth/AuthProvider';
 import { Chip } from '../../../checkin/Chip';
-import { packs } from '../../../condition';
-import type { CatalogName } from '../../../condition';
+import type { CatalogName, EpisodeSettings } from '../../../condition';
+import { useModule } from '../../../condition/ConditionProvider';
 import { IntensityScale } from '../../../crisis/IntensityScale';
 import { NOTES_MAX_LENGTH, updateEpisode, useEpisode } from '../../../episodes/episodeStore';
 import type { Episode, EpisodePatch } from '../../../episodes/episodeStore';
@@ -91,7 +91,7 @@ function changes(before: Form, after: Form): EpisodePatch {
   };
 }
 
-function Editor({ userId, episode }: { userId: string; episode: Episode }): React.JSX.Element {
+function Editor({ userId, episode, settings }: { userId: string; episode: Episode; settings: EpisodeSettings }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
   const checkRedFlags = useRedFlagCheck();
@@ -171,7 +171,7 @@ function Editor({ userId, episode }: { userId: string; episode: Episode }): Reac
       return;
     }
     try {
-      updateEpisode(userId, episode.id, patch);
+      updateEpisode(userId, episode.id, patch, settings);
     } catch (thrown) {
       // A time the store refuses (out of range) is shown in the form, not thrown from the press.
       setError(thrown instanceof RangeError ? t('episode.time.error') : t('error.generic'));
@@ -229,7 +229,7 @@ function Editor({ userId, episode }: { userId: string; episode: Episode }): Reac
             {t(title)}
           </Text>
           <View style={styles.chips}>
-            {packs.migraine[catalog].map((item) => (
+            {settings[catalog].map((item) => (
               <Chip
                 key={item.key}
                 role="checkbox"
@@ -250,7 +250,7 @@ function Editor({ userId, episode }: { userId: string; episode: Episode }): Reac
             {t(title)}
           </Text>
           <View style={styles.chips}>
-            {packs.migraine.reliefs.map((item) => (
+            {settings.reliefs.map((item) => (
               <Chip
                 key={item.key}
                 role="checkbox"
@@ -307,12 +307,13 @@ function Missing(): React.JSX.Element {
 export default function EpisodeEdit(): React.JSX.Element | null {
   const { userId } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
-  return userId === null ? null : <EditLoader userId={userId} id={id} />;
+  const settings = useModule('episodes');
+  return userId === null || settings === null ? null : <EditLoader userId={userId} id={id} settings={settings} />;
 }
 
-function EditLoader({ userId, id }: { userId: string; id: string }): React.JSX.Element {
+function EditLoader({ userId, id, settings }: { userId: string; id: string; settings: EpisodeSettings }): React.JSX.Element {
   const episode = useEpisode(userId, id);
-  return episode === null ? <Missing /> : <Editor userId={userId} episode={episode} />;
+  return episode === null ? <Missing /> : <Editor userId={userId} episode={episode} settings={settings} />;
 }
 
 const styles = StyleSheet.create({

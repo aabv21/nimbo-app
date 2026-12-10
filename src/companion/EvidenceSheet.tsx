@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Dose } from '../cabinet/doseStore';
 import type { Medication } from '../cabinet/medicationStore';
+import type { EpisodeSettings } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { stamp } from '../history/dateLabels';
 import { EpisodeRow } from '../history/EpisodeRow';
@@ -23,13 +24,15 @@ interface EvidenceSheetProps {
   doses: readonly Dose[];
   medications: readonly Medication[];
   now: Date;
+  /** The condition's episodes module, for the attacks' rows. */
+  settings: EpisodeSettings;
   /** A row was tapped: the parent drops the sheet at once (a modal would cover the next screen) and opens the attack. */
   onOpenEpisode: (id: string) => void;
   /** Called once the sheet has left the screen. */
   onClosed: () => void;
 }
 
-export function EvidenceSheet({ evidence, episodes, doses, medications, now, onOpenEpisode, onClosed }: EvidenceSheetProps): React.JSX.Element {
+export function EvidenceSheet({ evidence, episodes, doses, medications, now, settings, onOpenEpisode, onClosed }: EvidenceSheetProps): React.JSX.Element {
   const i18n = useI18n();
   const { t, locale } = i18n;
   const { color } = useTheme();
@@ -66,7 +69,7 @@ export function EvidenceSheet({ evidence, episodes, doses, medications, now, onO
           </View>
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, space[4]) }]}>
             {counted.map((episode) => (
-              <EpisodeRow key={episode.id} episode={episode} now={now} onPress={onOpenEpisode} />
+              <EpisodeRow key={episode.id} episode={episode} now={now} settings={settings} onPress={onOpenEpisode} />
             ))}
             {doseRows.map((dose) => (
               <View key={dose.id} style={[styles.doseRow, { borderBottomColor: color.border }]}>

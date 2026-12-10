@@ -2,7 +2,7 @@
 import type { Dose } from '../cabinet/doseStore';
 import type { Medication } from '../cabinet/medicationStore';
 import { localDateIn } from '../condition';
-import type { ConditionPack } from '../condition';
+import type { PackWith } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 
 /** An attack that ended longer ago than this is no longer asked about: the memory of what helped has faded. */
@@ -77,12 +77,12 @@ export function debriefChips(
   episode: Episode,
   doses: readonly Dose[],
   meds: readonly Medication[],
-  pack: ConditionPack,
+  pack: PackWith<'episodes'>,
   picked: { helped: readonly string[] },
 ): DebriefChip[] {
-  if (step === 'triggers') return pack.triggers.map((item) => ({ key: item.key, kind: 'trigger', labelKey: item.labelKey, label: null }));
+  if (step === 'triggers') return pack.modules.episodes.triggers.map((item) => ({ key: item.key, kind: 'trigger', labelKey: item.labelKey, label: null }));
   const relief = (key: string): DebriefChip[] => {
-    const item = pack.reliefs.find((candidate) => candidate.key === key);
+    const item = pack.modules.episodes.reliefs.find((candidate) => candidate.key === key);
     // A key this pack does not know could not be saved, so it is not offered.
     return item === undefined ? [] : [{ key, kind: 'relief', labelKey: item.labelKey, label: null }];
   };
@@ -94,7 +94,7 @@ export function debriefChips(
     const name = meds.find((medication) => medication.id === id)?.name;
     return name === undefined ? { key: id, kind: 'dose', labelKey: 'draft.k.dose', label: null } : { key: id, kind: 'dose', labelKey: null, label: name };
   });
-  const others = pack.reliefs.filter((item) => !episode.reliefs.includes(item.key)).flatMap((item) => relief(item.key));
+  const others = pack.modules.episodes.reliefs.filter((item) => !episode.reliefs.includes(item.key)).flatMap((item) => relief(item.key));
   const chips = [...own, ...medicationChips, ...others];
   return step === 'helped' ? chips : chips.filter((chip) => !picked.helped.includes(chip.key));
 }

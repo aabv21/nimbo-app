@@ -4,15 +4,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { packs } from '../../supabase/functions/_shared/condition/index.ts';
+import { packFor, requireModules } from '../../supabase/functions/_shared/condition/index.ts';
 import { DAILY_LIMITS } from '../../supabase/functions/_shared/quota.ts';
 import { Constants } from '../../src/lib/database.types.ts';
+
+const pack = requireModules(packFor('migraine'), 'cabinet', 'signals');
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 
 test('the medication_class enum is the condition pack’s medication classes', () => {
-  expect(sorted(Constants.public.Enums.medication_class)).toEqual(sorted(packs.migraine.medicationClasses));
+  expect(sorted(Constants.public.Enums.medication_class)).toEqual(sorted(pack.modules.cabinet.medicationClasses));
 });
 
 test('the quota_kind enum is the kinds DAILY_LIMITS counts', () => {
@@ -29,5 +31,5 @@ test('the signals kind check lists every signal kind the pack ranks', () => {
     .filter((check) => check.includes("'quiet_tracker'"));
   const kinds = [...(checks.at(-1) ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1] ?? '');
 
-  expect(sorted(kinds)).toEqual(sorted(packs.migraine.signals.priority));
+  expect(sorted(kinds)).toEqual(sorted(pack.modules.signals.priority));
 });

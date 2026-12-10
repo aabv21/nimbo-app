@@ -7,7 +7,7 @@ import { buildCompanionRequest, COMPANION_EFFORT, COMPANION_MAX_TOKENS, type Pro
 import { createRefs } from '../_shared/companion/refs.ts';
 import { runTool, type ToolEnv, type ToolOutcome } from '../_shared/companion/tools.ts';
 import { completeSentences, extractCitations, firstSentences, parseStep, sanitizeReply } from '../_shared/companion/turns.ts';
-import { packs } from '../_shared/condition/index.ts';
+import { type ConditionPack, conditionInView, hasModules, MODULE_NEEDS } from '../_shared/condition/index.ts';
 import type { ClaudeEnv, JevEnv, SupabaseEnv } from '../_shared/env.ts';
 import { bodyProblemReply, callerOf, readJsonCapped, reply } from '../_shared/http.ts';
 import { FALLBACK_BETA, runClaude } from '../_shared/models.ts';
@@ -60,9 +60,9 @@ export type CompanionDeps = {
    * both, because it is spent beside the premium read, before the tier is known.
    */
   limits?: { free: Limits; premium: Limits; screen: number };
+  /** The caller's condition; `conditionInView` unless a test puts another in view. */
+  resolvePack?: (userId: string) => ConditionPack;
 };
-
-const pack = packs.migraine;
 
 /** The phone's zone when the runtime knows it, else null: an unknown one is ignored, so older builds keep working. */
 export function requestZone(timeZone: string | undefined): string | null {
@@ -93,6 +93,17 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
   if (!body.ok) return bodyProblemReply(body.reason, 'invalid_input');
   const input = parseCompanionRequest(body.value);
   if (input === null) return reply('invalid', 400, { error: 'invalid_input' });
+
+  // The condition before any read or unit: an unknown one is a server error, never another condition's answer, and
+  // one without the companion is refused as the AI being off.
+  let inView: ConditionPack;
+  try {
+    inView = (deps.resolvePack ?? conditionInView)(caller.userId);
+  } catch {
+    return reply('unavailable', 503, { error: 'unavailable' }, { stage: 'condition' });
+  }
+  if (!hasModules(inView, ...MODULE_NEEDS.companion, 'companion')) return reply('ai_off', 403, { error: 'ai_off' });
+  const pack = inView;
 
   const { env, fetch: fetchFn } = deps;
   const reader = { supabase: env, fetch: fetchFn, auth: caller.auth, timeoutMs: () => dbTimeout() };
@@ -169,7 +180,7 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
     if (episode !== null) state.spans.set(episode.id, { start: Date.parse(episode.startedAt), end: episode.endedAt === null ? null : Date.parse(episode.endedAt) });
   }
   const focusRef = focus === null ? null : refs.add('e', focus.id);
-  const context: PromptContext = { locale: input.locale, mode: input.mode, now: now(), timeZone, localDate: input.localDate, notes, openEpisodeRef: focusRef };
+  const context: PromptContext = { pack, locale: input.locale, mode: input.mode, now: now(), timeZone, localDate: input.localDate, notes, openEpisodeRef: focusRef };
 
   const messages: unknown[] = input.messages.map((turn) => ({ role: turn.role, content: turn.text }));
   const routing = routingMessage(screened.intent, screened.intentP, input.mode, focusRef);

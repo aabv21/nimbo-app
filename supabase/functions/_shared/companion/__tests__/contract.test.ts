@@ -1,6 +1,6 @@
 /** @jest-environment node */
 // The request the app sends and the response it reads: the limits on turns, and the response check the app runs.
-import { packs } from '../../condition/index.ts';
+import { packFor } from '../../condition/index.ts';
 import {
   type CompanionResponse,
   isCompanionResponse,
@@ -21,7 +21,7 @@ const valid = {
 
 test('the limits, and the red flags the response may name are the pack\'s', () => {
   expect([MAX_TURNS, TURN_MAX_CHARS, TOTAL_MAX_CHARS]).toEqual([12, 500, 4000]);
-  expect(RED_FLAG_KEYS).toEqual(packs.migraine.redFlags.map((flag) => flag.key));
+  expect(RED_FLAG_KEYS).toEqual(packFor('migraine').redFlags.map((flag) => flag.key));
 });
 
 describe('parseCompanionRequest', () => {

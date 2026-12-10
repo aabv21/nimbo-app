@@ -1,4 +1,5 @@
-import { emergencyRegions, packs } from '../../condition';
+import { emergencyRegions } from '../../condition';
+import { migraine as pack } from '../../test/conditionFixture';
 import { catalogs, isMessageKey, resolveLocale, translate } from '../index';
 
 test.each(['es', 'pt'] as const)('%s has exactly the keys of en', (locale) => {
@@ -26,7 +27,7 @@ test('resolveLocale picks the first supported language and falls back to en', ()
 
 test('every condition catalog item has a label in the catalog', () => {
   for (const catalog of ['painAreas', 'symptoms', 'triggers', 'reliefs'] as const) {
-    for (const item of packs.migraine[catalog]) expect(isMessageKey(item.labelKey)).toBe(true);
+    for (const item of pack.modules.episodes[catalog]) expect(isMessageKey(item.labelKey)).toBe(true);
   }
 });
 
@@ -35,6 +36,6 @@ test('params are interpolated', () => {
 });
 
 test('every red flag why line and every emergency region name is in the catalog', () => {
-  for (const flag of packs.migraine.redFlags) expect(isMessageKey(flag.whyKey)).toBe(true);
+  for (const flag of pack.redFlags) expect(isMessageKey(flag.whyKey)).toBe(true);
   for (const region of emergencyRegions) expect(isMessageKey(`region.${region.toLowerCase()}`)).toBe(true);
 });

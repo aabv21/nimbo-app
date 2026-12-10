@@ -20,6 +20,12 @@ with its own 401 before the function runs. The app waits at most 45 s; the funct
 The types are in `supabase/functions/_shared/companion/contract.ts` (`CompanionRequest`,
 `CompanionResponse`), which the app re-exports from `src/companion/contract.ts`; the error bodies are in the table below.
 
+Once the body parses, the function resolves the caller's condition (`deps.resolvePack`, which is `conditionInView`
+outside tests) before any profile read, quota unit or model call. A condition the registry does not know is a server
+error, never another condition's answer: `503`, logged with the stage `condition`. A condition that does not declare
+the companion, or a module the companion needs (`MODULE_NEEDS.companion`), is refused as `403 ai_off`. Neither spends
+anything. Migraine declares every module, so this check never refuses it ([Conditions and modules](architecture.md#conditions-and-modules)).
+
 ### Request
 
 ```json
@@ -126,12 +132,12 @@ Every other answer has a JSON body `{ "error": … }`, and a 429 also names the 
 | --- | --- | --- |
 | 400 | `{ "error": "invalid_input" }` | The body is not JSON, breaks a rule above, or broke off while streaming (the client went away). Nothing is spent. |
 | 401 | `{ "error": "unauthorized" }` | No bearer token with a user id (the anon or service-role key alone). The gateway answers a missing or invalid token itself. |
-| 403 | `{ "error": "ai_off" }` | The caller's `ai_enabled` is false, or their profile is missing. |
+| 403 | `{ "error": "ai_off" }` | The caller's condition does not declare the companion or a module it needs, answered before any profile read, quota unit or model call; or the caller's `ai_enabled` is false, or their profile is missing. |
 | 403 | `{ "error": "consent_required" }` | The AI is on, but the caller's `ai_consent_version` is missing or older than the newest `ai` version `consent_texts` lists: a build that never showed the newer text. Only the screening unit is spent, and no model is called. |
 | 405 | `{ "error": "method_not_allowed" }` | Any method but `POST`. |
 | 413 | `{ "error": "payload_too_large" }` | A body over 64 KiB (`MAX_BODY_BYTES`), whether declared by `content-length` or counted as a chunked body streams in; the rest is not read. The contract's 4,000 characters of turns, even all escaped as `\uXXXX`, come to about 26 KB. |
 | 429 | `{ "error": "over_quota", "quota": "companion", "limit": 40 }` | Today's units of that kind are used up. `quota` is `dictation` (limit 20) when a voice message was refused first; then no companion unit was spent and typing still works. |
-| 503 | `{ "error": "unavailable" }` | The profile, latest consent version, context or quota read failed or timed out, Claude failed or kept asking for tools, the reply came back empty, or the request ran out of time. Units already spent stay spent. |
+| 503 | `{ "error": "unavailable" }` | The caller's condition cannot be resolved (logged with the stage `condition`, before anything is read or spent); the profile, latest consent version, context or quota read failed or timed out, Claude failed or kept asking for tools, the reply came back empty, or the request ran out of time. Units already spent stay spent. |
 
 Examples:
 
@@ -293,12 +299,20 @@ depends only on the expected secret's length (`secretMatches`), and the job read
    `{"outcome":"receipts_failed"}` and the run goes on.
 2. **Targets.** `monitor_targets()` page by page (1000 rows, `order=user_id` so `limit`/`offset` paging is stable): onboarded users with a zone whose `terms_version` is the newest `terms` text or later, so after a terms bump every push, the overuse warnings included, stops for every user, on any build, until they accept the new terms. A failed read answers `500 { "error": "internal" }`.
    The visit order starts one place further each hour (the hours since the epoch, modulo the number of targets) and
-   wraps round, so a budget cut never falls on the same users every hour. Forecast lookups start at once, in that order,
-   one per distinct cell, 4 at a time, for the users who chose `weather`; a lookup a user is waiting for goes ahead of the
-   queued ones.
+   wraps round, so a budget cut never falls on the same users every hour. Each target's condition is resolved once,
+   here (`deps.resolvePack`, which is `conditionInView` outside tests); one that cannot be resolved is remembered as
+   unresolved and never served as another condition. Forecast lookups start at once, in that order,
+   one per distinct cell, 4 at a time, for the users who chose `weather` and whose condition declares the signals and
+   the modules they read; a lookup a user is waiting for goes ahead of the queued ones. The forecast pool keeps the
+   largest `maxForecastAgeHours` of the registered packs that declare the signals (`packsWith`); with none, there is no
+   pool and no forecast request.
 3. **Each target, one after another.** No user starts after `MONITOR_START_CUTOFF_MS` (90 s); the rest count as
-   `skipped`. A zone this runtime cannot place in a day is skipped too. For each: `record_inputs` over the pack's
-   90-day window; the cell's forecast when the user has coordinates and weather applies (chosen, or tagged on 3 attacks),
+   `skipped`. A zone this runtime cannot place in a day is skipped too. A user whose condition could not be resolved
+   counts as `failed`, and the run goes on. A user whose condition does not declare the signals and every module they
+   read (`signals`, `insights`, `episodes`, `cabinet`, `overuse`, `checkin`) is not served: nothing is read, computed,
+   stored or pushed for them, and they count in `targets` only, since `skipped` means work a later run picks up. For
+   each other user: `record_inputs` over the pack's window (`windowDays` in its `insights` settings, 90 days for
+   migraine); the cell's forecast when the user has coordinates and weather applies (chosen, or tagged on 3 attacks),
    waited for only until `FORECAST_WAIT_END_MS` (100 s), else no pressure signal; `computeSignals`; `save_signals`, which answers the
    push log; `decidePush` (with `quiet:never` dropped after a pushed dated stretch); on `send`, unless `MONITOR_BUDGET_MS`
    (110 s) has passed (then the signals stay saved and the next hour decides again), `claim_signal_push`, and
@@ -308,12 +322,15 @@ depends only on the expected secret's length (`secretMatches`), and the job read
    fails stays stamped: that push is lost, never doubled. A user whose account is deleted during the run is not a
    failure: `save_signals` answers nothing for them and `claim_signal_push` finds no token, so nothing is sent.
 4. **Reply.** `200 { "outcome": "done", "targets", "evaluated", "skipped", "failed", "signals", "pushed",
-   "weather_fetches", "receipts_checked", "tokens_removed" }`: `signals` is the signals computed, `pushed` the messages
-   Expo accepted, `weather_fetches` the requests that reached the forecast provider (cache hits excluded).
+   "weather_fetches", "receipts_checked", "tokens_removed" }`: `evaluated` is the users served, `skipped` the users
+   left for a later run (the start cutoff or a zone this runtime cannot place), `failed` the users whose condition
+   could not be resolved or whose evaluation threw, `signals` the signals computed, `pushed` the messages
+   Expo accepted, `weather_fetches` the requests that reached the forecast provider (cache hits excluded). A user the run
+   reaches whose condition has no signals counts in `targets` only.
 
 Other answers: `405 { "error": "method_not_allowed" }` for a method other than `POST`, `401 { "error": "unauthorized" }`
 for a missing or wrong secret, both before any call. The log line is the outcome word and the same counts, never a user
-id, a token, a zone or a signal.
+id, a token, a zone, a signal or a condition id.
 
 ## Scheduled jobs
 

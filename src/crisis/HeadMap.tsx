@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { ClipPath, Defs, Ellipse, Path } from 'react-native-svg';
 
-import { isMessageKey, useI18n } from '../i18n';
+import type { EpisodeSettings } from '../condition';
+import { catalogLabelKey } from '../history/labels';
+import { useI18n } from '../i18n';
 import { controlHeight, crisisControlHeight, fonts, radius, space, type } from '../ui/theme';
 import { useTheme, useTones } from '../ui/themeContext';
 
@@ -127,9 +129,11 @@ function RegionButton({ view, region, scale, label, checked, onToggle }: RegionB
 interface HeadMapProps {
   value: readonly string[];
   onChange: (areas: readonly string[]) => void;
+  /** The condition's episodes module, for the areas' labels. */
+  settings: EpisodeSettings;
 }
 
-export function HeadMap({ value, onChange }: HeadMapProps): React.JSX.Element {
+export function HeadMap({ value, onChange, settings }: HeadMapProps): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
   const tones = useTones();
@@ -138,8 +142,8 @@ export function HeadMap({ value, onChange }: HeadMapProps): React.JSX.Element {
   const scale = Math.min(MAX_SCALE, (windowWidth - 2 * space[3]) / DRAWING.width);
 
   const labelOf = (area: string): string => {
-    const key = `condition.painAreas.${area}`;
-    return isMessageKey(key) ? t(key) : area;
+    const key = catalogLabelKey('painAreas', area, settings);
+    return key === null ? area : t(key);
   };
   const toggle = (area: string): void => {
     onChange(value.includes(area) ? value.filter((key) => key !== area) : [...value, area]);

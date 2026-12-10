@@ -14,6 +14,7 @@ import { localDb } from '../src/lib/local/db';
 import { listOutbox } from '../src/lib/outbox/outbox';
 import { rpcSender, runOutbox } from '../src/lib/outbox/runOutbox';
 import { pullAll } from '../src/lib/sync/pull';
+import { migraineEpisodes } from '../src/test/conditionFixture';
 import { clearLocalDb } from '../src/test/localDbTest';
 import { anonClient, createUser, deleteUser, loadIntegrationEnv, serviceClient, uniqueEmail } from './helpers';
 import { type MockAnthropic, type MockReply, startMockAnthropic } from './mockAnthropic';
@@ -109,10 +110,10 @@ test(
     // Confirm, as useCompanion does for a dictated message: each draft in its own transaction, with ids made here.
     const ids = { episode: randomUUID(), dose: randomUUID() };
     localDb().withTransactionSync(() => {
-      applyDraft(userId, episode, { recordId: ids.episode, doseIds: [] }, 'voice');
+      applyDraft(userId, episode, { recordId: ids.episode, doseIds: [] }, 'voice', migraineEpisodes);
     });
     localDb().withTransactionSync(() => {
-      applyDraft(userId, dose, { recordId: ids.dose, doseIds: [] }, 'voice');
+      applyDraft(userId, dose, { recordId: ids.dose, doseIds: [] }, 'voice', migraineEpisodes);
     });
     expect(listOutbox(userId).map((op) => op.kind)).toEqual(['log_episode', 'log_dose']);
     await runOutbox(userId, { send: rpcSender(client), sessionUserId: () => userId, now: Date.now });

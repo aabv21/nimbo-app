@@ -1,12 +1,12 @@
 # How Nimbo works
 
 This page covers where Nimbo runs, what each part does, how the app decides which screen to show,
-how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
+the conditions and their modules (and how to add one), how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
 the red-flag paths, the companion and its guards, the overuse guard, the insights, the signals and the hourly monitor,
 Today's companion note, the weather, push notifications, reminders, premium, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
 the owner's setup are drawn dashed.
 
-![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
+![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the app's ConditionProvider and monitor's per-user lookup read the condition registry, the shared code whose packFor fails on an unknown id; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
 
 System context: [interactive page](diagrams/system-context.html) · [source](diagrams/system-context.json)
 
@@ -57,7 +57,8 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 | `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units and `export-data`'s `export` unit; only the service role may call it ([`database.md`](database.md#ai-quotas)). |
 | `has_premium` | Postgres | Whether the caller has premium, from their own `entitlements` row ([Premium](#premium)). |
 | `keep_alive` | Postgres | A no-op the anon key may call. |
-| Condition pack | Shared code | The migraine catalogs, medication classes, overuse limits, red flags, emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions. |
+| Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
+| `ConditionProvider` and the module manifest | Phone | The condition in view for every screen, and the table of the tabs, routes and Today sections each module brings (`src/condition/`). |
 | `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
 | `push-claim`, `push-unregister` | Edge Functions | Reclaim a push token another account holds, by a code pushed to it; forget a token after a sign-out, with the device secret ([Push notifications](#push-notifications)). |
 | `export-data`, `delete-account` | Edge Functions | Answer everything the server keeps about the caller as one JSON file, read with their token (the service role only for `usage_counters` and the daily `export` unit); delete the caller's auth user, whose cascade removes every row of theirs ([`api.md`](api.md#export-data), [`database.md`](database.md#account-deletion-and-export)). |
@@ -122,9 +123,9 @@ user moves to Today even offline (`app.md`, local store and outbox). A profile c
 before the setup steps (both gates answered, no `onboardingCompletedAt`) runs them once; it never lands on
 the loading view.
 
-The root layout calls it and registers only the allowed screens with `Stack.Protected`, so a deep
-link to a screen the user may not reach never mounts it; `src/app/index.tsx` forwards the landing
-route to the allowed one. While the answer is `/loading` the layout shows a loading view instead of
+The root layout calls it and guards each screen with `Stack.Protected`. With expo-router 58 a guarded screen stays
+registered, but it renders a replace to the landing route in place of its own component, so a deep link to a screen
+the user may not reach never mounts it; `src/app/index.tsx` forwards the landing route to the allowed one. While the answer is `/loading` the layout shows a loading view instead of
 the stack; once signed in it offers Try again and Sign out, so a profile that can never be read
 (no row, or a row this build cannot parse) is not a dead end. `src/app/welcome/_layout.tsx` repeats the guard for
 its screens, sends a screen that stops being due to the one that is, and turns off the back gesture: the two gates are
@@ -149,12 +150,292 @@ record an older one. The two kinds are asked again differently:
   works at any time, and the server always accepts one, even under an older text. A user with the
   AI off answers no new AI text: nothing is shared with the AI providers.
 
-The `companion` function checks only `ai_enabled`; the version is enforced in the app, which sends nothing to it while
-an AI re-consent is pending.
+The `companion` function answers `403 ai_off` while `ai_enabled` is off, and to every user of a condition without the
+companion ([The condition in view in the functions](#the-condition-in-view-in-the-functions)). It answers
+`403 consent_required` while the stored AI consent version is behind the newest `ai` text in `consent_texts`. The app
+sends nothing to it while an AI re-consent is pending, so only an older build that never showed the newer text meets
+that answer.
 
 The sign-up path: sign up, then the code screen (`confirm-email`). Signing in with an unconfirmed
 address leads to the same screen, which then says no code is on its way yet and leads with sending one. A password reset uses the `reset` screen
 with its own code.
+
+## Conditions and modules
+
+Nimbo is built to serve more than one condition, though migraine is the only one it has. No screen, hook or function
+assumes migraine: each asks which condition is in view and works from what that condition declares. This section names
+the parts, says where they live and the rules that hold them, and gives the steps to add a condition or a module.
+
+The system context diagram at the top of this page draws the condition registry between the app's `ConditionProvider`
+and `monitor` ([interactive page](diagrams/system-context.html) · [source](diagrams/system-context.json)). `companion`
+reads it the same way, as the diagram's card says; drawing that third line would cross the app's line to Postgres.
+
+### Vocabulary
+
+| Term | Meaning |
+|---|---|
+| Condition | An entry in the registry, `conditions` in `supabase/functions/_shared/condition/registry.ts`. `migraine` is the only one. |
+| Pack | A condition's typed data, a `ConditionPack` (`types.ts` in the same folder): a core every condition has, plus the settings of each module the condition declares. |
+| Module | A feature a condition can declare or leave out: `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals` or `companion` (the type `ModuleName`). |
+| Shell | What every condition gets and none can switch off: sign-in, account and consent, Today and Profile, languages, themes, push delivery, sync, quotas, export, account deletion, and the safety path (red-flag matching, the urgent-care screen and the emergency call). |
+| Condition in view | The condition whose experience the app is showing, or that a function is serving for one user. |
+
+### The pack: a core and its modules
+
+A pack's core holds what every condition has: `id` (equal to the pack's key in the registry), `dayStartHour`, `redFlags`
+(never empty) and `push` (`sameCauseHours`, `perRunMax`). Everything else sits in `modules`, one optional settings
+object per module. A module is on when its settings are present and off when they are absent; there is no separate list
+of switches.
+
+| Module | Settings type | What the settings hold | Needs |
+|---|---|---|---|
+| `episodes` | `EpisodeSettings` | The four catalogs (`painAreas`, `symptoms`, `triggers`, `reliefs`) and the attack duration `limits` | none |
+| `cabinet` | `CabinetSettings` | `medicationClasses` | none |
+| `overuse` | `OveruseSettings` | `overuseDayLimits`, `overuseWarnRatio`, `combinedClassDayLimit`, `combinedClasses` | `cabinet` |
+| `checkin` | `CheckinSettings` | `sleepBandHours` | none |
+| `insights` | `InsightSettings` | The window and each insight's minimums | `episodes`, `checkin` |
+| `signals` | `SignalSettings` | Each rule's thresholds, the ranking (`priority`) and Today's cap (`maxOnToday`) | `episodes`, `cabinet`, `overuse`, `checkin`, `insights` |
+| `companion` | `CompanionSettings` | Nothing yet: declaring it switches the companion on | every other module |
+
+The last column is `MODULE_NEEDS` in `registry.ts`: the modules each module's code reads besides its own settings.
+`computeSignals` runs its six rules together and reads the insights' window as its history, so `signals` is all or
+nothing; the companion's prompt names all ten tools, and the tools read every other module. `missingDependencies(pack)`
+lists each gap as a line such as `overuse needs cabinet`, and `registry.test.ts` requires none for every registered
+pack.
+
+Code that needs a module narrows the pack first. `hasModules(pack, ...names)` is a type guard to `PackWith<K>`, a pack
+known to declare the modules `K`, for code that branches; `requireModules` returns the narrowed pack or throws, for tests
+and scripts. `OverusePack`, `InsightsPack`, `SignalsPack` and `CompanionPack` name the packs the shared rules take: each
+is its module plus that module's row of `MODULE_NEEDS`, read from the row itself. Each row keeps its exact module names,
+so `hasModules(pack, 'signals', ...MODULE_NEEDS.signals)` narrows to `SignalsPack` and no further, and `monitor` and
+Today's signal rows spread that row rather than list the modules again. A helper takes the pack or its module's
+settings as an argument, never a pack of its own: `overuseStatus(doseDays, pack)`, `matchRedFlagsAnyLocale(text, pack)`,
+`catalogKeys(settings, catalog)`, `computeSignals(user, now, pack)`, `signalPushCopy` with the signal settings, and the
+episode store's writes with `EpisodeSettings`.
+
+`RedFlagKey`, `SignalKind` and `MedicationClass` are still migraine's unions. They become per condition when a second
+condition brings values of its own ([Adding a condition](#adding-a-condition) lists what holds them).
+
+### The registry
+
+`registry.ts` holds the conditions and the functions that resolve one:
+
+| Export | What it is |
+|---|---|
+| `conditions` | The frozen registry, `{ migraine }`, on a null prototype, so an inherited name such as `toString` is not a condition. |
+| `packFor(id)` | The pack for an id, or a thrown `UnknownConditionError` that carries the `conditionId`. There is no default and no fallback. |
+| `CONDITION_IN_VIEW` | `'migraine'`: the condition both the phone and the functions serve until a user's own choice is read. |
+| `conditionInView(userId)` | The pack a function serves for one user; for now `packFor(CONDITION_IN_VIEW)` for everyone. |
+| `hasModules`, `requireModules`, `packsWith` | The narrowing above; `packsWith(...names)` lists the registered packs that declare those modules. |
+| `MODULE_NEEDS`, `missingDependencies` | The module dependencies and the check over them. |
+
+The folder `supabase/functions/_shared/condition/` imports nothing at run time from outside itself and holds no React,
+so Deno and the app load the same files. Its `index.ts` re-exports the registry with the rest of the pack code, and the
+app imports all of it from `src/condition/`. `migraine.ts` is the one pack. `__tests__/fixtureCondition.ts` holds two
+packs used only by tests and registered nowhere, `checkinOnly` and `episodesAndCabinet`
+([The condition seam](testing.md#the-condition-seam)).
+
+An unknown condition is an error. `packFor` throws on an id the registry lacks, and nothing catches that to serve
+migraine instead: `companion` answers 503 and `monitor` counts that user as failed.
+
+### The condition in view on the phone
+
+`src/condition/ConditionProvider.tsx` sits in the root layout's tree between `ThemeProvider` and `GatedStack`.
+`ConditionProvider` puts one pack in view: `packFor(CONDITION_IN_VIEW)`, unless a test passes a `pack` prop. It reads
+nothing from the profile and stores nothing. Its context's default is the same pack, so a screen that a test renders
+without the provider sees what the provider would give it. Two hooks read it:
+
+- `useCondition()`: the pack in view.
+- `useModule(name)`: that module's settings, or `null` when the condition does not declare it. A component that gets
+  `null` renders nothing, and a hook does nothing without its module (the long-attack watch, Today's signal rows).
+
+Code that is not a component (a store, a repository, a pure helper) never reads the provider: the hook or screen that
+calls it passes the pack or the module's settings down.
+
+The module manifest, `MANIFEST` in `src/condition/modules.ts`, says which entry points each module brings. A route is a
+root screen's name, which is its first path segment:
+
+| Module | Tabs | Routes | Today sections |
+|---|---|---|---|
+| `episodes` | `history` | `crisis`, `episode` | none |
+| `cabinet` | none | `cabinet` | none |
+| `overuse` | none | none | `medication` |
+| `checkin` | none | `checkin` | `checkin` |
+| `insights` | none | none | none |
+| `signals` | none | none | `signals` |
+| `companion` | `companion` | `memory` | none |
+
+Three readers of the manifest decide what a condition shows, so the shell holds no `if` per module:
+
+- **Tabs.** `visibleTabs(profile, pack)` in `src/profile/tabs.ts` keeps the tabs that `tabsFor` leaves on: History needs
+  `episodes`, and Companion needs `companion` as well as the AI being on. Today and Profile always show. A hidden tab has
+  no trigger, as with the AI off.
+- **Routes.** The root layout (`src/app/_layout.tsx`) registers every root screen through one helper, which wraps it in
+  `Stack.Protected` guarded by `routeAllowed(pack, name)`. A guarded screen renders a replace to the landing route
+  instead of itself, so its own component never mounts and the user lands on Today. `urgent-care`, the landing route,
+  the sign-in and setup groups, the data rights (`export`, `delete-account`) and the AI consent screen (`ai-consent`)
+  belong to no row, so no condition can switch them off. `src/__tests__/conditionScan.test.ts` fails on a
+  `<Stack.Screen` registered beside the helper, and on a root route the helper does not register.
+- **Today.** `todaySections` in `src/today/todaySections.ts` lists a section only when `sectionsFor` leaves it on.
+
+Inside a screen, a block that belongs to a module checks that module itself. Without `episodes`, Today shows no status
+line, no Start an attack button, no attack card, no "is it over?" question and no companion note. Without `companion`,
+Profile shows no AI section and no "What I know about you" row; Today shows no AI-off or paused card and no Reply on its
+note, and a debrief row opens the episode editor as it does with the AI off; crisis mode shows no "Tell me", no promise
+of tomorrow's debrief and no line about logging without the AI. Without `overuse`, the cabinet list still lists the
+medications, with no day count, overuse notice or limits line. A link into a module's route from another tab (the
+Companion tab's attack button, Profile's cabinet row) asks `routeAllowed` first. A switched-off block renders nothing in
+its place; no empty state stands in for a module the condition leaves out.
+[`app.md`](app.md#condition-pack-and-the-condition-in-view-srccondition) lists each reader.
+
+### The condition in view in the functions
+
+A handler resolves the pack where it starts serving a user and passes it down. `companion` and `monitor` both call
+`deps.resolvePack(userId)`, which is `conditionInView` unless a test puts another condition in view.
+
+- **`companion`** resolves once per request, right after it parses the body and before any profile read, quota unit or
+  model call. A condition that cannot be resolved answers `503 unavailable`, logged with the stage `condition` and never
+  the id. A condition without the companion, or without a module the companion needs, answers `403 ai_off`, which the
+  phone already reads as the AI being off. The tool list is built per condition id (`companionTools` in
+  `_shared/companion/tools.ts`) and reused, so migraine's cached prompt block keeps its bytes; the system prompt
+  (`COMPANION_SYSTEM_PROMPT`) is still one text, written for migraine.
+- **`monitor`** resolves each user once, before the forecast lookups and the visit. A user whose condition cannot be
+  resolved counts as `failed`, and the run goes on. A user whose condition does not declare the signals and every module
+  they read gets nothing computed, stored or pushed, and counts in `targets`, never as skipped or failed. The run-level settings come from the
+  packs that declare the signals (`packsWith`): the forecast pool keeps the largest `maxForecastAgeHours` among them, and
+  with none there is no pool and no forecast request.
+
+The statuses and counts are in [`api.md`](api.md#companion) and [`api.md`](api.md#monitor).
+
+Nothing reads a user's own condition yet, and there is no way to choose one. `profiles.condition` exists, accepts only
+`migraine` and stays out of the profile cache (`PROFILE_COLUMNS`).
+
+### Patterns
+
+Each pattern below has one home and one rule. They are functions, typed objects and tables, not class hierarchies: a
+strategy is a typed object, the one factory is a function and a repository is a module of functions. The only class is
+`UnknownConditionError`. An interface is drawn only where two real users of it exist or a test exercises the seam, as
+the fixture packs do.
+
+| Pattern | Where it lives | Rule |
+|---|---|---|
+| Strategy | The pack (`ConditionPack` in `types.ts`, `migraine.ts`). The condition in view picks it, and a module's settings are its parameters for one feature. | Shared code never asks "is this migraine?". It asks the pack for a module's settings and works from them. |
+| Registry | `conditions` in `registry.ts`, read through `packFor(id)`, which returns the frozen pack the registry already holds or throws `UnknownConditionError`; `MANIFEST` in `src/condition/modules.ts`. | A condition is an entry in `conditions`; a module is a row in `MANIFEST` plus the wiring [Adding a module](#adding-a-module) lists. In the app and the functions only the seam reads the registry (`conditionScan.test.ts`), and `packFor` fails closed on an unknown id. |
+| Factory | `companionTools(pack)` in `_shared/companion/tools.ts` builds a condition's tool list from its settings, once per condition id, and reuses it (`tools.condition.test.ts`). | The companion's tool list comes only from this function; `cachedBlock.test.ts` pins migraine's bytes. |
+| Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
+| Adapter | One module per outside service's transport: `_shared/weather.ts` (Open-Meteo), `_shared/models.ts` (the HTTP calls to Anthropic and TypeSafe), `_shared/push.ts` (Expo push) and, on the phone, `src/lib/supabase.ts` (the Supabase client). | Every request to Open-Meteo, Expo push, Anthropic or TypeSafe is sent by its adapter, and the phone reaches Supabase only through its client. Three things fall short of "one file knows the provider": the functions have no Supabase adapter, the model provider's request and reply shapes are spread wider than `models.ts`, and `monitor` matches the weather provider's address (Known limits, below). |
+| Dependency injection | Each handler takes a `deps` object (`env`, `fetch`, `now` where it reads the clock, and `resolvePack` in `companion` and `monitor`); a component takes the pack from `ConditionProvider`. | No handler or component binds a pack of its own. That is what lets the fixture packs and the offline tests run. |
+| Guard | The account-state gate (`nextRoute`), the route guard (`routeAllowed` in the root layout), `visibleTabs` and `todaySections`. `tabsFor`, `routeAllowed` and `sectionsFor` are the manifest's filters these call. | Whether an entry point is reachable is decided in one place per kind: routes in the root layout, tabs in `visibleTabs`, Today's sections in `todaySections`. |
+
+Known limits, each with the change that would close it:
+
+- **Every function but `companion` queries Supabase from its handler.** `supabase/functions/monitor/handler.ts` calls
+  its seven RPCs (`monitor_targets`, `push_receipts_due`, `forget_push_tickets`, `record_inputs`, `save_signals`,
+  `claim_signal_push` and `save_push_tickets`) through its own `rpc` helper. `push-claim/handler.ts` has a second `rpc`
+  helper, `export-data/handler.ts` reads each exported table from PostgREST, `push-unregister/handler.ts` deletes from
+  `push_tokens`, and `delete-account/handler.ts` calls the Auth admin API. Moving each function's calls into a module
+  of functions that the handler takes through `deps`, as `companion` reads through `_shared/companion/data.ts`, would
+  give it a repository.
+- **The functions have no Supabase adapter.** The PostgREST and Auth addresses are built in `_shared/rest.ts`,
+  `_shared/companion/data.ts`, `_shared/quota.ts`, `_shared/weather.ts` (the forecast cache), `_shared/push.ts` and the
+  five handlers above. Routing all of them through `_shared/rest.ts` would leave one file that knows the gateway's
+  paths and headers.
+- **The model provider's shapes are spread over five files beyond the transport.** `_shared/models.ts` only sends a
+  body and returns the parsed reply. `_shared/companion/prompt.ts` builds the Messages request with its cache
+  breakpoints, `_shared/companion/tools.ts` the tool definitions' `input_schema`, `_shared/companion/turns.ts` reads
+  `stop_reason` and the `tool_use` blocks, `companion/handler.ts` builds the `tool_result` blocks, and
+  `_shared/screenFallback.ts` builds the Haiku screens' requests and reads their replies, so swapping the model
+  provider changes all six files. One module that turns the companion's own request and reply types into the
+  provider's bodies and back, in front of `models.ts`, would make it one change.
+- **`monitor` knows the weather provider's address.** It counts forecast requests by matching `openMeteoUrl` against
+  each URL `_shared/weather.ts` fetches. Having `pressureFor` report whether a lookup reached the provider would leave
+  the address to `weather.ts` alone.
+
+### Adding a condition
+
+A condition is an entry in the registry. Part of what it needs already follows from that entry; the rest is still
+migraine's, written for the one condition there is, and the second condition has to generalize it first.
+
+**What is already per condition.**
+
+1. Write its pack in `supabase/functions/_shared/condition/<id>.ts`: a frozen `ConditionPack` whose `id` is `<id>`,
+   with the core (`dayStartHour`, at least one red flag, `push`) and the settings of each module it uses, together with
+   the modules each of those needs.
+2. Add it to `conditions` in `registry.ts`. `registry.test.ts` then checks its id, its red flags and its dependencies;
+   update the two expectations there that list the registered ids (`Object.keys(conditions)` and `packsWith('signals')`).
+3. Add its copy to `src/i18n/en.ts`, `es.ts` and `pt.ts` together: each catalog item's `labelKey` and each red flag's
+   `whyKey`. `src/i18n/__tests__/catalogs.test.ts` checks migraine's keys, so extend it to the new pack. Its red flags
+   need keywords in all three languages, and positives of their own: the calibration fixtures in `calibration/` and
+   `redFlags.test.ts` cover migraine's flags only.
+4. Its tabs, routes, Today sections and the blocks inside the screens follow from the modules it declares, and so do
+   the companion's tool list and the monitor's work. Tests put it in view with `<ConditionProvider pack={…}>` and
+   `deps.resolvePack`, as the fixture packs do. `src/__tests__/conditionScan.test.ts` fails if a file outside the seam
+   reads the registry, which is how a screen or a handler would slip past the condition in view.
+
+**What is still migraine's.** Most of these live outside the pack folder, and each has to change before a second
+condition reaches a user.
+
+- **Choosing it.** Every user is served `CONDITION_IN_VIEW`. Serving a second condition means reading the user's
+  `profiles.condition` in `conditionInView` and in `ConditionProvider`. `conditionInView` then becomes an asynchronous
+  profile read, so `deps.resolvePack` in `companion` and `monitor` returns a promise, and `companion`'s rule that the
+  condition is settled before any read has to be restated, since settling it becomes a read.
+- **The data.** `profiles.condition` and `episodes.condition` are `default 'migraine'` with a check that accepts only
+  `migraine`, and the local mirror's `episodes` table (`src/lib/local/db.ts`) has the same default. No RPC passes a
+  condition (`log_episode` inserts an attack without one), so every row is stamped migraine. Any second condition needs
+  a migration that widens both checks, and the writes need to carry the condition in view. `catalog_keys(p_catalog)`,
+  generated by `pnpm catalog:sql` from migraine's episode catalogs, takes no condition.
+- **The closed lists.** `RedFlagKey`, `SignalKind` and `MedicationClass` in `types.ts` are migraine's unions.
+  `RED_FLAG_KEYS` in `supabase/functions/_shared/companion/contract.ts` is a hand-made copy of `RedFlagKey` outside the
+  pack folder; the phone checks a reply's red flags against it (`src/companion/companionClient.ts`), and
+  `supabase/functions/_shared/companion/__tests__/contract.test.ts` pins it to migraine's flags. `scripts/__tests__/schema-parity.test.ts` pins the `medication_class`
+  enum to migraine's `medicationClasses` and the `signals` table's kind check to migraine's signal `priority`.
+- **The model texts.** `COMPANION_SYSTEM_PROMPT` (`_shared/companion/prompt.ts`) is one text written for migraine, and
+  so are the guards': the Haiku screens in `_shared/screenFallback.ts` describe "a migraine diary app", and the Jev
+  questions in `_shared/screenQuestions.ts` name migraine and headaches. A change to the prompt or a tool changes the
+  cached block's digest ([The condition seam](testing.md#the-condition-seam)).
+- **The copy.** The push titles and bodies in `_shared/pushCopy.ts` and the app's `signal.*`, `insight.*` and `today.*`
+  strings speak of attacks; `onb.meds.title`, `cabinet.empty.body` and `companion.footer.degraded` name migraine or
+  headaches.
+- **The consent.** The health-data consent (`boundary.health`) says "my migraine records", so a second condition needs
+  a new consent text version and the three privacy policies changed together
+  ([Consent versions](database.md#consent-versions)).
+- **Onboarding.** The setup steps `welcome/triggers`, `welcome/priority` and `welcome/medications` are migraine's, shown
+  to every condition, and the AI consent step is asked whatever the condition declares.
+- **The scripts.** `scripts/calibrate.ts` and `scripts/catalog-sql.ts` call `packFor('migraine')`.
+
+Nothing else in the shell should have to change. If a shell file outside this list does, the shell has a leak to fix
+first.
+
+### Adding a module
+
+A module is a row in the manifest plus the wiring below; the shell gains no `if` for it.
+
+1. Add its settings type to `types.ts` and an optional field to `ConditionModules`; `ModuleName` follows from it. Add its
+   row to `MODULE_NEEDS` with the modules its code reads. `MODULE_NEEDS` and `MANIFEST` are typed over `ModuleName`, so
+   `pnpm typecheck` fails until both have the row. If the companion reads the new module, add it to
+   `MODULE_NEEDS.companion` and update the length `registry.test.ts` expects of that row; if the signal rules read it,
+   add it to `MODULE_NEEDS.signals`. `CompanionPack`, `SignalsPack` and the checks that spread those rows follow.
+   `src/test/conditionFixture.ts` types `migraine` as `PackWith<ModuleName>` and names every module in its
+   `requireModules` call, so `pnpm typecheck` fails until that list, or that type if migraine leaves the module out,
+   changes.
+2. Build it on the phone as a folder with its screens, hooks and repository or store, reading its settings with
+   `useModule` (or `hasModules`) and passing them down as arguments. On the server, add its rules and, if the companion
+   uses it, its tools. A hook the root layout mounts checks its module itself: `useLongAttackWatch` reads
+   `useModule('episodes')`, while `ReminderSync` (`src/cabinet/ReminderSync.tsx`) is not gated by `cabinet` today.
+3. Add its row to `MANIFEST`: its tabs, its routes and its Today sections. A route is a root screen's name, so a
+   module's screen is a root screen or a tab: one nested under a shell screen, such as a step in `welcome/`, cannot be
+   guarded. Register a new root screen through the root layout's helper so the guard applies, and add its paths to
+   `PATHS` in `src/__tests__/condition-fixture.test.tsx`, which requires one entry per manifest route. A new tab also
+   needs its name in `TabName` and in `ALL` (and `WITHOUT_AI` unless it is the AI's) in `src/profile/tabs.ts`, its icon
+   in `ICONS` in `src/app/(tabs)/_layout.tsx`, its `tabs.<name>` label in the three catalogs and its file in
+   `src/app/(tabs)/`. A new Today section needs its name in `TodaySection`, a place in each of `todaySections`' base
+   orders and a branch in Today's renderer.
+4. If it stores records, add its table and policies with the account-deletion cascade the repo pins
+   ([`database.md`](database.md#new-table-checklist)), its table in `EXPORTED_TABLES` (or `EXCLUDED_TABLES`) in
+   `supabase/functions/export-data/handler.ts`, and, if the phone keeps it offline, its table in the local mirror
+   (`src/lib/local/db.ts`) and in the pull (`src/lib/sync/pull.ts`).
+5. To reuse a module, declare it in another pack with other settings. To extend one, add a new module beside it that
+   reuses its repository or components; never branch on the condition inside it.
 
 ## The consent model
 
@@ -481,7 +762,7 @@ code over the records (`_shared/records.ts`), fed on the phone by the local mirr
 the server by `record_inputs`. There are seven kinds (`INSIGHT_KINDS`): attacks per month, the attack-free streak, the
 triggers the user tagged, the part of the day, the weekday, what helped and sleep before an attack. Each insight carries
 `count`, `of`, `windowDays` (90) and the attacks behind it, and is a count, never a percentage. A kind shows only past
-its minimum in the condition pack (`insights`: 60 tracked days for the monthly chart, 14 for the streak, 5 attacks for
+its minimum in the condition pack (the `insights` module's settings: 60 tracked days for the monthly chart, 14 for the streak, 5 attacks for
 triggers, 8 for the part of the day, 12 for the weekday, 3 debriefs for what helped, 14 check-ins with 5 short and 5
 other nights for sleep); below it the card says what is still needed, never a number. A time-of-day or weekday
 spread gets a sentence only when an even spread would give a top count that high at most one time in ten
@@ -497,7 +778,7 @@ Monitor run: [interactive page](diagrams/monitor-run.html) · [source](diagrams/
 
 A signal is a short reason to take care today, computed by code from the user's own records and never by a model.
 `supabase/functions/_shared/signals.ts` holds the six rules and the push decision, pure, so the phone, the companion's
-`get_signals` and the monitor compute the same rows. The values live in the condition pack (`signals`, `push`):
+`get_signals` and the monitor compute the same rows. The values live in the condition pack (the `signals` module's settings, and `push` in the core):
 
 | Signal | Fires when | Pack value |
 | --- | --- | --- |
@@ -726,10 +1007,12 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   stays opaque when the setting is on.
 - **Consent is written only through server-stamped RPCs** (above), so the timestamps cannot be
   forged by a client.
-- **Gates are enforced at route registration.** A redirect inside a screen runs after the screen
-  mounts; `Stack.Protected` keeps unreachable routes out of the navigator, so a deep link cannot show
-  one. The tab shell does the same for Companion: with the AI off it has no trigger, and the shell
-  renders nothing for a route without one while the headless tabs fall back to Today.
+- **Gates are enforced in the layouts.** A redirect inside a screen runs after the screen mounts;
+  `Stack.Protected` keeps a guarded screen's component from mounting at all (it stays registered and renders a
+  replace to the landing route instead), so a deep link cannot show one. The account state and the condition's
+  modules guard through the same mechanism. The tab shell does the same for Companion and History: a tab the AI
+  switch or the condition leaves out has no trigger, and the shell renders nothing for a route without one while the
+  headless tabs fall back to Today.
 - **The profile cache is written only by the provider.** `AuthProvider` writes the cache from what
   it shows; the repository's reads and writes never do. Two writers would let a slow read, or an older
   write answering late, overwrite a newer value in the cache and the screen, and the next offline
@@ -739,6 +1022,13 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   limits live once in `supabase/functions/_shared/condition/`, with no runtime imports so Deno and the
   app can both load it; `src/condition/index.ts` re-exports it. A test checks every catalog item has
   a label in every language catalog.
+- **A condition is a strategy, not configuration for one generic engine.** Each condition declares the modules it
+  uses and their settings, so a later condition can bring screens of its own instead of the same flat experience. A
+  module is on when its settings are present, not through a second list of flags that could disagree with them
+  ([Conditions and modules](#conditions-and-modules)).
+- **An unknown condition fails closed.** `packFor` has no default, so a bad id is a server error or a failed user,
+  never another condition's answer. The safety path is shell: no module owns red-flag matching, urgent care or the
+  emergency call, and every pack must carry at least one red flag.
 - **Red flags are matched on the phone, every time.** Every free text goes through `matchRedFlagsAnyLocale`
   (the pack's whole-phrase keywords in all three languages, whatever the app's, with case, accents and
   punctuation folded) before anything else, offline and with the AI off. Negation is not parsed: a false
@@ -845,5 +1135,5 @@ For one diagram, with its type and name:
 4. `node "$ARCHIFY" visual-check <copy>.html --json` checks a copy of the page in a real browser; it
    writes PNG screenshots next to the page, so run it on a copy outside the repo.
 
-Update the diagrams when the schema, the gate rules, the sync path, the companion's request, the monitor's run or an outside service changes, and
+Update the diagrams when the schema, the gate rules, the sync path, the companion's request, the monitor's run, the condition registry's readers or an outside service changes, and
 keep the alt text above in step with them.

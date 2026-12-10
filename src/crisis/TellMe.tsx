@@ -18,6 +18,8 @@ import { DraftCard } from '../companion/DraftCard';
 import { DraftEditor } from '../companion/DraftEditor';
 import { ReplacedReply } from '../companion/MessageList';
 import { replaceDraft, useCompanion } from '../companion/useCompanion';
+import type { EpisodeSettings } from '../condition';
+import { useModule } from '../condition/ConditionProvider';
 import { NOTES_MAX_LENGTH, readEpisode, updateEpisode, useEpisodes } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
 import { useRedFlagCheck } from '../redflags/useRedFlagCheck';
@@ -56,7 +58,10 @@ type Phase =
   | { kind: 'note'; key: NoteKey };
 
 export interface TellMeState {
-  /** The AI is on and the phone can dictate: otherwise "Tell me" is absent and "It's over" has the dock. */
+  /**
+   * The condition has the companion, the AI is on and the phone can dictate: otherwise "Tell me" is absent and
+   * "It's over" has the dock.
+   */
   shown: boolean;
   /** The companion can answer now; otherwise a transcript goes to the notes. */
   canSend: boolean;
@@ -79,10 +84,12 @@ export interface TellMeState {
   dismiss: () => void;
 }
 
-export function useTellMe(episodeId: string): TellMeState {
+/** `settings`: the condition's episodes module, which crisis mode needs to open at all. */
+export function useTellMe(episodeId: string, settings: EpisodeSettings): TellMeState {
   const { userId, profile } = useAuth();
   const user = userId ?? '';
-  const companion = useCompanion('crisis', { episodeId });
+  const declared = useModule('companion') !== null;
+  const companion = useCompanion('crisis', settings, { episodeId });
   const { send, confirm: confirmDraft, messages, state, dictationOver } = companion;
   const check = useRedFlagCheck();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
@@ -117,7 +124,7 @@ export function useTellMe(episodeId: string): TellMeState {
         return;
       }
       try {
-        updateEpisode(user, episodeId, { notes: appended.notes });
+        updateEpisode(user, episodeId, { notes: appended.notes }, settings);
       } catch {
         // `appendToNotes` keeps the length in range, so this is some other refusal; it never reaches the press.
         setPhase({ kind: 'note', key: 'error.generic' });
@@ -126,7 +133,7 @@ export function useTellMe(episodeId: string): TellMeState {
       if (asked !== null) updateMessage(user, asked, { status: 'noted' });
       setPhase({ kind: 'note', key: appended.cut ? 'crisis.tell.saved_cut' : 'crisis.tell.saved_note' });
     },
-    [user, episodeId],
+    [user, episodeId, settings],
   );
 
   const onHeard = useCallback(
@@ -175,7 +182,7 @@ export function useTellMe(episodeId: string): TellMeState {
   };
 
   return {
-    shown: aiActive(profile) && available,
+    shown: declared && aiActive(profile) && available,
     canSend,
     phase,
     listening,
@@ -203,7 +210,7 @@ export function useTellMe(episodeId: string): TellMeState {
 }
 
 /** What the screen shows under the timer: the listening line, a dictation problem, the reply and its draft, or a note. */
-export function TellMePanel({ tell, userId }: { tell: TellMeState; userId: string }): React.JSX.Element | null {
+export function TellMePanel({ tell, userId, settings }: { tell: TellMeState; userId: string; settings: EpisodeSettings }): React.JSX.Element | null {
   const { t } = useI18n();
   const { color } = useTheme();
   const motion = useMotion();
@@ -258,6 +265,7 @@ export function TellMePanel({ tell, userId }: { tell: TellMeState; userId: strin
               episodes={episodes}
               medications={medications}
               now={now}
+              settings={settings}
               onConfirm={() => 'ok'}
               onEdit={() => undefined}
             />
@@ -276,7 +284,7 @@ export function TellMePanel({ tell, userId }: { tell: TellMeState; userId: strin
           {body}
         </Animated.View>
       )}
-      {tell.editing === null ? null : <DraftEditor draft={tell.editing} onSave={tell.saveEdit} onClosed={tell.closeEditor} />}
+      {tell.editing === null ? null : <DraftEditor draft={tell.editing} settings={settings} onSave={tell.saveEdit} onClosed={tell.closeEditor} />}
     </>
   );
 }

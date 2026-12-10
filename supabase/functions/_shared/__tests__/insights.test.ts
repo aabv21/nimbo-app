@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { packs } from '../condition/index.ts';
+import { packFor, requireModules } from '../condition/index.ts';
 import { computeInsights, insightNeeds, patternChance } from '../insights.ts';
 import type { Insight, InsightData, InsightKind, InsightNeed } from '../insights.ts';
 import type { RecordEpisode, Records } from '../records.ts';
@@ -13,7 +13,7 @@ interface InsightCase {
   expected: { insights: Insight[]; needs: InsightNeed[] };
 }
 
-const pack = packs.migraine;
+const pack = requireModules(packFor('migraine'), 'insights', 'episodes', 'checkin');
 const { cases } = readCases<InsightCase>('insights-cases.json');
 
 const dataOf = ({ input }: InsightCase): InsightData => ({ ...input, now: new Date(input.now) });

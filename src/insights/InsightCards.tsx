@@ -3,7 +3,9 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { LayoutAnimationConfig } from 'react-native-reanimated';
 
-import { localDateIn, packs } from '../condition';
+import { hasModules, localDateIn } from '../condition';
+import type { InsightsPack } from '../condition';
+import { useCondition } from '../condition/ConditionProvider';
 import { useI18n } from '../i18n';
 import { entrance, useMotion } from '../ui/motion';
 import { fonts, space, type } from '../ui/theme';
@@ -14,7 +16,6 @@ import { cardLines } from './insightText';
 import type { Bar, InsightLines, InsightTextContext } from './insightText';
 import { NeedCard, sectionStyle } from './NeedCard';
 
-const pack = packs.migraine;
 // Months, parts of the day and weekdays read best as columns; named entries as rows.
 const COLUMN_KINDS: ReadonlySet<InsightKind> = new Set(['monthly_frequency', 'time_of_day', 'weekday']);
 const COLUMN_HEIGHT = 96;
@@ -96,7 +97,13 @@ export interface InsightCardsProps {
   medicationName: (id: string) => string | null;
 }
 
-export function InsightCards({ data, medicationName }: InsightCardsProps): React.JSX.Element {
+/** Nothing without the insights in the condition in view. */
+export function InsightCards(props: InsightCardsProps): React.JSX.Element | null {
+  const pack = useCondition();
+  return hasModules(pack, 'insights', 'episodes', 'checkin') ? <Cards {...props} pack={pack} /> : null;
+}
+
+function Cards({ data, medicationName, pack }: InsightCardsProps & { pack: InsightsPack }): React.JSX.Element {
   const { locale, t, tp } = useI18n();
   const { color } = useTheme();
   const motion = useMotion();
@@ -106,9 +113,9 @@ export function InsightCards({ data, medicationName }: InsightCardsProps): React
       needs: insightNeeds(data, pack),
       attackDates: data.episodes.map((episode) => localDateIn(new Date(episode.startedAt), data.timeZone)),
     }),
-    [data],
+    [data, pack],
   );
-  const ctx: InsightTextContext = { locale, t, tp, medicationName, today: localDateIn(data.now, data.timeZone), trackingSince: data.trackingSince, attackDates };
+  const ctx: InsightTextContext = { pack, locale, t, tp, medicationName, today: localDateIn(data.now, data.timeZone), trackingSince: data.trackingSince, attackDates };
   const byKind = new Map<InsightKind, Insight[]>();
   for (const insight of insights) byKind.set(insight.kind, [...(byKind.get(insight.kind) ?? []), insight]);
   const rise = motion.level === 'subtle' ? 4 : 8;

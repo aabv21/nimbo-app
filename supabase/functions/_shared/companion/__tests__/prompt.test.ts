@@ -1,14 +1,17 @@
 /** @jest-environment node */
 // The companion's request: a stable first block shared by every user, the per-request block, the cache
 // breakpoints and the parameters Sonnet 5.5 accepts.
+import { MODULE_NEEDS, packFor, requireModules } from '../../condition/index.ts';
 import { COMPANION_MODEL } from '../../models.ts';
 import { INTENT_ACT_P } from '../../screen.ts';
 import { buildCompanionRequest, COMPANION_SYSTEM_PROMPT, escapeNote, type PromptContext, routingMessage, userBlock } from '../prompt.ts';
-import { COMPANION_TOOLS } from '../tools.ts';
+import { companionTools } from '../tools.ts';
 
 // 12:00 in Bogotá on Friday 27 November 2026.
 const NOW = Date.parse('2026-11-27T17:00:00.000Z');
-const base: PromptContext = { locale: 'en', mode: 'chat', now: NOW, timeZone: 'America/Bogota', localDate: '2026-11-27', notes: [], openEpisodeRef: null };
+const pack = requireModules(packFor('migraine'), ...MODULE_NEEDS.companion, 'companion');
+const MIGRAINE_TOOLS = companionTools(pack);
+const base: PromptContext = { pack, locale: 'en', mode: 'chat', now: NOW, timeZone: 'America/Bogota', localDate: '2026-11-27', notes: [], openEpisodeRef: null };
 const messages = [{ role: 'user', content: 'How was my month?' }];
 
 type Block = { type: string; text: string; cache_control?: unknown };
@@ -145,7 +148,7 @@ describe('the request body', () => {
       max_tokens: 4096,
       output_config: { effort: 'low' },
       fallbacks: 'default',
-      tools: COMPANION_TOOLS,
+      tools: MIGRAINE_TOOLS,
       messages,
     });
     expect(body).not.toHaveProperty('tool_choice');
@@ -169,7 +172,7 @@ describe('the request body', () => {
 
 describe('the tools', () => {
   test('ten strict tools in a fixed order', () => {
-    expect(COMPANION_TOOLS.map((tool) => tool.name)).toEqual([
+    expect(MIGRAINE_TOOLS.map((tool) => tool.name)).toEqual([
       'get_episodes',
       'get_insights',
       'get_cabinet',
@@ -181,7 +184,7 @@ describe('the tools', () => {
       'save_note',
       'forget_note',
     ]);
-    for (const tool of COMPANION_TOOLS) {
+    for (const tool of MIGRAINE_TOOLS) {
       expect(tool.strict).toBe(true);
       expect(tool.input_schema).toMatchObject({ type: 'object', additionalProperties: false });
       expect(Array.isArray(tool.input_schema.required)).toBe(true);
@@ -201,12 +204,12 @@ describe('the tools', () => {
       for (const field of ['minimum', 'maximum', 'minLength', 'maxLength']) expect(node).not.toHaveProperty(field);
       Object.values(node).forEach(walk);
     };
-    walk(COMPANION_TOOLS);
+    walk(MIGRAINE_TOOLS);
   });
 
   test('no tool says it is not available, and get_insights takes the seven insight kinds', () => {
-    for (const tool of COMPANION_TOOLS) expect(tool.description).not.toMatch(/not available/i);
-    const insights = COMPANION_TOOLS.find((tool) => tool.name === 'get_insights');
+    for (const tool of MIGRAINE_TOOLS) expect(tool.description).not.toMatch(/not available/i);
+    const insights = MIGRAINE_TOOLS.find((tool) => tool.name === 'get_insights');
     expect(insights?.input_schema.properties.kind).toMatchObject({
       enum: ['attack_free_streak', 'helped', 'monthly_frequency', 'sleep_before', 'time_of_day', 'trigger_frequency', 'weekday'],
     });
@@ -216,7 +219,7 @@ describe('the tools', () => {
   });
 
   test('the definitions are stable (any change also changes the cached prefix)', () => {
-    expect(JSON.stringify(COMPANION_TOOLS, null, 2)).toMatchSnapshot();
+    expect(JSON.stringify(MIGRAINE_TOOLS, null, 2)).toMatchSnapshot();
   });
 });
 

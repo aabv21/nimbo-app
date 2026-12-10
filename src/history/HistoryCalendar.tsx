@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useDoses } from '../cabinet/doseStore';
 import { useCheckinDates } from '../checkin/checkinStore';
+import type { EpisodeSettings } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n';
@@ -29,6 +30,8 @@ interface HistoryCalendarProps {
   userId: string;
   episodes: readonly Episode[];
   now: Date;
+  /** The condition's episodes module, for the day's rows. */
+  settings: EpisodeSettings;
   onOpen: (id: string) => void;
 }
 
@@ -75,7 +78,7 @@ function DayCell({ day, label, intensity, attack, checkin, today, future, select
   );
 }
 
-export function HistoryCalendar({ userId, episodes, now, onOpen }: HistoryCalendarProps): React.JSX.Element {
+export function HistoryCalendar({ userId, episodes, now, settings, onOpen }: HistoryCalendarProps): React.JSX.Element {
   const { t, tp, locale } = useI18n();
   const { color } = useTheme();
   const tones = useTones();
@@ -181,7 +184,7 @@ export function HistoryCalendar({ userId, episodes, now, onOpen }: HistoryCalend
       </Text>
 
       {dayEpisodes.map((episode) => (
-        <EpisodeRow key={episode.id} episode={episode} now={episode.endedAt === null ? now : null} onPress={onOpen} />
+        <EpisodeRow key={episode.id} episode={episode} now={episode.endedAt === null ? now : null} settings={settings} onPress={onOpen} />
       ))}
     </View>
   );

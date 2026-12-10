@@ -1,8 +1,7 @@
 // The signal pushes' copy in the profile's language; the app's own strings live in src/i18n, and a test keeps the
 // shared ones equal. Without the lock-screen opt-in a push says only the neutral line (docs/database.md#push-tokens).
 
-import { packs } from './condition/index.ts';
-import type { Locale, SleepBand } from './condition/types.ts';
+import type { Locale, SignalSettings, SleepBand } from './condition/types.ts';
 import type { QuietStretch, Signal } from './signals.ts';
 
 export type PushCopy = { title: string; body?: string };
@@ -124,9 +123,9 @@ function isOne(value: number, language: Locale): boolean {
 /**
  * The push for `signal`: without `detail` only the neutral title, whatever the kind; with it, the kind's title and a
  * body that never names a medication or its class. Quiet tracker states `quiet` (`quietDaysOf`), so a push held back
- * by the window or the cap still counts right; without it, the rule's threshold, which the stretch has reached.
+ * by the window or the cap still counts right; without it, the rule's threshold in `settings`, which the stretch has reached.
  */
-export function signalPushCopy(signal: Signal, language: Locale, detail: boolean, quiet?: QuietStretch): PushCopy {
+export function signalPushCopy(signal: Signal, language: Locale, detail: boolean, settings: SignalSettings, quiet?: QuietStretch): PushCopy {
   if (!detail) return { title: NEUTRAL[language] };
   const titles = TITLES[language];
   const bodies = BODIES[language];
@@ -144,7 +143,7 @@ export function signalPushCopy(signal: Signal, language: Locale, detail: boolean
     case 'pressure':
       return { title: titles.pressure, body: bodies.pressure(n(signal.evidence.dropHpa)) };
     case 'quiet_tracker': {
-      const { days, over } = quiet ?? { days: packs.migraine.signals.quietTrackerDays, over: false };
+      const { days, over } = quiet ?? { days: settings.quietTrackerDays, over: false };
       return { title: titles.quiet, body: bodies.quiet(n(days), isOne(days, language), over) };
     }
   }

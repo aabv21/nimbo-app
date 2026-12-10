@@ -10,6 +10,8 @@ import { useAuth } from '../../auth/AuthProvider';
 import { authErrorMessage } from '../../auth/errors';
 import { useSignOut } from '../../auth/useSignOut';
 import { useMedications } from '../../cabinet/medicationStore';
+import { useCondition, useModule } from '../../condition/ConditionProvider';
+import { routeAllowed } from '../../condition/modules';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { useLocalePreference } from '../../i18n/I18nProvider';
@@ -291,6 +293,9 @@ export default function Profile(): React.JSX.Element | null {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const { profile, email, userId } = useAuth();
+  const pack = useCondition();
+  // The AI switch and the agent's notes belong to the companion module: a condition without it shows neither.
+  const companion = useModule('companion') !== null;
   const { preference, setPreference } = useLocalePreference();
   const { change, error } = useProfileChange();
   const bottomInset = useTabBarInset();
@@ -351,7 +356,7 @@ export default function Profile(): React.JSX.Element | null {
             void change({ trackPeriod });
           }}
         />
-        {userId === null ? null : <CabinetRow userId={userId} />}
+        {userId === null || !routeAllowed(pack, 'cabinet') ? null : <CabinetRow userId={userId} />}
       </Section>
 
       {userId === null ? null : (
@@ -360,12 +365,14 @@ export default function Profile(): React.JSX.Element | null {
         </Section>
       )}
 
-      <Section title={t('profile.companion')}>
-        <CompanionSetting enabled={profile.aiEnabled} pending={needsAiReconsent(profile)} />
-      </Section>
+      {companion ? (
+        <Section title={t('profile.companion')}>
+          <CompanionSetting enabled={profile.aiEnabled} pending={needsAiReconsent(profile)} />
+        </Section>
+      ) : null}
 
       <Section title={t('profile.sec.data')}>
-        {userId === null ? null : <MemoryRow key={userId} userId={userId} />}
+        {userId === null || !companion ? null : <MemoryRow key={userId} userId={userId} />}
         <NavRow
           testID="profile-export"
           label={t('profile.export')}

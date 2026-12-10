@@ -1,4 +1,6 @@
 // Condition pack contract shared by the app and the Edge Functions; no runtime imports.
+import type { MODULE_NEEDS } from './registry.ts';
+
 export type Locale = 'en' | 'es' | 'pt';
 
 export type MedicationClass =
@@ -57,13 +59,23 @@ export interface RedFlag {
   readonly allOf: readonly Readonly<Record<Locale, readonly string[]>>[];
 }
 
-export interface ConditionPack {
-  readonly id: string;
+export interface EpisodeSettings {
   readonly painAreas: readonly CatalogItem[];
   readonly symptoms: readonly CatalogItem[];
   readonly triggers: readonly CatalogItem[];
   readonly reliefs: readonly CatalogItem[];
+  readonly limits: {
+    readonly longEpisodeHours: number;
+    readonly statusHours: number;
+    readonly auraMinutes: number;
+  };
+}
+
+export interface CabinetSettings {
   readonly medicationClasses: readonly MedicationClass[];
+}
+
+export interface OveruseSettings {
   /** Days with an acute dose per calendar month; null means no limit is tracked. */
   readonly overuseDayLimits: Readonly<Record<MedicationClass, number | null>>;
   readonly overuseWarnRatio: number;
@@ -71,60 +83,92 @@ export interface ConditionPack {
   readonly combinedClassDayLimit: number;
   /** The classes 8.2.6 names; combination analgesics are 8.2.5, with their own limit, and gepants have none. */
   readonly combinedClasses: readonly MedicationClass[];
-  readonly limits: {
-    readonly longEpisodeHours: number;
-    readonly statusHours: number;
-    readonly auraMinutes: number;
-  };
-  /** In the order the urgent-care screen lists them. */
-  readonly redFlags: readonly RedFlag[];
+}
+
+export interface CheckinSettings {
   /** Hours a check-in's sleep band stands for, at the band's midpoint. */
   readonly sleepBandHours: Readonly<Record<SleepBand, number>>;
+}
+
+/** The insights' window and minimum samples: below a minimum a card shows what is still needed. */
+export interface InsightSettings {
+  readonly windowDays: number;
+  /** Highest chance of the top count under an even spread that still reads as a pattern. */
+  readonly patternChanceMax: number;
+  readonly monthlyFrequency: { readonly minTrackedDays: number; readonly months: number };
+  readonly streak: { readonly minTrackedDays: number; readonly staleAfterDays: number; readonly maxDays: number };
+  readonly triggerFrequency: { readonly minEpisodes: number; readonly minCount: number; readonly top: number };
+  readonly timeOfDay: { readonly minEpisodes: number };
+  readonly weekday: { readonly minEpisodes: number };
+  readonly helped: { readonly minDebriefs: number; readonly minMarked: number; readonly top: number };
+  readonly sleepBefore: {
+    readonly minCheckins: number;
+    readonly minShortNights: number;
+    readonly minOtherNights: number;
+    readonly minAttackDays: number;
+    readonly shortBands: readonly SleepBand[];
+  };
+  /** Local hours `[from, to)` of each day part. */
+  readonly timeOfDayBuckets: Readonly<Record<DayPart, readonly [number, number]>>;
+}
+
+/** The signal rules' thresholds; the history they read is `insights.windowDays` long. */
+export interface SignalSettings {
+  readonly pressure: {
+    /** A fall of at least this much from the hour in progress to the same hour `horizonHours` later. */
+    readonly dropHpa: number;
+    readonly horizonHours: number;
+    /** Attacks tagged `weather` in the window that make the rule apply without the onboarding choice. */
+    readonly minTaggedEpisodes: number;
+    readonly maxForecastAgeHours: number;
+  };
+  readonly shortSleep: { readonly minAttackNights: number; readonly minGapHours: number };
+  /** Hours an open attack must reach for each stage, ascending. */
+  readonly longAttackHours: readonly number[];
+  readonly quietTrackerDays: number;
+  readonly maxOnToday: number;
+  readonly suppressDuringAttack: readonly SignalKind[];
+  /** Every kind, highest first: the order of Today's rows and of the push choice. */
+  readonly priority: readonly SignalKind[];
+}
+
+/** No settings yet: declaring it switches the companion on. */
+export type CompanionSettings = Readonly<Record<string, never>>;
+
+/** Declared means on, absent means off. */
+export interface ConditionModules {
+  readonly episodes?: EpisodeSettings;
+  readonly cabinet?: CabinetSettings;
+  readonly overuse?: OveruseSettings;
+  readonly checkin?: CheckinSettings;
+  readonly insights?: InsightSettings;
+  readonly signals?: SignalSettings;
+  readonly companion?: CompanionSettings;
+}
+
+export type ModuleName = keyof ConditionModules;
+
+export interface ConditionPack {
+  readonly id: string;
   /** Local hour a record day starts: an attack at 02:30 belongs to the night before. */
   readonly dayStartHour: number;
-  /** The insights' window and minimum samples: below a minimum a card shows what is still needed. */
-  readonly insights: {
-    readonly windowDays: number;
-    /** Highest chance of the top count under an even spread that still reads as a pattern. */
-    readonly patternChanceMax: number;
-    readonly monthlyFrequency: { readonly minTrackedDays: number; readonly months: number };
-    readonly streak: { readonly minTrackedDays: number; readonly staleAfterDays: number; readonly maxDays: number };
-    readonly triggerFrequency: { readonly minEpisodes: number; readonly minCount: number; readonly top: number };
-    readonly timeOfDay: { readonly minEpisodes: number };
-    readonly weekday: { readonly minEpisodes: number };
-    readonly helped: { readonly minDebriefs: number; readonly minMarked: number; readonly top: number };
-    readonly sleepBefore: {
-      readonly minCheckins: number;
-      readonly minShortNights: number;
-      readonly minOtherNights: number;
-      readonly minAttackDays: number;
-      readonly shortBands: readonly SleepBand[];
-    };
-    /** Local hours `[from, to)` of each day part. */
-    readonly timeOfDayBuckets: Readonly<Record<DayPart, readonly [number, number]>>;
-  };
-  /** The signal rules' thresholds; the history they read is `insights.windowDays` long. */
-  readonly signals: {
-    readonly pressure: {
-      /** A fall of at least this much from the hour in progress to the same hour `horizonHours` later. */
-      readonly dropHpa: number;
-      readonly horizonHours: number;
-      /** Attacks tagged `weather` in the window that make the rule apply without the onboarding choice. */
-      readonly minTaggedEpisodes: number;
-      readonly maxForecastAgeHours: number;
-    };
-    readonly shortSleep: { readonly minAttackNights: number; readonly minGapHours: number };
-    /** Hours an open attack must reach for each stage, ascending. */
-    readonly longAttackHours: readonly number[];
-    readonly quietTrackerDays: number;
-    readonly maxOnToday: number;
-    readonly suppressDuringAttack: readonly SignalKind[];
-    /** Every kind, highest first: the order of Today's rows and of the push choice. */
-    readonly priority: readonly SignalKind[];
-  };
+  /** In the order the urgent-care screen lists them. */
+  readonly redFlags: readonly RedFlag[];
   readonly push: {
     /** The same cause is not pushed again within this many hours, whatever its key. */
     readonly sameCauseHours: number;
     readonly perRunMax: number;
   };
+  readonly modules: ConditionModules;
 }
+
+/** A pack known to declare the modules `K`. */
+export type PackWith<K extends ModuleName> = ConditionPack & {
+  readonly modules: { readonly [P in K]-?: NonNullable<ConditionModules[P]> };
+};
+/** A pack known to declare module `M` and every module its code reads (its row of `MODULE_NEEDS`). */
+type ModulePack<M extends ModuleName> = PackWith<M | (typeof MODULE_NEEDS)[M][number]>;
+export type OverusePack = ModulePack<'overuse'>;
+export type InsightsPack = ModulePack<'insights'>;
+export type SignalsPack = ModulePack<'signals'>;
+export type CompanionPack = ModulePack<'companion'>;

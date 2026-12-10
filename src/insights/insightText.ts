@@ -1,8 +1,7 @@
 // The words of each insight card, chosen here so they are testable without rendering. Counts only: no
 // percentage, and a pattern sentence only when the spread stands out from chance.
-import { packs } from '../condition';
-import type { DayPart, Weekday } from '../condition';
-import { isMessageKey } from '../i18n';
+import type { CatalogName, DayPart, InsightsPack, Weekday } from '../condition';
+import { catalogLabelKey } from '../history/labels';
 import type { Locale, MessageKey, Translate, TranslatePlural } from '../i18n';
 import type { Insight, InsightKind, InsightNeed } from './index';
 
@@ -27,6 +26,8 @@ export interface InsightLines {
 }
 
 export interface InsightTextContext {
+  /** The condition in view: its day parts' hours and the catalogs the labels come from. */
+  pack: InsightsPack;
   locale: Locale;
   t: Translate;
   tp: TranslatePlural;
@@ -37,7 +38,6 @@ export interface InsightTextContext {
   attackDates: readonly string[];
 }
 
-const pack = packs.migraine;
 const DAY_PARTS: readonly DayPart[] = ['night', 'morning', 'afternoon', 'evening'];
 const WEEKDAYS: readonly Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TITLES: Readonly<Record<InsightKind, MessageKey>> = {
@@ -76,7 +76,11 @@ const addDays = (localDate: string, days: number): string =>
 /** A clock hour as the approved copy writes it in every language ("12:00", "18:00"). */
 const hourText = (hour: number): string => `${String(hour % 24).padStart(2, '0')}:00`;
 
-const labelOf = (t: Translate, key: string): string => (isMessageKey(key) ? t(key) : key);
+/** A catalog key's label; a key this build's catalog does not know shows as itself. */
+function labelOf(ctx: InsightTextContext, catalog: CatalogName, key: string): string {
+  const labelKey = catalogLabelKey(catalog, key, ctx.pack.modules.episodes);
+  return labelKey === null ? key : ctx.t(labelKey);
+}
 
 /** Bars whose lengths follow the largest count. */
 function countBars(entries: readonly { label: string; count: number }[]): Bar[] {
@@ -134,7 +138,7 @@ export function cardLines(insights: readonly Insight[], ctx: InsightTextContext)
       return withRows({
         ...empty(title, ctx.tp('insight.rests', first.of, { since: dayLong(since, locale) })),
         bars: insights.map((insight) => ({
-          label: labelOf(t, `condition.triggers.${insight.key}`),
+          label: labelOf(ctx, 'triggers', insight.key),
           value: t('insight.of_attacks', { n: insight.count, of: insight.of }),
           fraction: insight.of === 0 ? 0 : insight.count / insight.of,
         })),
@@ -143,7 +147,7 @@ export function cardLines(insights: readonly Insight[], ctx: InsightTextContext)
     }
     case 'time_of_day': {
       const since = windowSince(first.windowDays, ctx);
-      const [from, to] = pack.insights.timeOfDayBuckets[first.key as DayPart];
+      const [from, to] = ctx.pack.modules.insights.timeOfDayBuckets[first.key as DayPart];
       return withRows({
         ...empty(title, ctx.tp('insight.rests', first.of, { since: dayLong(since, locale) })),
         bars: countBars(DAY_PARTS.map((part) => ({ label: t(`insight.t.${part}`), count: first.buckets[part] }))),
@@ -161,7 +165,7 @@ export function cardLines(insights: readonly Insight[], ctx: InsightTextContext)
     case 'helped': {
       const entries = insights.flatMap((insight) => {
         if (insight.kind !== 'helped') return [];
-        const label = insight.source === 'relief' ? labelOf(t, `condition.reliefs.${insight.key}`) : ctx.medicationName(insight.key);
+        const label = insight.source === 'relief' ? labelOf(ctx, 'reliefs', insight.key) : ctx.medicationName(insight.key);
         return label === null ? [] : [{ insight, label }];
       });
       const debriefs = new Set(entries.flatMap(({ insight }) => insight.episodeIds)).size;

@@ -11,6 +11,7 @@ import { listOutbox } from '../src/lib/outbox/outbox';
 import { rpcSender, runOutbox } from '../src/lib/outbox/runOutbox';
 import { pullAll } from '../src/lib/sync/pull';
 import { completeOnboarding } from '../src/profile/profileRepository';
+import { migraineEpisodes } from '../src/test/conditionFixture';
 import { clearLocalDb } from '../src/test/localDbTest';
 import { anonClient, createUser, deleteUser, loadIntegrationEnv, uniqueEmail } from './helpers';
 
@@ -53,7 +54,7 @@ test('an attack, a medication, a dose, an edit, the end, a check-in and the end 
   });
   const doseId = logDose(userId, { medicationId, takenAt: minutesAgo(60), episodeId });
   const movedStart = minutesAgo(120);
-  updateEpisode(userId, episodeId, { startedAt: movedStart.toISOString(), notes: 'left temple, nausea' });
+  updateEpisode(userId, episodeId, { startedAt: movedStart.toISOString(), notes: 'left temple, nausea' }, migraineEpisodes);
   const endedAt = minutesAgo(5);
   endEpisode(userId, episodeId, endedAt);
   const today = new Date().toISOString().slice(0, 10);
@@ -129,7 +130,7 @@ test('a chat-logged attack, its doses and the debrief reach the server, and a re
     endedAt: minutesAgo(120).toISOString(),
     source: 'chat',
     triggers: ['stress'],
-  });
+  }, migraineEpisodes);
   const helpedDose = logDose(userId, { id: '9c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f', medicationId, takenAt: minutesAgo(280), episodeId });
   const otherDose = logDose(userId, { medicationId, takenAt: minutesAgo(200), episodeId });
   setDoseHelped(userId, otherDose, true);
@@ -138,7 +139,7 @@ test('a chat-logged attack, its doses and the debrief reach the server, and a re
     didNotHelp: ['caffeine'],
     triggers: ['short_sleep'],
     doseHelped: { [helpedDose]: true },
-  });
+  }, migraineEpisodes);
   setDoseHelped(userId, otherDose, null);
 
   const send = rpcSender(client);

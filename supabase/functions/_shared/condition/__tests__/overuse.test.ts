@@ -1,14 +1,16 @@
 /** @jest-environment node */
+import { packFor, requireModules } from '../index.ts';
 import { overuseStatus } from '../overuse.ts';
 import type { OveruseEntry } from '../overuse.ts';
-import { migraine as pack } from '../migraine.ts';
+
+const pack = requireModules(packFor('migraine'), 'overuse', 'cabinet');
 
 function days(count: number, month = '2026-11', from = 1): string[] {
   return Array.from({ length: count }, (_, index) => `${month}-${String(from + index).padStart(2, '0')}`);
 }
 
 test('the combined limit is the ICHD-3 8.2.6 count of 10 days', () => {
-  expect(pack.combinedClassDayLimit).toBe(10);
+  expect(pack.modules.overuse.combinedClassDayLimit).toBe(10);
 });
 
 test.each([
@@ -32,7 +34,7 @@ test('a class with no tracked limit is always ok', () => {
 
 test('every class is present, with zero days when it has none', () => {
   const { byClass } = overuseStatus({}, pack);
-  expect(Object.keys(byClass).sort()).toEqual([...pack.medicationClasses].sort());
+  expect(Object.keys(byClass).sort()).toEqual([...pack.modules.cabinet.medicationClasses].sort());
   expect(byClass.ergot).toEqual({ days: 0, limit: 10, level: 'ok' });
 });
 

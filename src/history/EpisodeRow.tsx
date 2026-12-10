@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import type { EpisodeSettings } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
 import { formatClock, formatDuration, minutesBetween } from '../i18n/format';
@@ -18,11 +19,13 @@ interface EpisodeRowProps {
   episode: Episode;
   /** An attack still open counts up to here; null for an ended one, so the minute tick leaves its row alone. */
   now: Date | null;
+  /** The condition's episodes module: the tags' labels come from its catalogs. */
+  settings: EpisodeSettings;
   onPress: (id: string) => void;
 }
 
 /** Memoized: a list re-renders each minute, and only an open attack's row has anything new to show. */
-export const EpisodeRow = memo(function EpisodeRow({ episode, now, onPress }: EpisodeRowProps): React.JSX.Element {
+export const EpisodeRow = memo(function EpisodeRow({ episode, now, settings, onPress }: EpisodeRowProps): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const tones = useTones();
@@ -37,8 +40,8 @@ export const EpisodeRow = memo(function EpisodeRow({ episode, now, onPress }: Ep
       ? `${time}, ${duration}`
       : t('history.row.sub', { time, duration, intensity: episode.intensity });
   const tags = [
-    ...episode.triggers.map((key) => catalogLabelKey('triggers', key)),
-    ...episode.symptoms.map((key) => catalogLabelKey('symptoms', key)),
+    ...episode.triggers.map((key) => catalogLabelKey('triggers', key, settings)),
+    ...episode.symptoms.map((key) => catalogLabelKey('symptoms', key, settings)),
   ]
     .flatMap((key) => (key === null ? [] : [t(key)]))
     .slice(0, MAX_TAGS)

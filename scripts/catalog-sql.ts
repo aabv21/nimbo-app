@@ -3,14 +3,14 @@
 
 import { pathToFileURL } from 'node:url';
 
-import { catalogKeys, packs } from '../supabase/functions/_shared/condition/index.ts';
-import type { CatalogName, ConditionPack } from '../supabase/functions/_shared/condition/index.ts';
+import { catalogKeys, packFor, requireModules } from '../supabase/functions/_shared/condition/index.ts';
+import type { CatalogName, EpisodeSettings } from '../supabase/functions/_shared/condition/index.ts';
 
 const CATALOGS: readonly CatalogName[] = ['painAreas', 'symptoms', 'triggers', 'reliefs'];
 
-export function catalogKeysSql(pack: ConditionPack): string {
+export function catalogKeysSql(settings: EpisodeSettings): string {
   const branches = CATALOGS.map((catalog) => {
-    const keys = catalogKeys(pack, catalog)
+    const keys = catalogKeys(settings, catalog)
       .map((key) => `'${key}'`)
       .join(', ');
     return `    when '${catalog}' then array[${keys}]::text[]`;
@@ -30,5 +30,6 @@ export function catalogKeysSql(pack: ConditionPack): string {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(catalogKeysSql(packs.migraine));
+  const migraine = requireModules(packFor('migraine'), 'episodes');
+  console.log(catalogKeysSql(migraine.modules.episodes));
 }

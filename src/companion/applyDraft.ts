@@ -2,6 +2,7 @@
 import { logDoseTx } from '../cabinet/doseStore';
 import { saveCheckinTx } from '../checkin/checkinStore';
 import type { CheckinFields } from '../checkin/checkinStore';
+import type { EpisodeSettings } from '../condition';
 import { logEpisodeTx, readEpisode, saveDebriefTx, updateEpisodeTx } from '../episodes/episodeStore';
 import type { Episode, EpisodeInput, EpisodePatch } from '../episodes/episodeStore';
 import type { CheckinDraft, Draft, EpisodeDraft } from './contract';
@@ -31,11 +32,18 @@ function debriefOf(draft: EpisodeDraft, episode: Episode | null): { helped: stri
  * The debrief lists, stamped as debriefed only once the attack is over (`ended`, by itself or by this draft): on an
  * attack still open they are kept unstamped, so the day-after debrief is still asked.
  */
-function saveHelped(userId: string, episodeId: string, draft: EpisodeDraft, episode: Episode | null, ended: boolean): void {
+function saveHelped(
+  userId: string,
+  episodeId: string,
+  draft: EpisodeDraft,
+  episode: Episode | null,
+  ended: boolean,
+  settings: EpisodeSettings,
+): void {
   if (draft.helped.length === 0 && draft.didNotHelp.length === 0) return;
   const lists = debriefOf(draft, episode);
-  if (ended) saveDebriefTx(userId, episodeId, { ...lists, triggers: [], doseHelped: {} });
-  else updateEpisodeTx(userId, episodeId, lists);
+  if (ended) saveDebriefTx(userId, episodeId, { ...lists, triggers: [], doseHelped: {} }, settings);
+  else updateEpisodeTx(userId, episodeId, lists, settings);
 }
 
 function logDoses(userId: string, draft: EpisodeDraft, episodeId: string, doseIds: readonly string[]): void {
@@ -46,16 +54,16 @@ function logDoses(userId: string, draft: EpisodeDraft, episodeId: string, doseId
   });
 }
 
-function applyNewEpisode(userId: string, draft: EpisodeDraft, ids: Ids, source: 'chat' | 'voice'): void {
+function applyNewEpisode(userId: string, draft: EpisodeDraft, ids: Ids, source: 'chat' | 'voice', settings: EpisodeSettings): void {
   if (draft.startedAt === null) throw new RangeError('A new attack needs a start.');
   const input: EpisodeInput = { startedAt: draft.startedAt, endedAt: draft.endedAt, source, ...tagPatch(draft, null) };
   if (draft.intensity !== null) input.intensity = draft.intensity;
-  logEpisodeTx(userId, ids.recordId, input);
-  saveHelped(userId, ids.recordId, draft, null, draft.endedAt !== null);
+  logEpisodeTx(userId, ids.recordId, input, settings);
+  saveHelped(userId, ids.recordId, draft, null, draft.endedAt !== null, settings);
   logDoses(userId, draft, ids.recordId, ids.doseIds);
 }
 
-function applyEpisodeChange(userId: string, episodeId: string, draft: EpisodeDraft, ids: Ids): void {
+function applyEpisodeChange(userId: string, episodeId: string, draft: EpisodeDraft, ids: Ids, settings: EpisodeSettings): void {
   const episode = readEpisode(userId, episodeId);
   // Deleted since the draft was made, or never synced to this phone: nothing to attach the change to.
   if (episode === null) throw new RangeError('The attack is not on this phone.');
@@ -64,8 +72,8 @@ function applyEpisodeChange(userId: string, episodeId: string, draft: EpisodeDra
   // In the same patch as the start, so the pair is checked together: a start moved past the old end with a new end is valid.
   if (draft.endedAt !== null) patch.endedAt = draft.endedAt;
   if (draft.intensity !== null) patch.intensity = draft.intensity;
-  updateEpisodeTx(userId, episodeId, patch);
-  saveHelped(userId, episodeId, draft, episode, episode.endedAt !== null || draft.endedAt !== null);
+  updateEpisodeTx(userId, episodeId, patch, settings);
+  saveHelped(userId, episodeId, draft, episode, episode.endedAt !== null || draft.endedAt !== null, settings);
   logDoses(userId, draft, episodeId, ids.doseIds);
 }
 
@@ -84,14 +92,15 @@ function checkinFields(draft: CheckinDraft): CheckinFields {
 }
 
 /**
- * Writes the draft's records with the ids made on its first Confirm. Assumes an open transaction; a store's
- * `RangeError` (or one of the checks here) propagates so the caller rolls everything back.
+ * Writes the draft's records with the ids made on its first Confirm, checking an attack's keys against `settings`.
+ * Assumes an open transaction; a store's `RangeError` (or one of the checks here) propagates so the caller rolls
+ * everything back.
  */
-export function applyDraft(userId: string, draft: Draft, ids: Ids, source: 'chat' | 'voice'): void {
+export function applyDraft(userId: string, draft: Draft, ids: Ids, source: 'chat' | 'voice', settings: EpisodeSettings): void {
   switch (draft.kind) {
     case 'episode':
-      if (draft.episodeId === null) applyNewEpisode(userId, draft, ids, source);
-      else applyEpisodeChange(userId, draft.episodeId, draft, ids);
+      if (draft.episodeId === null) applyNewEpisode(userId, draft, ids, source, settings);
+      else applyEpisodeChange(userId, draft.episodeId, draft, ids, settings);
       return;
     case 'dose':
       // Deleted since the draft was made: the server would refuse the dose for good, so it is refused here instead.

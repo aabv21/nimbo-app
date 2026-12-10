@@ -1,7 +1,7 @@
 /** @jest-environment node */
 // The signal rules and the push decision against the 17 fixture cases, run on the pack itself, plus the edges
 // the cases leave out: the window's clock formats, stored rows read back, and the forecast's age limit.
-import { packs } from '../condition/index.ts';
+import { packFor, requireModules } from '../condition/index.ts';
 import {
   computeSignals,
   decidePush,
@@ -20,7 +20,7 @@ import {
 } from '../signals.ts';
 import { readCases } from './cases.ts';
 
-const pack = packs.migraine;
+const pack = requireModules(packFor('migraine'), 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin');
 
 interface SignalCase {
   id: string;
@@ -237,7 +237,7 @@ describe('the quiet stretch', () => {
 
   test('quietDaysOf with no check-in in the records and onboarding older than the window reads "over" the window, never the onboarding', () => {
     const longAgo = { timeZone: 'America/Bogota', onboardedAt: '2025-06-01T15:00:00Z' };
-    expect(quietDaysOf(quiet(null), longAgo, now, pack)).toEqual({ days: pack.insights.windowDays, over: true });
+    expect(quietDaysOf(quiet(null), longAgo, now, pack)).toEqual({ days: pack.modules.insights.windowDays, over: true });
     // Onboarded exactly the window ago: every day since is in the records, so the count is exact.
     const atWindow = { timeZone: 'America/Bogota', onboardedAt: '2026-08-29T15:00:00Z' };
     expect(quietDaysOf(quiet(null), atWindow, now, pack)).toEqual({ days: 90, over: false });

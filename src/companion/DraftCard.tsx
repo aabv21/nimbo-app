@@ -7,7 +7,7 @@ import Animated from 'react-native-reanimated';
 import type { EntryOrExitLayoutType } from 'react-native-reanimated';
 
 import type { Medication } from '../cabinet/medicationStore';
-import type { CatalogName } from '../condition';
+import type { CatalogName, EpisodeSettings } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { dayTitle, stamp } from '../history/dateLabels';
 import { catalogLabelKey } from '../history/labels';
@@ -36,14 +36,21 @@ export function whenLabel(iso: string, now: Date, { t, locale }: Words): string 
   return day === localDate(yesterday) ? t('draft.v.yesterday_at', { time }) : stamp(date, locale);
 }
 
-function labels(catalog: CatalogName, keys: readonly string[], t: I18n['t']): string {
+function labels(catalog: CatalogName, keys: readonly string[], t: I18n['t'], settings: EpisodeSettings): string {
   return keys.flatMap((key) => {
-    const label = catalogLabelKey(catalog, key);
+    const label = catalogLabelKey(catalog, key, settings);
     return label === null ? [] : [t(label)];
   }).join(t('common.list.separator'));
 }
 
-function episodeRows(draft: EpisodeDraft, episodes: readonly Episode[], names: ReadonlyMap<string, string>, now: Date, text: Words): Row[] {
+function episodeRows(
+  draft: EpisodeDraft,
+  episodes: readonly Episode[],
+  names: ReadonlyMap<string, string>,
+  now: Date,
+  text: Words,
+  settings: EpisodeSettings,
+): Row[] {
   const { t, locale } = text;
   const unsaid = t('draft.v.unsaid');
   const rows: Row[] = [];
@@ -66,12 +73,12 @@ function episodeRows(draft: EpisodeDraft, episodes: readonly Episode[], names: R
   add('draft.k.started', draft.startedAt === null ? null : whenLabel(draft.startedAt, now, text), true);
   add('draft.k.ended', draft.endedAt === null ? null : whenLabel(draft.endedAt, now, text), true);
   add('crisis.intensity.label', draft.intensity === null ? null : String(draft.intensity), true);
-  add('draft.k.where', labels('painAreas', draft.painAreas, t), false);
-  add('draft.k.symptoms', labels('symptoms', draft.symptoms, t), false);
-  add('draft.k.trigger', labels('triggers', draft.triggers, t), true);
-  add('episode.reliefs', labels('reliefs', draft.reliefs, t), false);
-  add('draft.k.helped', labels('reliefs', draft.helped, t), false);
-  add('draft.k.not_helped', labels('reliefs', draft.didNotHelp, t), false);
+  add('draft.k.where', labels('painAreas', draft.painAreas, t, settings), false);
+  add('draft.k.symptoms', labels('symptoms', draft.symptoms, t, settings), false);
+  add('draft.k.trigger', labels('triggers', draft.triggers, t, settings), true);
+  add('episode.reliefs', labels('reliefs', draft.reliefs, t, settings), false);
+  add('draft.k.helped', labels('reliefs', draft.helped, t, settings), false);
+  add('draft.k.not_helped', labels('reliefs', draft.didNotHelp, t, settings), false);
   for (const dose of draft.doses) {
     add('draft.k.dose', t('draft.v.dose', { med: names.get(dose.medicationId) ?? unsaid, time: formatClock(new Date(dose.takenAt), locale) }), false);
   }
@@ -130,6 +137,8 @@ interface DraftCardProps {
   episodes: readonly Episode[];
   medications: readonly Medication[];
   now: Date;
+  /** The condition's episodes module: an episode draft's catalog keys get their labels from it. */
+  settings: EpisodeSettings;
   onConfirm: (messageId: number, ref: string) => 'ok' | 'invalid';
   onEdit: (messageId: number, draft: Draft) => void;
   /** Crisis mode puts Edit and Confirm in its dock, in the thumb zone, so the card shows none of its own. */
@@ -144,6 +153,7 @@ export const DraftCard = memo(function DraftCard({
   episodes,
   medications,
   now,
+  settings,
   onConfirm,
   onEdit,
   docked = false,
@@ -158,7 +168,7 @@ export const DraftCard = memo(function DraftCard({
   const medication = draft.kind === 'dose' ? medications.find((item) => item.id === draft.medicationId) : undefined;
   const rows =
     draft.kind === 'episode'
-      ? episodeRows(draft, episodes, names, now, i18n)
+      ? episodeRows(draft, episodes, names, now, i18n, settings)
       : draft.kind === 'dose'
         ? doseRows(draft, medication, episodes, now, i18n)
         : checkinRows(draft, i18n);

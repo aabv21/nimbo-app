@@ -9,9 +9,11 @@ the tests for each module are in [`testing.md`](testing.md).
 Expo Router routes: every file is a screen and `_layout.tsx` files define navigators. Non-route code
 (components, hooks, helpers) stays outside `src/app/`.
 
-- `_layout.tsx`: loads the fonts, nests `AuthProvider`, `SyncProvider`, `I18nProvider` and `ThemeProvider`, and
-  registers the route groups with `Stack.Protected` from `nextRoute`; while the answer is `/loading` it
-  shows a loading view instead (Try again and Sign out once signed in). `index.tsx` forwards the landing route to the allowed screen.
+- `_layout.tsx`: loads the fonts, nests `AuthProvider`, `SyncProvider`, `I18nProvider`, `ThemeProvider` and
+  `ConditionProvider`, and guards the route groups with `Stack.Protected` from `nextRoute`; while the answer is `/loading` it
+  shows a loading view instead (Try again and Sign out once signed in). Every root screen goes through one helper that
+  also guards it with `routeAllowed`, so a screen the condition's modules do not open renders a replace to the landing
+  route instead of itself ([Condition pack and the condition in view](#condition-pack-and-the-condition-in-view-srccondition)). `index.tsx` forwards the landing route to the allowed screen.
 - `(auth)/`: `intro` (the three value screens a signed-out phone opens on once; every way out marks it seen),
   `sign-in`, `sign-up`, `confirm-email` (the 6-digit code, with resend) and `reset`.
 - `welcome/`: `boundary` (adult confirmation, the not-a-medical-device boundary and, apart under its own header, the
@@ -25,22 +27,24 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   permission, and the hours and daily cap shown read-only) and `location` (an optional rough area; both buttons finish onboarding through the outbox's `complete_onboarding`). No
   back gesture; a failed save keeps the user on the step with the error.
 - `(tabs)/`: `today`, `companion`, `history`, `profile` behind a headless tab shell with the floating
-  bar. The tab list comes from `visibleTabs`, so Companion has no trigger when the AI is off, and the
-  shell renders nothing for a route without a trigger. While a newer AI text awaits an answer, `companion` shows a prompt to answer it instead of the chat, Today's AI card
+  bar. The tab list comes from `visibleTabs`, so Companion has no trigger when the AI is off or the condition does not
+  declare the companion, History none without the episodes module, and the shell renders nothing for a route without a trigger. While a newer AI text awaits an answer, `companion` shows a prompt to answer it instead of the chat, Today's AI card
   says the AI is paused with the same button, and Profile keeps the switch on (so turning it off still withdraws) with a
   paused notice.
   `profile` holds language, appearance, reduce motion, the period question's opt-in (`trackPeriod`), the
   lock-screen detail, the medicine cabinet row, the AI switch (turning it on shows what is sent, the US transfer and the policy link), "Your data" ("What I know about you", "Export my data"
   and the privacy policy, opened in the browser in the UI language), sign-out, which asks first while
   `useSyncState()` counts records not uploaded (pending or failed) and says they stay on this phone, and, set apart at
-  the end in the danger colour, "Delete my account".
+  the end in the danger colour, "Delete my account". The cabinet row shows only where the `cabinet` route opens, and the
+  AI switch and "What I know about you" only for a condition with the companion module.
 - `urgent-care.tsx`: the urgent-care screen for a red-flag hit ([Red flags](#red-flags-srcredflags-srcappurgent-caretsx)), registered with
   the tabs as a full-screen modal with no animation and no swipe to dismiss.
 - `crisis.tsx`: crisis mode for the attack in `?id=` ([Attacks and crisis mode](#attacks-and-crisis-mode-srcepisodes-srccrisis-srcappcrisistsx)),
   registered with the tabs as a transparent modal with no native animation. The root layout also mounts
   the long-attack watch while the tabs are the allowed target.
 - `memory.tsx`: "What I know about you", the agent's notes ([Agent notes](#agent-notes-srcmemory-srcappmemorytsx)),
-  registered with the tabs. The root layout also mounts the language sync (`useLanguageSync`) while the tabs are the
+  registered with the tabs and owned by the companion module, so it opens only for a condition that declares the
+  companion. The root layout also mounts the language sync (`useLanguageSync`) while the tabs are the
   allowed target, keyed by account.
 - `ai-consent.tsx`: the AI consent screen again, registered only while an onboarded user's AI answer predates this
   build's text (its own `Stack.Protected`), opened from the paused prompts on the Companion tab, Today and Profile; no
@@ -165,7 +169,8 @@ The chat stays on the phone and is not in the export.
 - `useLanguageSync.ts`: keeps `profile.language` on the language the phone shows, on mount and on resume, with one save
   in flight at a time; on a device with no stored language preference it first adopts the profile's language, once
   ([Design decisions](architecture.md#design-decisions)).
-- `tabs.ts`: `visibleTabs`.
+- `tabs.ts`: `visibleTabs(profile, pack)`, the tabs for the AI answer and the condition in view: the AI off drops
+  Companion, then `tabsFor` drops each tab whose module the condition leaves out.
 - `NotificationSettings.tsx`: Profile → Notifications. While the permission isn't granted, "Allow notifications"
   (`registerPush`; once only Settings can change it, the button opens Settings) and, after a refusal, `notif.denied`;
   once granted, `notif.unavailable` when this build gets no token and `notif.verifying` while a claim is in progress. Then the hours (two time fields, start and end; on iOS the spinner saves when it closes, with Done, the field again or
@@ -331,15 +336,55 @@ transaction, shows the change at once, and the outbox sends it when it can.
   shows one muted line ("Saved on this phone, syncing · 2 records to upload"). With failures it shows a
   notice that asks for a tap on Try again (a failed operation is only sent again from there). Each state cross-fades at the theme's `base` duration.
 
-## Condition pack (`src/condition/`)
+## Condition pack and the condition in view (`src/condition/`)
 
-Re-exports `supabase/functions/_shared/condition/` (the migraine catalogs, medication classes,
-limits and red flags, `matchRedFlags`, `matchRedFlagsAnyLocale`, `normalizeText`, `emergencyNumber`, the dose-day maths
-`doseDaysForMonth`, `localDateIn` and `daysLeftInMonth`, and `crisisPlan`). App code imports it from
-here, never from `supabase/` directly. `crisisPlan(episodes, doses)` is pure: per relief key, the debriefed attacks it
-helped in out of those it was tried in (in `helped` or `didNotHelp`); per medication, its doses that helped out of those
-answered; only entries that helped at least once, ordered by ratio, then by how often they helped, then by key, each with
-the attacks behind it (`episodeIds`) as evidence.
+How conditions, packs and modules fit together, and how to add one, is in
+[`architecture.md`](architecture.md#conditions-and-modules). This folder is the phone's side of it.
+
+- `index.ts` re-exports `supabase/functions/_shared/condition/`: the registry (`conditions`, `packFor`,
+  `CONDITION_IN_VIEW`, `UnknownConditionError`, `hasModules`, `requireModules`, `packsWith`, `MODULE_NEEDS`), the pack
+  types (`ConditionPack`, each module's settings type, `PackWith`), `matchRedFlags`, `matchRedFlagsAnyLocale`,
+  `normalizeText`, `emergencyNumber`, the dose-day maths `doseDaysForMonth`, `localDateIn` and `daysLeftInMonth`,
+  `overuseStatus`, `catalogKeys` and `crisisPlan`. App code imports it from here, never from `supabase/` directly.
+  `crisisPlan(episodes, doses)` is pure: per relief key, the debriefed attacks it
+  helped in out of those it was tried in (in `helped` or `didNotHelp`); per medication, its doses that helped out of those
+  answered; only entries that helped at least once, ordered by ratio, then by how often they helped, then by key, each with
+  the attacks behind it (`episodeIds`) as evidence.
+- `ConditionProvider.tsx`: `ConditionProvider`, mounted by the root layout between `ThemeProvider` and the gated stack,
+  puts the condition in view: `packFor(CONDITION_IN_VIEW)`, or the `pack` prop a test passes. It reads nothing from
+  the profile. `useCondition()` returns the pack in view, and `useModule(name)` that module's settings, or `null` when
+  the condition does not declare it.
+- `modules.ts`: the module manifest, `MANIFEST`, one row per module with its tabs, its routes (a root screen's name, its
+  first path segment) and its Today sections, and the three functions that read it: `tabsFor(pack, tabs)`,
+  `routeAllowed(pack, firstSegment)` and `sectionsFor(pack, sections)`. Each drops what belongs to a module the pack
+  leaves out; a tab, route or section that no row lists is shell and always stays (Today, Profile, urgent care, the
+  account and setup screens).
+
+Stores, repositories and pure helpers never read the provider: the screen or hook that calls them passes the pack or
+the module's settings down (the episode store's writes, `applyDraft`, `filterEpisodes` and the history labels take
+`EpisodeSettings`). What reads the condition in view, and what it shows without the module:
+
+| Reader | Module | Without it |
+|---|---|---|
+| `visibleTabs` (`src/profile/tabs.ts`) | `episodes`, `companion` | No History tab; no Companion tab |
+| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion` | `crisis`, `episode/…`, `cabinet/…`, `checkin` and `memory` render a replace to the landing route, which lands on Today |
+| `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin` | No signals, medication or check-in section |
+| `(tabs)/today.tsx` | `episodes`, `companion` | Without `episodes`: no status line, Start an attack, attack card, "is it over?" question or companion note. Without `companion`: no AI-off or paused card, no Reply on the note, and a debrief row opens the episode editor |
+| `(tabs)/companion.tsx` | the `crisis` route | No attack button (the tab itself shows only with the companion, which needs every module) |
+| `(tabs)/profile.tsx` | the `cabinet` route, `companion` | No medicine cabinet row; no AI section (its title and switch) and no "What I know about you" row |
+| `useLongAttackWatch` (`src/episodes/`) | `episodes` | No watch, so no long-attack urgent care |
+| `useTodaySignals` (`src/signals/`) | `signals` and every module it reads | No rows, and no pressure row fetched |
+| `useMedicationMonth` (`src/today/MedicationSummary.tsx`) | `overuse` with `cabinet` | An empty month |
+| The cabinet list (`src/app/cabinet/index.tsx`) | `cabinet`, then `overuse` | Without `cabinet` nothing; without `overuse` the medications with no day count, overuse notice or limits line |
+| `InsightCards` (`src/insights/`) | `insights`, `episodes`, `checkin` | Nothing |
+| `crisis.tsx`, `episode/[id].tsx`, `episode/[id]/edit.tsx`, `(tabs)/history.tsx`, `cabinet/[id].tsx`, `DebriefCard` | the module whose settings they read | Nothing, or no chips in the debrief; the guard and the tab list keep the screens out of reach first |
+| `crisis.tsx`, `useTellMe` (`src/crisis/TellMe.tsx`) | `companion` | No "Tell me" in the dock, no promise of tomorrow's debrief on the ended view, no line about logging without the AI |
+| `welcome/triggers.tsx` | `episodes` | The setup step with no trigger chips: the setup steps are migraine's onboarding for every condition |
+
+The rest of the readers use only the pack's core (`redFlags`), so the safety path works for every condition:
+`useRedFlagCheck` (`src/redflags/`), `urgent-care.tsx`, the composer's check of a dictated transcript
+(`src/companion/Composer.tsx`) and the excerpt urgent care shows for a red-flag answer from the `companion` function
+(`src/companion/useCompanion.ts`).
 
 ## Companion (`src/companion/`)
 
@@ -447,7 +492,7 @@ The companion's notes about how the user likes things (`agent_notes`), the agent
 - `src/app/memory.tsx`: the lede and the notes, each with a 48 pt delete button (labelled `memory.delete`, the note
   as its hint), or `memory.empty`; offline, the cached list with deletes disabled under the network notice; and the
   `memory.only` line. Profile's row (`profile.memory` with the plural `profile.memory.count`) shows with the AI on or
-  off and opens it through `useOncePerFocus`.
+  off, for a condition that declares the companion, and opens it through `useOncePerFocus`.
 
 ## Voice (`src/voice/`)
 
@@ -574,7 +619,8 @@ Medications and doses live in the local mirrors and reach the server through the
   nothing to go back to.
   Confirming an end never throws: a refused time, the default "now" included, shows the sheet's inline error. With the
   AI off, a line under the symptoms says everything is logged with taps, "Tell me" is absent, and the ended view leaves
-  out `crisis.ended.debrief`.
+  out `crisis.ended.debrief`. For a condition without the companion module, "Tell me" and the debrief line are absent
+  with the AI on too, and the line about logging with taps is absent as well: there is no AI to mention.
 - `crisis/TellMe.tsx`: "Tell me", the held mic in the dock beside "It's over" (`useTellMe`, `TellMePanel` under the
   timer, `TellMeDock`). A transcript goes through `useRedFlagCheck` first: a hit opens urgent care once and nothing is
   sent or saved. Then, when the companion can answer, it is sent in `crisis` mode as `voice` with the attack's id, and
@@ -588,7 +634,8 @@ Medications and doses live in the local mirrors and reach the server through the
   store refusal. A message refused on the way is then marked `noted` in the chat, so the Companion tab shows
   `companion.in_notes` and no Retry. While held, the line under "Listening" is `crisis.listening.release` on the
   companion's path and `crisis.listening.release_notes` on the notes path. "Read aloud" and "Not now" are 56 pt.
-  "Tell me" shows only with the AI on and `dictationAvailable()`; otherwise "It's over" has the whole dock.
+  "Tell me" shows only for a condition with the companion module, with the AI on and with `dictationAvailable()`;
+  otherwise "It's over" has the whole dock.
 - `crisis/WhatHelped.tsx`: "What helped before", the top three `crisisPlan` entries from the phone's debriefed attacks
   and doses (archived medications left out), with "Helped n of m times". A relief's "Doing it now" toggles the key in
   the attack's `reliefs`; a medication's action is its `DoseButton`, with the Maestro ids `dose-helped-log` and
@@ -632,7 +679,9 @@ Medications and doses live in the local mirrors and reach the server through the
   `onboarding/OnboardingStep.tsx` is the frame the intro and the setup steps share (progress bars, Skip, title, docked actions).
 - `today/todaySections.ts`: the section order. The priority sets the base (`fewer` and `triggers`: signals, check-in,
   medication; `overuse`: medication first; `logging` and none: signals, medication, check-in), a pending check-in moves up
-  first, and medication above `ok` moves above everything. The new order snaps, with no layout animation.
+  first, and medication above `ok` moves above everything. The new order snaps, with no layout animation. Last,
+  `sectionsFor` keeps only the sections of the modules the condition in view declares: signals with `signals`,
+  medication with `overuse`, the check-in with `checkin`.
 - `today/StatusLine.tsx`: the status sentence (first day, an attack in progress with its running time, or no attack with when
   the last one ended), the open attack's card, and from 12 hours the "is it over?" question (`Not yet` waits for the next
   12-hour multiple, kept per attack in kv `today.over.<userId>.<episodeId>`). `today/MedicationSummary.tsx`: the month's dose days per class against its limit,
@@ -640,7 +689,10 @@ Medications and doses live in the local mirrors and reach the server through the
 - `(tabs)/today.tsx` puts them together with the sync line, the companion note, the AI-off card and the signals
   section ([Signals on Today](#signals-on-today)), and docks Start an attack (or Back to the attack) above the tab bar;
   starting writes the attack before opening crisis mode. The date follows a minute clock, so it
-  turns over at midnight and on every return to the app.
+  turns over at midnight and on every return to the app. The status line, the dock, the attack's cards and the
+  companion note belong to the episodes module: a condition without it gets none of them, and nothing in their place.
+  The AI-off card and the note's Reply belong to the companion module, and the screen counts the AI as off without it,
+  so a debrief row opens the episode editor.
 
 ## Signals on Today
 
@@ -667,7 +719,8 @@ Medications and doses live in the local mirrors and reach the server through the
   "you tagged weather on some of your attacks"; times are on the device zone's clock.
 - `companionNote.ts`: `companionNote` picks the note (an open attack, then the top row, then a brand-new user, else
   none) and `noteText` its words and the short night's count line. `CompanionNoteCard.tsx` renders it with "this morning"
-  before 12:00 and "just now" after, and Reply (opens the Companion tab) only with the AI on.
+  before 12:00 and "just now" after, and Reply (opens the Companion tab) only with the AI on and the companion module
+  declared.
 - `SignalsSection.tsx` and `SignalRow.tsx`: "Signals today" with up to three rows, or `today.signals.empty` (new) or
   `today.signals.none`. A row is a button (`accessibilityState.expanded`, read as its title and reason) that opens onto
   the detail, the source, the pressure row's "Weather data by Open-Meteo.com" link and the action button. In Day and
@@ -750,3 +803,7 @@ expo-sqlite's synchronous API over `node:sqlite`, and `localDbTest.ts` empties t
 inserts mirror rows ([`testing.md`](testing.md)). `datetimepickerMock.ts` stands in for the native date-time picker (a view that
 keeps its props, so a test can call `onValueChange`), `episodeSeed.ts` makes attacks through the episode store, and
 `dictation.ts` drives the mocked speech recognizer (its events, a heard transcript, a press that settles).
+`conditionFixture.ts` re-exports the fixture packs `checkinOnly` and `episodesAndCabinet` for
+`<ConditionProvider pack={…}>`, and exports `migraine` (the migraine pack narrowed to every module) and
+`migraineEpisodes` (its episode settings) for the helpers and store calls that take a pack or a module's settings
+([`testing.md`](testing.md#the-condition-seam)).

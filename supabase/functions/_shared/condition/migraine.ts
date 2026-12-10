@@ -174,78 +174,89 @@ const LIMITS = Object.freeze({ longEpisodeHours: 12, statusHours: 72, auraMinute
 
 export const migraine: ConditionPack = Object.freeze({
   id: 'migraine',
-  painAreas: items('painAreas', [
-    'forehead', 'temple_left', 'temple_right', 'eye_left', 'eye_right',
-    'face', 'crown', 'back_left', 'back_right', 'neck',
-  ]),
-  symptoms: items('symptoms', [
-    'aura_visual', 'light_sensitivity', 'sound_sensitivity', 'smell_sensitivity', 'nausea',
-    'vomiting', 'dizziness', 'numbness_tingling', 'neck_stiffness', 'brain_fog', 'fatigue',
-  ]),
-  triggers: items('triggers', [
-    'caffeine', 'alcohol', 'stress', 'short_sleep', 'oversleep', 'dehydration', 'skipped_meal',
-    'food', 'screens', 'weather', 'hormones', 'bright_light', 'strong_smell', 'loud_noise',
-    'exertion', 'travel',
-  ]),
-  reliefs: items('reliefs', [
-    'medication', 'sleep', 'water', 'cold_pack', 'heat', 'dark_room', 'caffeine', 'massage',
-    'meditation', 'fresh_air',
-  ]),
-  medicationClasses: Object.freeze([
-    'simple_analgesic', 'triptan', 'ergot', 'opioid', 'combination_analgesic', 'gepant', 'other',
-  ] as const),
-  // ICHD-3 8.2: >=15 days/month for simple analgesics, >=10 for ergot, triptans, opioids and combinations.
-  overuseDayLimits: Object.freeze({
-    simple_analgesic: 15,
-    triptan: 10,
-    ergot: 10,
-    opioid: 10,
-    combination_analgesic: 10,
-    gepant: null,
-    other: null,
-  }),
-  overuseWarnRatio: 0.8,
-  combinedClassDayLimit: 10,
-  combinedClasses: Object.freeze(['ergot', 'triptan', 'simple_analgesic', 'opioid'] as const),
-  limits: LIMITS,
-  redFlags,
-  sleepBandHours: Object.freeze({ lt5: 4.5, '5_6': 5.5, '6_7': 6.5, '7_8': 7.5, gt8: 8.5 }),
   dayStartHour: 4,
-  // About three months keeps the counts recent and still leaves room for the minimums; below one a card shows what is needed.
-  insights: Object.freeze({
-    windowDays: 90,
-    patternChanceMax: 0.1,
-    monthlyFrequency: Object.freeze({ minTrackedDays: 60, months: 6 }),
-    streak: Object.freeze({ minTrackedDays: 14, staleAfterDays: 7, maxDays: 365 }),
-    triggerFrequency: Object.freeze({ minEpisodes: 5, minCount: 2, top: 3 }),
-    timeOfDay: Object.freeze({ minEpisodes: 8 }),
-    weekday: Object.freeze({ minEpisodes: 12 }),
-    helped: Object.freeze({ minDebriefs: 3, minMarked: 2, top: 5 }),
-    sleepBefore: Object.freeze({
-      minCheckins: 14,
-      minShortNights: 5,
-      minOtherNights: 5,
-      minAttackDays: 3,
-      shortBands: Object.freeze(['lt5', '5_6'] as const),
-    }),
-    timeOfDayBuckets: Object.freeze({
-      night: Object.freeze([0, 6] as const),
-      morning: Object.freeze([6, 12] as const),
-      afternoon: Object.freeze([12, 18] as const),
-      evening: Object.freeze([18, 24] as const),
-    }),
-  }),
-  signals: Object.freeze({
-    pressure: Object.freeze({ dropHpa: 6.0, horizonHours: 24, minTaggedEpisodes: 3, maxForecastAgeHours: 3 }),
-    // A night "under your average" is noise unless attack nights run clearly shorter than the others.
-    shortSleep: Object.freeze({ minAttackNights: 5, minGapHours: 0.5 }),
-    longAttackHours: Object.freeze([LIMITS.longEpisodeHours, LIMITS.statusHours]),
-    quietTrackerDays: 3,
-    maxOnToday: 3,
-    suppressDuringAttack: Object.freeze(['pressure', 'short_sleep', 'quiet_tracker'] as const),
-    priority: Object.freeze([
-      'long_attack', 'overuse_limit', 'debrief_due', 'overuse_warn', 'short_sleep', 'pressure', 'quiet_tracker',
-    ] as const),
-  }),
+  redFlags,
   push: Object.freeze({ sameCauseHours: 24, perRunMax: 1 }),
+  modules: Object.freeze({
+    episodes: Object.freeze({
+      painAreas: items('painAreas', [
+        'forehead', 'temple_left', 'temple_right', 'eye_left', 'eye_right',
+        'face', 'crown', 'back_left', 'back_right', 'neck',
+      ]),
+      symptoms: items('symptoms', [
+        'aura_visual', 'light_sensitivity', 'sound_sensitivity', 'smell_sensitivity', 'nausea',
+        'vomiting', 'dizziness', 'numbness_tingling', 'neck_stiffness', 'brain_fog', 'fatigue',
+      ]),
+      triggers: items('triggers', [
+        'caffeine', 'alcohol', 'stress', 'short_sleep', 'oversleep', 'dehydration', 'skipped_meal',
+        'food', 'screens', 'weather', 'hormones', 'bright_light', 'strong_smell', 'loud_noise',
+        'exertion', 'travel',
+      ]),
+      reliefs: items('reliefs', [
+        'medication', 'sleep', 'water', 'cold_pack', 'heat', 'dark_room', 'caffeine', 'massage',
+        'meditation', 'fresh_air',
+      ]),
+      limits: LIMITS,
+    }),
+    cabinet: Object.freeze({
+      medicationClasses: Object.freeze([
+        'simple_analgesic', 'triptan', 'ergot', 'opioid', 'combination_analgesic', 'gepant', 'other',
+      ] as const),
+    }),
+    overuse: Object.freeze({
+      // ICHD-3 8.2: >=15 days/month for simple analgesics, >=10 for ergot, triptans, opioids and combinations.
+      overuseDayLimits: Object.freeze({
+        simple_analgesic: 15,
+        triptan: 10,
+        ergot: 10,
+        opioid: 10,
+        combination_analgesic: 10,
+        gepant: null,
+        other: null,
+      }),
+      overuseWarnRatio: 0.8,
+      combinedClassDayLimit: 10,
+      combinedClasses: Object.freeze(['ergot', 'triptan', 'simple_analgesic', 'opioid'] as const),
+    }),
+    checkin: Object.freeze({
+      sleepBandHours: Object.freeze({ lt5: 4.5, '5_6': 5.5, '6_7': 6.5, '7_8': 7.5, gt8: 8.5 }),
+    }),
+    // About three months keeps the counts recent and still leaves room for the minimums; below one a card shows what is needed.
+    insights: Object.freeze({
+      windowDays: 90,
+      patternChanceMax: 0.1,
+      monthlyFrequency: Object.freeze({ minTrackedDays: 60, months: 6 }),
+      streak: Object.freeze({ minTrackedDays: 14, staleAfterDays: 7, maxDays: 365 }),
+      triggerFrequency: Object.freeze({ minEpisodes: 5, minCount: 2, top: 3 }),
+      timeOfDay: Object.freeze({ minEpisodes: 8 }),
+      weekday: Object.freeze({ minEpisodes: 12 }),
+      helped: Object.freeze({ minDebriefs: 3, minMarked: 2, top: 5 }),
+      sleepBefore: Object.freeze({
+        minCheckins: 14,
+        minShortNights: 5,
+        minOtherNights: 5,
+        minAttackDays: 3,
+        shortBands: Object.freeze(['lt5', '5_6'] as const),
+      }),
+      timeOfDayBuckets: Object.freeze({
+        night: Object.freeze([0, 6] as const),
+        morning: Object.freeze([6, 12] as const),
+        afternoon: Object.freeze([12, 18] as const),
+        evening: Object.freeze([18, 24] as const),
+      }),
+    }),
+    signals: Object.freeze({
+      pressure: Object.freeze({ dropHpa: 6.0, horizonHours: 24, minTaggedEpisodes: 3, maxForecastAgeHours: 3 }),
+      // A night "under your average" is noise unless attack nights run clearly shorter than the others.
+      shortSleep: Object.freeze({ minAttackNights: 5, minGapHours: 0.5 }),
+      longAttackHours: Object.freeze([LIMITS.longEpisodeHours, LIMITS.statusHours]),
+      quietTrackerDays: 3,
+      maxOnToday: 3,
+      suppressDuringAttack: Object.freeze(['pressure', 'short_sleep', 'quiet_tracker'] as const),
+      priority: Object.freeze([
+        'long_attack', 'overuse_limit', 'debrief_due', 'overuse_warn', 'short_sleep', 'pressure', 'quiet_tracker',
+      ] as const),
+    }),
+    companion: Object.freeze({}),
+  }),
 });

@@ -1,6 +1,7 @@
 import { readEpisode, startEpisode } from '../../episodes/episodeStore';
 import { localDb } from '../../lib/local/db';
 import { listOutbox } from '../../lib/outbox/outbox';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { clearLocalDb } from '../../test/localDbTest';
 import { applyDraft } from '../applyDraft';
 import type { CheckinDraft, DoseDraft, EpisodeDraft } from '../contract';
@@ -51,7 +52,7 @@ function ops(): { kind: string; args: unknown }[] {
 /** Like `confirm`: the draft runs inside the caller's one transaction. */
 function apply(draft: Parameters<typeof applyDraft>[1], ids: Parameters<typeof applyDraft>[2]): void {
   localDb().withTransactionSync(() => {
-    applyDraft(USER, draft, ids, 'chat');
+    applyDraft(USER, draft, ids, 'chat', migraineEpisodes);
   });
 }
 
@@ -97,7 +98,7 @@ test('a draft on the open episode with an end updates and ends it in one patch',
 test('a draft that moves an ended attack past its old end, with a new end, is one valid update', () => {
   const id = startEpisode(USER, new Date('2026-11-27T08:00:00Z'));
   localDb().withTransactionSync(() => {
-    applyDraft(USER, { ...NEW_EPISODE, episodeId: id, startedAt: null, endedAt: '2026-11-27T09:00:00.000Z', intensity: null, doses: [] }, { recordId: RECORD, doseIds: [] }, 'chat');
+    applyDraft(USER, { ...NEW_EPISODE, episodeId: id, startedAt: null, endedAt: '2026-11-27T09:00:00.000Z', intensity: null, doses: [] }, { recordId: RECORD, doseIds: [] }, 'chat', migraineEpisodes);
   });
   const before = listOutbox(USER).length;
   apply(
