@@ -83,7 +83,7 @@ export const en = {
   'boundary.continue': 'Accept and continue',
   'boundary.terms': 'Read the terms and privacy policy',
   'boundary.health.title': 'Your health data',
-  'boundary.health': 'I agree that Nimbo stores my migraine records, medications and check-ins, which are health data, to show them back to me and find patterns.',
+  'boundary.health': 'I agree that Nimbo stores my migraine records, medications and check-ins, which are health data, on servers in the United States, to show them back to me and find patterns.',
   'boundary.updated': 'We updated these terms. Please read them and accept again to continue.',
   'boundary.emergency': 'Need urgent help? You can call now, without accepting first.',
   'boundary.error': 'We could not save this. Please try again.',
