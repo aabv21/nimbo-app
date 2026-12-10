@@ -207,9 +207,10 @@ describe('the flows', () => {
     // An id can name alternatives (`a|b`, one wait for either screen): each one must exist.
     const ids = flows.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/\bid: "([^"]+)"/g)].flatMap((match) => (match[1] ?? '').split('|')));
     expect(ids.length).toBeGreaterThan(20);
-    const literals = new Set([...source.matchAll(/testID="([^"]+)"/g)].map((match) => match[1]));
+    // As a prop (`testID="x"`) or in a choice handed to a group (`testID: 'x'`).
+    const literals = new Set([...source.matchAll(/testID(?:="|: ')([^"']+)["']/g)].map((match) => match[1]));
     // A template id such as `tab-${tab.key}` matches any id that starts with its fixed part (`tab-profile`, `episode-row-.*`).
-    const templates = [...source.matchAll(/testID=\{`([a-z-]+)\$\{/g)].map((match) => match[1] ?? '');
+    const templates = [...source.matchAll(/testID(?:=\{|: )`([a-z-]+)\$\{/g)].map((match) => match[1] ?? '');
     const missing = ids.filter((id) => {
       const plain = id.replace(/\.\*$/, '');
       return !literals.has(plain) && !templates.some((prefix) => plain.startsWith(prefix));

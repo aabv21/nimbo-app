@@ -1,7 +1,7 @@
 import { followedPack, NOTHING_FOLLOWED } from '../../condition';
 import { kvSet } from '../../lib/kv';
 import { READY_PROFILE } from '../../test/authMock';
-import { checkinOnly, episodesAndCabinet, migraine } from '../../test/conditionFixture';
+import { brainHealth, checkinOnly, episodesAndCabinet, migraine } from '../../test/conditionFixture';
 import { readCachedProfileSync } from '../../profile/profileRepository';
 import { nextRoute } from '../gate';
 
@@ -9,8 +9,8 @@ jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 
 const done = '2026-11-26T00:00:00Z';
 const seen = { introSeen: true };
-// Answered to this build's texts, with the AI off.
-const current = { termsVersion: '2026-12-01', aiEnabled: false, aiConsentVersion: '2026-12-01' };
+// Answered to this build's texts, with the AI off, and what to follow chosen.
+const current = { termsVersion: '2026-12-01', aiEnabled: false, aiConsentVersion: '2026-12-01', followingChosenAt: '2026-11-26T00:00:00Z' };
 const pending = { ...current, adultConfirmedAt: null, boundaryAcceptedAt: null, aiConsentAnsweredAt: null, onboardingCompletedAt: null };
 const consented = { ...current, adultConfirmedAt: done, boundaryAcceptedAt: done, aiConsentAnsweredAt: done };
 const onboarded = { ...consented, onboardingCompletedAt: done };
@@ -50,6 +50,23 @@ test.each([
   ['the terms come first whatever is followed', checkinOnly, { ...pending, termsVersion: null }, '/welcome/boundary'],
   // Someone who adds the companion once onboarded answers from Profile: the question never takes Today away.
   ['an onboarded user without an AI answer stays on Today', migraine, { ...onboarded, aiConsentAnsweredAt: null }, '/today'],
+] as const)('%s', (_name, pack, profile, route) => {
+  expect(nextRoute({ status: 'signedIn', profile }, seen, pack)).toBe(route);
+});
+
+// What to follow is asked once, after the terms and before anything that depends on the answer.
+const accepted = { ...pending, adultConfirmedAt: done, boundaryAcceptedAt: done };
+test.each([
+  ['the choice comes after the terms, before the AI question', migraine, { ...accepted, followingChosenAt: null }, '/welcome/follow'],
+  ['the terms still come first', migraine, { ...pending, followingChosenAt: null }, '/welcome/boundary'],
+  ['the choice is asked whatever the default follows', brainHealth, { ...accepted, followingChosenAt: null }, '/welcome/follow'],
+  ['migraine chosen: the AI question is next', migraine, accepted, '/welcome/ai-consent'],
+  ['migraine chosen and the AI answered: its first setup step', migraine, { ...consented, onboardingCompletedAt: null }, '/welcome/triggers'],
+  ['brain health chosen: no AI question and no setup step, so Today', brainHealth, accepted, '/today'],
+  ['both chosen: the AI question, as the companion is followed', followedPack(['migraine', 'brain_health']) ?? NOTHING_FOLLOWED, accepted, '/welcome/ai-consent'],
+  ['both chosen and the AI answered: migraine\'s first setup step', followedPack(['migraine', 'brain_health']) ?? NOTHING_FOLLOWED, { ...consented, onboardingCompletedAt: null }, '/welcome/triggers'],
+  // An account from before the choice existed never chose, and is never taken out of Today to do it.
+  ['an onboarded user who never chose stays on Today', migraine, { ...onboarded, followingChosenAt: null }, '/today'],
 ] as const)('%s', (_name, pack, profile, route) => {
   expect(nextRoute({ status: 'signedIn', profile }, seen, pack)).toBe(route);
 });

@@ -131,3 +131,19 @@ test('migraine is served as before', async () => {
   for (const body of w.sonnetBodies) expect(body.tools).toEqual(companionTools(migraine));
   expect(logged.at(-1)).toMatchObject({ outcome: 'answered', rounds: '1', guard_source: 'jev' });
 });
+
+// The second registered condition, through the registry itself.
+test('following brain health alone has no companion: 403 ai_off, and the text goes to no provider', async () => {
+  const w = world(['brain_health']);
+  expect(await ask(w.deps)).toEqual({ status: 403, body: { error: 'ai_off' } });
+  expect(providersCalled(w.calls)).toEqual([]);
+});
+
+test('following migraine and brain health is served as migraine is, with the same tool list byte for byte', async () => {
+  const w = world(['brain_health', 'migraine']);
+  const result = await ask(w.deps);
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({ reply: 'Your cabinet has one medication.', guard: 'ok', redFlags: [] });
+  expect(w.sonnetBodies).toHaveLength(2);
+  for (const body of w.sonnetBodies) expect(JSON.stringify(body.tools)).toBe(JSON.stringify(companionTools(migraine)));
+});

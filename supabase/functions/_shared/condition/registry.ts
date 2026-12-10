@@ -1,14 +1,21 @@
 // The conditions Nimbo knows. An unknown id is an error: no path falls back to a default condition.
+import { brainHealth } from './brainHealth.ts';
 import { migraine } from './migraine.ts';
-import type { ConditionModules, ConditionPack, ModuleName, PackWith } from './types.ts';
+import type { ConditionModules, ConditionPack, ModuleName, PackWith, RedFlagKey } from './types.ts';
 
 /** What a profile cached before `profiles.following` existed follows: the one condition there was. */
 export const FOLLOWED_BEFORE_CHOICE: readonly string[] = Object.freeze(['migraine']);
 
 // A null prototype, so an inherited name such as `toString` is not a condition.
 export const conditions: Readonly<Record<string, ConditionPack>> = Object.freeze(
-  Object.assign(Object.create(null) as Record<string, ConditionPack>, { migraine }),
+  Object.assign(Object.create(null) as Record<string, ConditionPack>, { migraine, brain_health: brainHealth }),
 );
+
+/** The registered ids, in the registry's order: what a person can choose from. */
+export const CONDITION_IDS: readonly string[] = Object.freeze(Object.keys(conditions));
+
+/** Every red flag a registered condition can raise: what a companion reply may carry. */
+export const RED_FLAG_KEYS: readonly RedFlagKey[] = Object.freeze(Object.values(conditions).flatMap((pack) => pack.redFlags.map((flag) => flag.key)));
 
 export class UnknownConditionError extends Error {
   readonly conditionId: string;
@@ -29,6 +36,7 @@ export function packFor(id: string): ConditionPack {
 export const NOTHING_FOLLOWED: ConditionPack = Object.freeze({
   id: 'nothing',
   dayStartHour: 0,
+  familyKey: null,
   redFlags: Object.freeze([]),
   push: Object.freeze({ sameCauseHours: 0, perRunMax: 0 }),
   modules: Object.freeze({}),
@@ -50,6 +58,11 @@ export function composePacks(packs: readonly ConditionPack[]): ConditionPack {
   });
 }
 
+/** The registered packs among `following`, one by one, in the registry's order; an id this code does not know is left out. */
+export function followedPacks(following: readonly string[]): readonly ConditionPack[] {
+  return Object.values(conditions).filter((pack) => following.includes(pack.id));
+}
+
 // Kept per set, so the same choice is the same object: a hook's dependency and the companion's tool list stay stable.
 const composed = new Map<string, ConditionPack>();
 
@@ -58,7 +71,7 @@ const composed = new Map<string, ConditionPack>();
  * a composed one for several. An id this code does not know is left out; null when none is known, never a default.
  */
 export function followedPack(following: readonly string[]): ConditionPack | null {
-  const packs = Object.values(conditions).filter((pack) => following.includes(pack.id));
+  const packs = followedPacks(following);
   if (packs.length === 0) return null;
   const key = packs.map((pack) => pack.id).join('+');
   const pack = composed.get(key) ?? composePacks(packs);
@@ -89,6 +102,7 @@ export const MODULE_NEEDS = Object.freeze({
   episodes: Object.freeze([] as const),
   cabinet: Object.freeze([] as const),
   checkin: Object.freeze([] as const),
+  habits: Object.freeze([] as const),
   overuse: Object.freeze(['cabinet'] as const),
   insights: Object.freeze(['episodes', 'checkin'] as const),
   // `computeSignals` runs every rule together, and reads the insights' window as its history.

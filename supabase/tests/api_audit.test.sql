@@ -158,8 +158,8 @@ select throws_ok(
 
 reset role;
 
--- 27. The four RPCs above are every client-executable function with a jsonb argument; a new one fails here until its
--- check_keys call is pinned above.
+-- 27. The four RPCs above and save_habit_day (its unknown key is refused in habits.test.sql) are every client-executable
+-- function with a jsonb argument; a new one fails here until its check_keys call is pinned above.
 select set_eq(
   $$
     select p.proname::text
@@ -169,8 +169,8 @@ select set_eq(
       and 'jsonb'::regtype::oid = any (p.proargtypes::oid[])
       and has_function_privilege('authenticated', p.oid, 'execute')
   $$,
-  $$ values ('log_episode'), ('update_episode'), ('save_medication'), ('save_checkin') $$,
-  'BOPLA: the client RPCs with a jsonb argument are exactly the four whose key lists are pinned'
+  $$ values ('log_episode'), ('update_episode'), ('save_medication'), ('save_checkin'), ('save_habit_day') $$,
+  'BOPLA: the client RPCs with a jsonb argument are exactly the five whose key lists are pinned'
 );
 
 -- 28. A client updates only the profile's settings columns: no consent stamp, version, onboarding stamp or user id.
@@ -182,9 +182,10 @@ select set_eq(
   $$,
   $$
     values ('language'), ('timezone'), ('theme'), ('reduce_motion'), ('notify_start'), ('notify_end'), ('notify_daily_cap'),
-      ('lock_screen_detail'), ('coarse_lat'), ('coarse_lon'), ('known_triggers'), ('priority'), ('track_period')
+      ('lock_screen_detail'), ('coarse_lat'), ('coarse_lon'), ('known_triggers'), ('priority'), ('track_period'),
+      ('following'), ('family_history')
   $$,
-  'BOPLA: authenticated may update exactly the thirteen profile settings columns'
+  'BOPLA: authenticated may update exactly the fifteen profile settings columns'
 );
 -- 29. No other column grant lets a client write anywhere.
 select is_empty(
@@ -205,7 +206,7 @@ select set_eq(
   $$,
   $$
     values ('profiles SELECT'), ('episodes SELECT'), ('medications SELECT'), ('doses SELECT'), ('checkins SELECT'),
-      ('agent_notes SELECT'), ('entitlements SELECT'), ('signals SELECT'), ('consent_texts SELECT'), ('consent_events SELECT'),
+      ('habit_days SELECT'), ('agent_notes SELECT'), ('entitlements SELECT'), ('signals SELECT'), ('consent_texts SELECT'), ('consent_events SELECT'),
       ('push_tokens DELETE')
   $$,
   'BOPLA: authenticated holds only these table grants'
@@ -278,7 +279,7 @@ select set_eq(
   $$,
   $$
     values ('keep_alive'), ('catalog_keys'), ('is_catalog_subset'), ('log_episode'), ('update_episode'), ('end_episode'),
-      ('delete_episode'), ('save_medication'), ('log_dose'), ('delete_dose'), ('save_checkin'), ('complete_onboarding'),
+      ('delete_episode'), ('save_medication'), ('log_dose'), ('delete_dose'), ('save_checkin'), ('save_habit_day'), ('complete_onboarding'),
       ('has_premium'), ('set_dose_helped'), ('save_agent_note'), ('delete_agent_note'), ('record_inputs'),
       ('register_push_token'), ('accept_terms'), ('set_ai_consent')
   $$,

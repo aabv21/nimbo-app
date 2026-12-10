@@ -66,6 +66,8 @@ const PROFILE: Profile = {
   termsVersion: '2026-12-01',
   aiConsentVersion: null,
   following: ['migraine'],
+  followingChosenAt: '2026-11-21T10:00:00Z',
+  familyHistory: {},
 };
 
 function wrapper({ children }: { children: ReactNode }) {

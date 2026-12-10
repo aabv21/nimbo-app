@@ -1,24 +1,11 @@
-import type { CatalogItem, CatalogName, ConditionPack, Locale, RedFlag, RedFlagKey } from './types.ts';
+import { flag } from './redFlags.ts';
+import type { CatalogItem, CatalogName, ConditionPack, RedFlag } from './types.ts';
 
 // Every list is frozen so app code cannot mutate the shared pack.
 function items(catalog: CatalogName, keys: readonly string[]): readonly CatalogItem[] {
   return Object.freeze(
     keys.map((key) => Object.freeze({ key, labelKey: `condition.${catalog}.${key}` })),
   );
-}
-
-type Phrases = Readonly<Record<Locale, readonly string[]>>;
-
-function frozen(phrases: Phrases): Phrases {
-  return Object.freeze({
-    en: Object.freeze([...phrases.en]),
-    es: Object.freeze([...phrases.es]),
-    pt: Object.freeze([...phrases.pt]),
-  });
-}
-
-function flag(key: RedFlagKey, whyKey: string, question: string, keywords: Phrases, allOf: readonly Phrases[] = []): RedFlag {
-  return Object.freeze({ key, whyKey, question, keywords: frozen(keywords), allOf: Object.freeze(allOf.map(frozen)) });
 }
 
 // "Can't feel my/the" only with a body part after it: "I can't feel the pain anymore" is relief, not numbness.
@@ -175,6 +162,7 @@ const LIMITS = Object.freeze({ longEpisodeHours: 12, statusHours: 72, auraMinute
 export const migraine: ConditionPack = Object.freeze({
   id: 'migraine',
   dayStartHour: 4,
+  familyKey: 'migraine',
   redFlags,
   push: Object.freeze({ sameCauseHours: 24, perRunMax: 1 }),
   modules: Object.freeze({

@@ -13,15 +13,18 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   `FollowedProvider`, and guards the route groups with `Stack.Protected` from `nextRoute`; while the answer is `/loading` it
   shows a loading view instead (Try again and Sign out once signed in). Every root screen goes through one helper that
   also guards it with `routeAllowed`, so a screen the condition's modules do not open renders a replace to the landing
-  route instead of itself ([Condition pack and what is followed](#condition-pack-and-what-is-followed-srccondition)). `index.tsx` forwards the landing route to the allowed screen.
+  route instead of itself ([Condition pack and what is followed](#condition-pack-and-what-is-followed-srccondition)). It mounts `ReminderSync` only while something followed has the cabinet and `PushSync` only while something followed has the signals. `index.tsx` forwards the landing route to the allowed screen.
 - `(auth)/`: `intro` (the three value screens a signed-out phone opens on once; every way out marks it seen),
   `sign-in`, `sign-up`, `confirm-email` (the 6-digit code, with resend) and `reset`.
 - `welcome/`: `boundary` (adult confirmation, the not-a-medical-device boundary and, apart under its own header, the
   health-data consent; the policy link; `accept_terms` with this build's version and the UI language; a line saying the
   terms changed when a version is already stored, and then also an emergency call row, since no other screen opens until
-  the newer terms are accepted) and `ai-consent` (the processors, the US transfer, the policy's AI
+  the newer terms are accepted), `follow` (what to follow, asked once after the terms: one row per registered
+  condition through `ConditionChoices`, the account's own ticked, and Continue, disabled with nothing chosen, saving the
+  choice through `useFollowing`; the gate moves on when the saved choice comes back with the server's stamp, and a
+  failed save shows an error and leaves the choice unmade) and `ai-consent` (the processors, the US transfer, the policy's AI
   section; `set_ai_consent` with the version and language; the "updated" line when a version is already stored), each
-  registered only while it is the one due (the boundary also again for a newer terms text), then, together, the setup steps the followed modules bring (`setupSteps`; migraine brings the five below):
+  registered only while it is the one due (the boundary also again for a newer terms text), then, together, the setup steps the followed modules bring (`setupSteps`; migraine brings the five below, brain health none):
   `triggers` (pack trigger chips, `knownTriggers` in the order picked), `priority` (one of four, orders Today),
   `medications` (rows and Add, through the cabinet form), `notifications` (where a push travels, the lock-screen choice, the
   permission, and the hours and daily cap shown read-only) and `location` (an optional rough area). `useSetupStep` (`src/onboarding/`) gives each one its progress and its way on; the last one due finishes onboarding through the outbox's `complete_onboarding`. No
@@ -32,12 +35,18 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   says the AI is paused with the same button, and Profile keeps the switch on (so turning it off still withdraws) with a
   paused notice.
   `profile` holds language, appearance, reduce motion, the period question's opt-in (`trackPeriod`), the
-  lock-screen detail, the medicine cabinet row, the AI switch (turning it on shows what is sent, the US transfer and the policy link), "Your data" ("What I know about you", "Export my data"
+  medicine cabinet row, "What I follow" (`FollowSetting`), "About me" (`FamilyHistory`), the notification settings with the
+  lock-screen detail, the AI switch (turning it on shows what is sent, the US transfer and the policy link; for someone who
+  never answered the AI question, because they followed nothing with the companion at setup, it shows all the consent
+  screen says, what is never sent included), "Your data" ("What I know about you", "Export my data"
   and the privacy policy, opened in the browser in the UI language), sign-out, which asks first while
   `useSyncState()` counts records not uploaded (pending or failed) and says they stay on this phone, and, set apart at
-  the end in the danger colour, "Delete my account". The cabinet row shows only where the `cabinet` route opens, and the
-  AI switch and "What I know about you" only for a condition with the companion module.
-- `urgent-care.tsx`: the urgent-care screen for a red-flag hit ([Red flags](#red-flags-srcredflags-srcappurgent-caretsx)), registered with
+  the end in the danger colour, "Delete my account". The cabinet row shows only where the `cabinet` route opens, the
+  period switch only with the check-in module, the notification settings only with the signals or the cabinet, and the
+  AI switch and "What I know about you" only for a condition with the companion module
+  ([Profile](#profile-srcprofile)).
+- `urgent-care.tsx`: the urgent-care screen for a red-flag hit, which also opens to read, with no hit, from the habits
+  week ([Red flags](#red-flags-srcredflags-srcappurgent-caretsx)), registered with
   the tabs as a full-screen modal with no animation and no swipe to dismiss.
 - `crisis.tsx`: crisis mode for the attack in `?id=` ([Attacks and crisis mode](#attacks-and-crisis-mode-srcepisodes-srccrisis-srcappcrisistsx)),
   registered with the tabs as a transparent modal with no native animation. The root layout also mounts
@@ -46,6 +55,9 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   registered with the tabs and owned by the companion module, so it opens only for a condition that declares the
   companion. The root layout also mounts the language sync (`useLanguageSync`) while the tabs are the
   allowed target, keyed by account.
+- `evidence.tsx`: "What the evidence says" ([Habits and the evidence page](#habits-and-the-evidence-page-srchabits-srcappevidencetsx)),
+  registered with the tabs and owned by the habits module, so it opens only for someone who follows a condition that
+  declares it.
 - `ai-consent.tsx`: the AI consent screen again, registered only while an onboarded user's AI answer predates this
   build's text (its own `Stack.Protected`), opened from the paused prompts on the Companion tab, Today and Profile; no
   setup progress, and an answer leaves for the chat (yes) or Today (no) before the patch unregisters the route.
@@ -145,7 +157,7 @@ The chat stays on the phone and is not in the export.
 - `currentUser.ts`: `currentUserId()`, the account `AuthProvider` last reported, for work that settles after its screen
   has gone (a late companion answer checks it is still for the signed-in user). It is seeded from the stored session
   when the provider mounts, so a cold start does not read null until the first auth event.
-- `gate.ts`: `nextRoute`, the pure gate, re-consent included.
+- `gate.ts`: `nextRoute`, the pure gate, re-consent and the choice of what to follow included.
 - `authService.ts` re-exports the whole auth surface; `emailAuth.ts` (sign up, sign in, code confirm,
   resend, reset, sign out, and `signOutLocally` for after a deletion) has no native imports so the integration tests can load it;
   `socialAuth.ts` (Apple and Google ID-token sign-in, with `nonce.ts`) is the native part.
@@ -162,13 +174,39 @@ The chat stays on the phone and is not in the export.
   language newer than the build read as Automatic or the phone's language) and calls the two consent
   RPCs with this build's version and the caller's locale (`acceptTerms(locale)`, `setAiConsent(enabled, locale)`); it never touches the cache itself. It also defines the cache format, `readCachedProfileSync`
   and `writeCachedProfile` (key `profile.<userId>`), which only `AuthProvider` calls. Calls return a
-  `RequestResult`.
+  `RequestResult`. The profile carries `following`, `followingChosenAt` (set by the server at the first choice, null
+  until the choice screen is answered) and `familyHistory` (the family answers by a condition's `familyKey`, each
+  `yes`, `no` or `unsure`); `following` and `familyHistory` are editable through `updateProfile`. A profile cached
+  before the choice and the family question existed reads as not chosen and not answered, and a family answer this
+  build cannot read is left out rather than refusing the profile.
 - `useProfileChange.ts`: applies a preference at once, saves it, and puts it back on failure; an older
   answer never undoes a newer value.
 - `useTimezoneSync.ts`: keeps the profile's time zone on the phone's; a zone the server refuses (`22023`, not an IANA name) is not sent again until the device zone changes.
 - `useLanguageSync.ts`: keeps `profile.language` on the language the phone shows, on mount and on resume, with one save
   in flight at a time; on a device with no stored language preference it first adopts the profile's language, once
   ([Design decisions](architecture.md#design-decisions)).
+- `useFollowing.ts`: `useFollowing()` gives what the account follows and `save(selected, also?)`, the one writer of
+  `following` on the phone. `nextFollowing` keeps the selected ids in the registry's order and every id this build does
+  not know as it was, so a newer build's choice survives. `save` writes through `updateProfile` (`also` carries what
+  must change in the same write, the approximate area), then patches `following` and the server's `followingChosenAt`
+  into the profile; it resolves false, with `failed` set, when nothing was saved.
+- `ConditionChoices.tsx`: one checkbox row per id in `CONDITION_IDS`, with the condition's name and what following it
+  gives (`condition.name.<id>`, `condition.about.<id>`; the Maestro ids `follow-<id>`). The choice screen and Profile
+  share it, and the caller decides whether a tap stands.
+- `FollowSetting.tsx`: Profile's "What I follow". At least one condition stays on (`profile.follow.one`). Adding one, or
+  turning off one that brings no reminders, warnings or AI, saves at once. Turning off a condition with the cabinet,
+  the signals or the companion first shows what stops, and is blocked while an attack of that condition is open
+  (`profile.follow.blocked`). Confirming withdraws the AI consent first (`setAiConsent(false, …)`, only when the AI is
+  on), then makes one write that removes the condition and, when it had the signals, erases the approximate area; the
+  reminders go when the root layout unmounts `ReminderSync`. A failed withdrawal changes nothing
+  (`profile.follow.off.failed`), and a failed write leaves the condition on, with the AI already off when it was
+  withdrawn (`profile.follow.off.partial`). The records are kept.
+- `FamilyHistory.tsx`: Profile's "About me". One optional question per followed condition that has a `familyKey`
+  (`family.q.<key>`), answered yes, no or "I don't know" and saved through Profile's own `useProfileChange`, with
+  "Clear my answer" once answered. It renders nothing when no followed condition asks, and Profile then shows no
+  "About me" section. No calculation, card or warning
+  reads the answers, and they are never sent to the companion
+  ([`architecture.md`](architecture.md#habits-and-the-evidence-page)).
 - `tabs.ts`: `visibleTabs(profile, pack)`, the tabs for the AI answer and the pack in view: the AI off drops
   Companion, then `tabsFor` drops each tab whose module the condition leaves out.
 - `NotificationSettings.tsx`: Profile → Notifications. While the permission isn't granted, "Allow notifications"
@@ -202,7 +240,7 @@ and [`api.md`](api.md#push-claim).
   ones that fail. `resumePushClaim` asks for a new code only 10 minutes after the last start (`CLAIM_RESTART_MS`), and
   always with the claim's own nonce, since the server may keep the earlier start; `confirmPushClaim` confirms a code only
   with that nonce.
-- `PushSync.tsx`: mounted for an onboarded user; flushes the pending list, then registers when the permission is already
+- `PushSync.tsx`: mounted for an onboarded user who follows something with the signals; flushes the pending list, then registers when the permission is already
   granted (it never asks).
 - `PushClaimSync.tsx`: resumes a pending claim and confirms it when its data-only code push arrives (foreground only).
 - `PushTapSync.tsx`: a tap on a push opens Today when `data.url` is `/today`, and nothing otherwise.
@@ -246,7 +284,7 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
   `TextField`, `TextLink` (`role="link"` when it opens a web page), `Notice` (`info`, `warning` or `danger`), `ChoiceGroup`, `SwitchRow`, `CheckRow`, `CodeBoxes`, `BackButton`, `TabBar`
   (the floating Liquid Glass bar; its labels grow to 1.5× and shrink to fit one line, and `useTabBarInset()` reads its measured height) and `TabScene` (a tab's entrance when it gains focus). Components read
   colours only from `useTheme()` and durations only from `useMotion()`. `Button` and `SwitchRow` pass an optional
-  `testID` through for the Maestro flows.
+  `testID` through for the Maestro flows, and a `ChoiceGroup` choice can carry one.
 - `useSheetMotion.ts`: the motion of a bottom sheet that draws its own scrim (the check-in and History's filters):
   a spring slide in Day, a fade with an 8 pt rise in Dim, a cross-fade with reduced motion.
 - `Button`, `TextLink`, `CheckRow`, `CodeBoxes` and `BackButton` take an optional `testID`: a stable English id
@@ -271,12 +309,15 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
 Health data is local-first: a screen writes the phone's copy and queues the RPC call in one SQLite
 transaction, shows the change at once, and the outbox sends it when it can.
 
-- `local/db.ts`: `localDb()` opens `nimbo.db` on first use and migrates it by `PRAGMA user_version`, now 3: version 1
+- `local/db.ts`: `localDb()` opens `nimbo.db` on first use and migrates it by `PRAGMA user_version`, now 4: version 1
   (`SCHEMA_V1`) creates the mirror tables `episodes`, `medications`, `doses` and `checkins`, with the server's columns
   (arrays as JSON text, booleans as 0 or 1), each row with its `user_id` and a `dirty` flag, and the `outbox`; version 2
   (`SCHEMA_V2`) adds the debrief columns (`episodes.helped`, `did_not_help` as JSON text defaulting to `'[]'`,
   `debriefed_at`, and `doses.helped` as 0, 1 or null) and the `chat_messages` table; version 3 adds
-  `chat_messages.input` (`text` or `voice`, `text` for older rows). Every step a phone is missing runs in
+  `chat_messages.input` (`text` or `voice`, `text` for older rows); version 4 (`SCHEMA_V4`) creates the mirror table
+  `habit_days`, one row per local date as `checkins`. `DATE_KEY_PREFIX` names the mirror tables keyed by
+  `(user_id, local_date)` with the prefix of their outbox record key (`checkin:`, `habit:`), and `isDateKeyed` tells
+  them apart, so the purge, the outbox and the pull treat both alike. Every step a phone is missing runs in
   one transaction, so a version 1 phone keeps its rows and its unsent outbox. A shipped step is frozen; a change is a new one.
   `notifyChanged(tables)` tells readers a committed write changed those tables. `purgeUser(userId)`
   deletes a user's mirror rows except those still waiting to be sent (dirty, or with an unsent or failed
@@ -289,14 +330,15 @@ transaction, shows the change at once, and the outbox sends it when it can.
   `read` is a new function). Every read filters by the user id, so two accounts on one phone never see
   each other's rows.
 - `outbox/outbox.ts`: `enqueue(userId, kind, args)` is called inside the mirror write's transaction. It
-  queues the call for one of the nine tracking RPCs (`log_episode`, `update_episode`, `end_episode`,
-  `delete_episode`, `save_medication`, `log_dose`, `delete_dose`, `set_dose_helped`, `save_checkin`) and marks the row
+  queues the call for one of the ten tracking RPCs (`log_episode`, `update_episode`, `end_episode`,
+  `delete_episode`, `save_medication`, `log_dose`, `delete_dose`, `set_dose_helped`, `save_checkin`, `save_habit_day`)
+  and marks the row
   dirty (`set_dose_helped` marks the dose). The chat is never queued. The
-  row stays dirty while any operation with its record key (the `p_id`, or `checkin:<local_date>`) is unsent,
+  row stays dirty while any operation with its record key (the `p_id`, `checkin:<local_date>` or `habit:<local_date>`) is unsent,
   failed ones included. `listOutbox(userId)` returns that user's operations in order, and `resetFailed(userId)`
   puts them all back in line, due now, with fresh attempts. `clearOutbox(userId)` drops them all and marks their rows
   clean, only for a deleted account.
-- The tenth kind, `complete_onboarding` (args `{}`, record key `profile:onboarding`, no mirror row), finishes
+- The eleventh kind, `complete_onboarding` (args `{}`, record key `profile:onboarding`, no mirror row), finishes
   onboarding. It is queued rather than called so that a user who left setup unfinished can still reach Today, and
   crisis mode, offline: `completeOnboarding(userId)` queues it and returns the stamp the screen shows through
   `patchProfile`, and the gate opens Today at once. The RPC is idempotent (`coalesce`), so a replay is harmless.
@@ -317,7 +359,8 @@ transaction, shows the change at once, and the outbox sends it when it can.
 - `outbox/errors.ts`: `classifyRpcError`. No response (status 0, flagged `noResponse`) and 401 are retryable. The codes
   `22023`, `23514`, `23502`, `22P02`, `22001`, `22003`, `P0002` and `42501` are permanent, checked before
   the status because PostgREST answers `P0002` with a 500. Any other error is retried.
-- `sync/pull.ts`: `pullAll(userId)` reads every row of the user, table by table, with an explicit column
+- `sync/pull.ts`: `pullAll(userId)` reads every row of the user, table by table (`episodes`, `medications`, `doses`,
+  `checkins`, `habit_days`), with an explicit column
   list (`PULL_COLUMNS`, the debrief columns included), paged at the API's 1000-row limit. It then writes them in one transaction, skipping dirty rows
   and rows with an unsent operation (so a local delete is not undone), deleting clean rows the server
   no longer has, and never touching another user's rows.
@@ -341,8 +384,10 @@ transaction, shows the change at once, and the outbox sends it when it can.
 How conditions, packs and modules fit together, and how to add one, is in
 [`architecture.md`](architecture.md#conditions-and-modules). This folder is the phone's side of it.
 
-- `index.ts` re-exports `supabase/functions/_shared/condition/`: the registry (`conditions`, `packFor`, `followedPack`,
-  `composePacks`, `NOTHING_FOLLOWED`, `FOLLOWED_BEFORE_CHOICE`, `UnknownConditionError`, `hasModules`, `requireModules`,
+- `index.ts` re-exports `supabase/functions/_shared/condition/`: the registry (`conditions`, `CONDITION_IDS`, `packFor`,
+  `followedPack`, `followedPacks`,
+  `composePacks`, `NOTHING_FOLLOWED`, `FOLLOWED_BEFORE_CHOICE`, `RED_FLAG_KEYS`, `UnknownConditionError`, `hasModules`,
+  `requireModules`,
   `packsWith`, `MODULE_NEEDS`), the pack
   types (`ConditionPack`, each module's settings type, `PackWith`), `matchRedFlags`, `matchRedFlagsAnyLocale`,
   `normalizeText`, `emergencyNumber`, the dose-day maths `doseDaysForMonth`, `localDateIn` and `daysLeftInMonth`,
@@ -352,11 +397,15 @@ How conditions, packs and modules fit together, and how to add one, is in
   answered; only entries that helped at least once, ordered by ratio, then by how often they helped, then by key, each with
   the attacks behind it (`episodeIds`) as evidence.
 - `FollowedProvider.tsx`: `FollowedProvider`, mounted by the root layout between `ThemeProvider` and the gated stack,
-  puts `followedPack(profile.following)` in view, or `NOTHING_FOLLOWED` signed out or with nothing this build knows. It
+  puts `followedPack(profile.following)` in view, or `NOTHING_FOLLOWED` signed out or with nothing this build knows,
+  together with `followedPacks(profile.following)`, the followed packs one by one (the same list for the same ids, so
+  a refetched profile does not change it). It
   is the phone's one way from an account to a pack.
-- `ConditionProvider.tsx`: `ConditionProvider`, which takes the pack as a prop (a test passes a fixture), and the hooks:
-  `useCondition()` returns the pack in view and throws outside a provider, and `useModule(name)` that module's settings,
-  or `null` when nothing followed declares it.
+- `ConditionProvider.tsx`: `ConditionProvider`, which takes the pack as a prop (a test passes a fixture) and, optionally,
+  the `followed` packs it is made of (left out, the pack stands alone), and the hooks:
+  `useCondition()` returns the pack in view and throws outside a provider, `useModule(name)` that module's settings,
+  or `null` when nothing followed declares it, and `useFollowed()` each followed condition's own pack, in the
+  registry's order.
 - `modules.ts`: the module manifest, `MANIFEST`, one row per module with its tabs, its routes (a root screen's name, its
   first path segment), its Today sections and its setup steps, and the functions that read it: `tabsFor(pack, tabs)`,
   `routeAllowed(pack, firstSegment)`, `sectionsFor(pack, sections)` and `setupSteps(pack)`, which keeps `SETUP_ORDER`. Each drops what belongs to a module the pack
@@ -370,11 +419,13 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | Reader | Module | Without it |
 |---|---|---|
 | `visibleTabs` (`src/profile/tabs.ts`) | `episodes`, `companion` | No History tab; no Companion tab |
-| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion` | `crisis`, `episode/…`, `cabinet/…`, `checkin` and `memory` render a replace to the landing route, which lands on Today |
-| `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin` | No signals, medication or check-in section |
-| `(tabs)/today.tsx` | `episodes`, `companion` | Without `episodes`: no status line, Start an attack, attack card, "is it over?" question or companion note. Without `companion`: no AI-off or paused card, no Reply on the note, and a debrief row opens the episode editor |
+| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory` and `evidence` render a replace to the landing route, which lands on Today |
+| The root layout (`src/app/_layout.tsx`) | `cabinet`, `signals` | Without `cabinet`: no `ReminderSync`, so no reminder is scheduled and any left are cancelled. Without `signals`: no `PushSync`, so no push token is registered |
+| `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin`, `habits` | No signals, medication or check-in section; no habits entry or week |
+| `(tabs)/today.tsx` | `episodes`, `companion`, `habits` | Without `episodes`: no status line, Start an attack, attack card, "is it over?" question or companion note. Without `companion`: no AI-off or paused card, no Reply on the note, and a debrief row opens the episode editor. Without `habits`: no habits entry or week. Following several, the status line, the note and the AI cards follow the selected condition (`useTodayView`) |
 | `(tabs)/companion.tsx` | the `crisis` route | No attack button (the tab itself shows only with the companion, which needs every module) |
-| `(tabs)/profile.tsx` | the `cabinet` route, `companion` | No medicine cabinet row; no AI section (its title and switch) and no "What I know about you" row |
+| `(tabs)/profile.tsx` | the `cabinet` route, `companion`, `checkin`, `signals` or `cabinet` | No medicine cabinet row; no AI section (its title and switch) and no "What I know about you" row; no period switch; no notification settings with neither the signals nor the cabinet |
+| `(tabs)/profile.tsx`, `FamilyHistory` (`src/profile/`), `evidence.tsx` | each followed pack's `familyKey` (`useFollowed`) | No "About me" section when no followed condition asks, and no question for one that asks none; the evidence page's family part stays last |
 | `useLongAttackWatch` (`src/episodes/`) | `episodes` | No watch, so no long-attack urgent care |
 | `useTodaySignals` (`src/signals/`) | `signals` and every module it reads | No rows, and no pressure row fetched |
 | `useMedicationMonth` (`src/today/MedicationSummary.tsx`) | `overuse` with `cabinet` | An empty month |
@@ -525,8 +576,9 @@ Dictation and spoken replies, copied from the Dressing Room demo's pattern and c
 
 ## Red flags (`src/redflags/`, `src/app/urgent-care.tsx`)
 
-The pack lists seven red flags (`redFlags`): `thunderclap`, `weakness`, `fever_stiff_neck`,
-`head_injury`, `pregnancy`, `long_aura` and `long_attack`. Each has the message key of its "why"
+A pack lists its red flags (`redFlags`). Migraine's are seven: `thunderclap`, `weakness`, `fever_stiff_neck`,
+`head_injury`, `pregnancy`, `long_aura` and `long_attack`; brain health's are two, `stroke` and `sudden_confusion`;
+someone who follows both has all nine in view. Each has the message key of its "why"
 line, a yes/no question for a model screen, and whole-phrase keywords per language; `long_attack` has
 none, because it is raised from an open episode's length. A flag can also list `allOf` term groups
 that raise it only together: `fever_stiff_neck` needs a fever term and a neck-stiffness or
@@ -534,7 +586,8 @@ severe-headache term, because either alone is common in an ordinary attack. `mat
 normalizes the text and each keyword the same way (lower case, accents folded, anything but letters
 and digits as one space) and returns the hits in pack order. `matchRedFlagsAnyLocale(text, pack)` does
 the same over the en, es and pt lists at once (an `allOf` group counts with a phrase from any language). The fixtures in `calibration/` are the messages it must
-catch, and the ordinary attack descriptions it must not, under each locale and under the union.
+catch, and the ordinary attack descriptions (and, for brain health, the ordinary habit talk) it must not, under each
+locale and under the union.
 
 - `src/redflags/useRedFlagCheck.ts`: `useRedFlagCheck()` gives `(text, source) => boolean`. It matches all
   three languages whatever the app's language, since people write in the language they think in and a
@@ -542,7 +595,8 @@ catch, and the ordinary attack descriptions it must not, under each locale and u
   characters at most); `excerptOf` is exported so a red flag the companion function finds shows the same excerpt.
 - `src/redflags/urgentCare.ts`: `showUrgentCare(request)` keeps the request in memory and pushes
   `/urgent-care`, so no health text travels in a route param; `currentUrgentCare()` reads it back and
-  `clearUrgentCare()` drops it. The screen reads it once and clears it when it unmounts, and
+  `clearUrgentCare()` drops it. `showUrgentInfo()` opens the same screen to read, with no request, and
+  `urgentInfoRequested()` says so while no request is waiting, since a hit always wins. The screen reads it once and clears it when it unmounts, and
   `AuthProvider` clears it on sign-out and on an account switch, so a message never outlives the
   screen or the session.
 - `src/redflags/EmergencyCall.tsx`: the call button (`CallButton`, danger fill, 56 pt), `dial` and `phoneRegion`, and
@@ -553,7 +607,12 @@ catch, and the ordinary attack descriptions it must not, under each locale and u
   under it. A region with no number gets "call your local emergency number" and a button that opens
   the dialer empty. A duration hit also offers "It already ended: fix the time" (the episode editor).
   "I'm safe, continue" fades out and goes back. It fades in over 150 ms in every theme, with a warning
-  haptic; the call button never pulses.
+  haptic; the call button never pulses. Opened to read through `showUrgentInfo` (the habits week's "When to get urgent
+  help"), it informs: the title is `redflag.info.title`, the red flags of the pack in view that have a phrase are
+  listed with their why lines under `redflag.info.intro` (`long_attack`, raised only by an attack's length, is left
+  out), the company line gives way to `redflag.info.selfharm`, the call button is the same, the last
+  button reads Close, and there is no "what was found" block and no haptic. Opened by neither, as a deep link does, it
+  is still the alarm with the call.
 
 `emergencyNumber(region)` takes the phone's region (`getLocales()[0].regionCode`) and returns the
 medical emergency number, or `null`; the numbers, their official sources and the regions left out are in
@@ -649,13 +708,15 @@ Medications and doses live in the local mirrors and reach the server through the
 
 - `checkin/checkinStore.ts`: `saveCheckin(userId, localDate, fields)` merges only the keys given into the day's mirror row
   and queues one `save_checkin` with those keys, in one transaction (`saveCheckinTx` is the same inside a caller's). A date the server would refuse (before 2000, more than
-  a day past the UTC date, not a real day) is a `RangeError` before anything is written. `useCheckin`, `isCheckinDone` (sleep
+  a day past the UTC date, not a real day) is a `RangeError` before anything is written (`checkedDate`, which the habit store
+  shares). `useCheckin`, `isCheckinDone` (sleep
   band and stress both set) and `useCheckinDates` (local dates with a check-in, inclusive) feed Today and History;
   `useCheckins(userId, from, to)` (the rows, oldest first, inclusive) feeds the insights.
 - `checkin/CheckinCard.tsx`: Today's two questions. The sleep tap saves nothing; the second answer, in either order, saves
   both with a success haptic and the card turns into the done line, with Change (reopens the questions with the saved answers
   marked) and More details (opens `/checkin`); `headingRef` gives Today its heading for a screen reader's focus.
-  `checkin/Chip.tsx` is the 48 pt answer chip.
+  `checkin/Chip.tsx` is the 48 pt answer chip. The habits entry reuses the card's `Question` and the `Chip`, both of
+  which pass an optional `testID` through.
 - `app/checkin.tsx`: the full check-in (sleep, its quality, stress, five optional facts, and the period question only when
   `profile.trackPeriod`). It is a transparent modal that draws its own scrim and bottom sheet with a grip: in Day the sheet
   slides up on a spring, in Dim and reduced motion it fades (Dim with an 8 pt rise). Tapping the scrim closes it. Save sends
@@ -667,11 +728,12 @@ Medications and doses live in the local mirrors and reach the server through the
   the neutral line, or the medication's name only with the lock-screen detail on; `data` is empty. The Android channel is
   default importance with private lock-screen visibility. With no permission nothing is scheduled. `askNotificationPermission`
   asks only when the system still can; saving a schedule in the cabinet asks.
-- `cabinet/ReminderSync.tsx` (mounted with Today's tree in `_layout.tsx`) syncs on mount, on each resume, and on any change to
+- `cabinet/ReminderSync.tsx` (mounted with Today's tree in `_layout.tsx`, only while something followed has the cabinet) syncs on mount, on each resume, and on any change to
   the medications, the lock-screen setting or the language, and when `askNotificationPermission` finds the permission
-  granted (the first schedule is saved before the answer); unmounting, as a sign-out does, cancels everything, and
+  granted (the first schedule is saved before the answer); unmounting, as a sign-out or the cabinet no longer being followed does, cancels everything, and
   `clearReminders` also dismisses the delivered ones (identifiers starting `preventive-reminder:`) from the tray. The root
-  layout also cancels them at any launch whose gate target is not Today, for a sign-out made while the app was closed.
+  layout also cancels them at any launch whose gate target is not Today, for a sign-out made while the app was closed,
+  and on Today whenever nothing followed has the cabinet.
   `cabinet/nextPreventive.ts` gives the preventive dose still due today, for Today's medication card.
 
 ## Onboarding and Today (`src/onboarding/`, `src/today/`, `src/app/(tabs)/today.tsx`)
@@ -682,9 +744,15 @@ Medications and doses live in the local mirrors and reach the server through the
   `onboarding/OnboardingStep.tsx` is the frame the intro and the setup steps share (progress bars, Skip, title, docked actions).
 - `today/todaySections.ts`: the section order. The priority sets the base (`fewer` and `triggers`: signals, check-in,
   medication; `overuse`: medication first; `logging` and none: signals, medication, check-in), a pending check-in moves up
-  first, and medication above `ok` moves above everything. The new order snaps, with no layout animation. Last,
-  `sectionsFor` keeps only the sections of the modules the pack in view declares: signals with `signals`,
-  medication with `overuse`, the check-in with `checkin`.
+  first, and medication above `ok` moves above everything. The habits entry and its week (`habits`, `week`) close
+  every order. The new order snaps, with no layout animation. Last,
+  `sectionsFor` keeps only the sections of the modules the pack it is given declares: signals with `signals`,
+  medication with `overuse`, the check-in with `checkin`, the habits entry and the week with `habits`.
+- `today/useTodayView.ts`: `useTodayView(userId, attackOpen)` gives `view`, the pack whose cards Today shows, with the
+  followed packs, the selected id and `select`. Following one condition, or none this build knows, the view is the pack
+  in view and nothing is selected. Following several, it is the condition last selected on this phone (kv
+  `today.view.<userId>`), the first followed when that one is no longer followed, and the condition with attacks while
+  one is open.
 - `today/StatusLine.tsx`: the status sentence (first day, an attack in progress with its running time, or no attack with when
   the last one ended), the open attack's card, and from 12 hours the "is it over?" question (`Not yet` waits for the next
   12-hour multiple, kept per attack in kv `today.over.<userId>.<episodeId>`). `today/MedicationSummary.tsx`: the month's dose days per class against its limit,
@@ -695,7 +763,16 @@ Medications and doses live in the local mirrors and reach the server through the
   turns over at midnight and on every return to the app. The status line, the dock, the attack's cards and the
   companion note belong to the episodes module: a condition without it gets none of them, and nothing in their place.
   The AI-off card and the note's Reply belong to the companion module, and the screen counts the AI as off without it,
-  so a debrief row opens the episode editor.
+  so a debrief row opens the episode editor. The habits entry and the week
+  ([Habits and the evidence page](#habits-and-the-evidence-page-srchabits-srcappevidencetsx)) belong to the habits
+  module; the week card picks the day the entry opens on (a picked day that is no longer open to correct, after the
+  date turned, falls back to today), and the entry asks about alcohol only when nothing followed
+  has the check-in, which asks it already. Following several conditions, a segmented selector (`today.view.label`, the
+  Maestro ids `today-view-<id>`) shows one condition's sections: the status line and the companion note show with the
+  condition that has attacks, the AI cards with the one that has the companion. The sync line, the signals, an open
+  attack's card and question and the dock stay whatever is selected, and while an attack is open the selector is not
+  shown. A signal's action works under either selection: the no-check-in row opens `/checkin` when the check-in card
+  is not on screen, and the debrief row opens the Companion tab when the AI is on for anything followed. Onboarded with nothing this build knows followed, Today says to update Nimbo (`today.update`).
 
 ## Signals on Today
 
@@ -734,6 +811,46 @@ Medications and doses live in the local mirrors and reach the server through the
 - Today's actions: the debrief row opens `/companion?debrief=<id>` with the AI on, else `/episode/<id>`; a long
   attack returns to crisis mode; no check-in lately scrolls to the check-in card and moves the screen reader's focus to
   its heading; medication days open `/cabinet`.
+
+## Habits and the evidence page (`src/habits/`, `src/app/evidence.tsx`)
+
+Brain health's one module, `habits`; what it is and the rules its words keep are in
+[`architecture.md`](architecture.md#habits-and-the-evidence-page). Habit days live in the local mirror and reach the
+server through the outbox.
+
+- `habitStore.ts`: `saveHabitDay(userId, localDate, fields)` merges only the keys given into the day's mirror row and
+  queues one `save_habit_day` with those keys, in one transaction; with no key, the day is saved as answered with
+  nothing done. A date the server would refuse (`checkedDate`), or minutes that are not a whole number from 0 to 1440,
+  is a `RangeError` before anything is written. `useHabitDays(userId, from, to)` reads the user's days in the range,
+  oldest first.
+- `week.ts`: pure, on date strings. `mondayOf` and `addDays`, and `weekOf(days, today, settings, alcoholDates)`, which
+  gives the week `today` is in and the `settings.pastWeeks` before it, each a `WeekSummary`: the seven days from
+  Monday (the minutes as the total counts them, null with no entry, and whether the day is still to come), the days
+  answered, the minutes with a vigorous day counted `vigorousFactor` times, `atLeast` when a day was logged at the last choice, and
+  the days with people, with reading or learning, with alcohol and with tobacco. `alcoholDates` are days another
+  module recorded alcohol for, counted once per day with or without a habit entry. `anySmoked` says whether any week
+  shown has a day with tobacco. `firstEditableDate(today)` is the Monday of the week before `today`'s, the first day
+  the week card opens.
+- `useHabitWeeks.ts`: `useHabitWeeks(userId, today, settings)` reads the habit days and the check-ins of those weeks
+  and passes the check-ins' alcohol days to `weekOf`.
+- `HabitsCard.tsx`: the day's entry on Today. The minutes are one chip per `minuteChoices` value (`habits-minutes-<n>`,
+  the last reading "n+ min"), then "It was intense" and the marks (alcohol left out when `askAlcohol` is false). Save
+  (`habits-save`) sends only what was changed in this visit, so a day saved with nothing picked is an answered day
+  with nothing done, shows
+  `habits-saved` with a success haptic and an announcement, and shows `habits.error` when the store refuses. For a
+  day other than today the heading names the day and "Back to today" (`habits-back-today`) returns.
+- `WeekCard.tsx`: "Your week". A This week / Last week switch (`habits-week-this`, `habits-week-last`), a strip of
+  seven day buttons (`habits-week-day-<0–6>`, each read aloud with its minutes, disabled for a day still to come) that
+  open the day in the entry above and announce it to a screen reader, the total against `weeklyMinutes` (`habits-week-total`, "At least" for a floor, or
+  that nothing is logged yet), the counts, the earlier weeks' totals, the guideline line, and two rows:
+  "What the evidence says" (`habits-evidence`, opens `/evidence`) and "When to get urgent help" (`habits-urgent`,
+  `showUrgentInfo`). A double tap on either opens its screen once.
+- `evidence.ts`: what the evidence page says, as data: `EVIDENCE_INTRO`, `EVIDENCE_GROUPS` (the lines under `strong`,
+  `conditional` and `against`) and `EVIDENCE_FAMILY`, each line a message key with the sources it comes from
+  (`EvidenceSource`, shown through `evidence.source.<source>`).
+- `app/evidence.tsx`: the page. It renders each line with its source line under it, the groups under their strength
+  headings, the family part as a card, and the closing line. The family part comes first only when the answer to the
+  family question of the followed condition that has the habits is yes; nothing else on the page changes.
 
 ## History and the episode screens (`src/history/`, `src/app/(tabs)/history.tsx`, `src/app/episode/`)
 
@@ -807,7 +924,8 @@ inserts mirror rows ([`testing.md`](testing.md)). `datetimepickerMock.ts` stands
 keeps its props, so a test can call `onValueChange`), `episodeSeed.ts` makes attacks through the episode store, and
 `dictation.ts` drives the mocked speech recognizer (its events, a heard transcript, a press that settles).
 `conditionFixture.ts` re-exports the fixture packs `checkinOnly` and `episodesAndCabinet` for
-`<ConditionProvider pack={…}>`, and exports `migraine` (the migraine pack narrowed to every module) and
-`migraineEpisodes` (its episode settings) for the helpers and store calls that take a pack or a module's settings.
+`<ConditionProvider pack={…}>`, and exports `migraine` (the migraine pack narrowed to every module it declares),
+`migraineEpisodes` (its episode settings) and `brainHealth` (the brain health pack narrowed to `habits`) for the
+helpers and store calls that take a pack or a module's settings.
 `renderFollowed.tsx` is Testing Library with migraine in view, for a suite that renders below the provider
 ([`testing.md`](testing.md#the-condition-seam)).

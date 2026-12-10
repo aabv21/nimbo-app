@@ -226,8 +226,8 @@ account comes from `GET /auth/v1/user` with the caller's token and must name the
 | `exportedAt` | The server time, ISO 8601. |
 | `termsVersion`, `aiConsentVersion` | The profile's accepted versions, or null. |
 | `account` | `{ email, createdAt, lastSignInAt, providers }`; `providers` is Auth's `app_metadata.providers` (`email`, `google`, `apple`). |
-| `profile`, `entitlement` | The `profiles` row (`*`, the coarse area included) and the `entitlements` row, or null. |
-| `episodes`, `medications`, `doses`, `checkins`, `agentNotes`, `signals`, `consentEvents` | Every row (`*`, archived medications included), ordered by `started_at,id`; `created_at,id`; `taken_at,id`; `local_date`; `created_at,id`; `computed_at,id`; `created_at,id`. |
+| `profile`, `entitlement` | The `profiles` row (`*`: the coarse area, what is followed with `following_chosen_at`, and the family answers included) and the `entitlements` row, or null. |
+| `episodes`, `medications`, `doses`, `checkins`, `habitDays`, `agentNotes`, `signals`, `consentEvents` | Every row (`*`, archived medications included), ordered by `started_at,id`; `created_at,id`; `taken_at,id`; `local_date`; `local_date`; `created_at,id`; `computed_at,id`; `created_at,id`. `habitDays` is the `habit_days` table. |
 | `usageCounters` | Every `usage_counters` row still kept (30 days), ordered by `day,kind`. |
 | `pushDevices` | `push_tokens` read as `user_id,platform,updated_at` only, ordered by `updated_at,platform,token` (the token orders the pages, unique per user, but is never selected): never the token or `device_secret_hash`, which never leave the database. |
 
@@ -251,7 +251,7 @@ and a `429` as "try again tomorrow". The log line is `{"outcome":"exported"}`, `
 ## `delete-account`
 
 `POST /functions/v1/delete-account` with the user's session token; `verify_jwt` is on. It deletes the caller's account; the
-database's `on delete cascade` foreign keys then remove every row of theirs in all 14 user tables at once
+database's `on delete cascade` foreign keys then remove every row of theirs in all 15 user tables at once
 ([`database.md`](database.md#account-deletion-and-export)). The uid is always the verified JWT's `sub`. The body is ignored;
 one over 256 bytes is refused unread.
 

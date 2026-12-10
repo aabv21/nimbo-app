@@ -2,7 +2,7 @@
 
 This page covers where Nimbo runs, what each part does, how the app decides which screen to show,
 the conditions and their modules (and how to add one), how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
-the red-flag paths, the companion and its guards, the overuse guard, the insights, the signals and the hourly monitor,
+the red-flag paths, the companion and its guards, the overuse guard, the insights, the habits and the evidence page, the signals and the hourly monitor,
 Today's companion note, the weather, push notifications, reminders, premium, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
 the owner's setup are drawn dashed.
 
@@ -16,8 +16,10 @@ Each interactive page adds search, focus and both color themes; open it in a bro
 
 ## What the system does and where it runs
 
-Nimbo is a migraine companion: log attacks, spot patterns and get calm guidance in English, Spanish
-or Portuguese. It is not a medical device and never diagnoses or prescribes.
+Nimbo is a health diary for two conditions, and a person follows one or both: migraine (log attacks, spot
+patterns and get calm guidance from the companion) and brain health (log the day's habits and see the week
+against the weekly amount of activity the WHO recommends). It runs in English, Spanish or Portuguese. It is
+not a medical device and never diagnoses or prescribes.
 
 - **The phone.** An Expo SDK 58 app (React Native, strict TypeScript, Expo Router) for iOS and
   Android. It keeps the session and the last profile in an on-device key-value store, and the user's
@@ -46,19 +48,19 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 
 | Component | Runs | What it does |
 |---|---|---|
-| Expo app | Phone | Routes in `src/app/`, gated by account state; the three themes; the tab shell, crisis mode, the cabinet, the check-in, History and the Companion tab ([`app.md`](app.md)). |
-| Local store and outbox | Phone | `nimbo.db`: mirrors of the four tracking tables, which every screen reads, the queue of RPC calls that carries each change to the server, and the companion chat, kept only on this phone ([Health data offline](#health-data-offline)). |
+| Expo app | Phone | Routes in `src/app/`, gated by account state; the three themes; the tab shell, crisis mode, the cabinet, the check-in, History, the Companion tab, and brain health's habits entry, week and evidence page ([`app.md`](app.md)). |
+| Local store and outbox | Phone | `nimbo.db`: mirrors of the five tracking tables, which every screen reads, the queue of RPC calls that carries each change to the server, and the companion chat, kept only on this phone ([Health data offline](#health-data-offline)). |
 | Local reminders | Phone | Preventive medication reminders scheduled on the phone, with no server ([Reminders and lock-screen privacy](#reminders-and-lock-screen-privacy)). |
 | Auth | Supabase | Email and password with a 6-digit email code to confirm and to reset, and Sign in with Apple and Google through native ID tokens. |
-| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses` and `checkins` (with the debrief columns), `entitlements`, `agent_notes` and `usage_counters` ([`database.md`](database.md)). |
+| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses`, `checkins` and `habit_days` (with the debrief columns), `entitlements`, `agent_notes` and `usage_counters` ([`database.md`](database.md)). |
 | `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns, the consent versions and history, and the onboarding stamp; they stamp the server clock. |
-| Tracking RPCs | Postgres | The nine `security definer` writers of the tracking tables (`set_dose_helped` included), called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
+| Tracking RPCs | Postgres | The ten `security definer` writers of the tracking tables (`set_dose_helped` and `save_habit_day` included), called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
 | `save_agent_note`, `delete_agent_note` | Postgres | The only writers of the agent's notes, at most 20 per user ([`database.md`](database.md#companion-data)). |
 | `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units and `export-data`'s `export` unit; only the service role may call it ([`database.md`](database.md#ai-quotas)). |
 | `has_premium` | Postgres | Whether the caller has premium, from their own `entitlements` row ([Premium](#premium)). |
 | `keep_alive` | Postgres | A no-op the anon key may call. |
-| Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
-| `FollowedProvider` and the module manifest | Phone | What the signed-in person follows, as one pack for every screen, and the table of the tabs, routes, Today sections and setup steps each module brings (`src/condition/`). |
+| Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, and brain health's habit settings and red flags, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
+| `FollowedProvider` and the module manifest | Phone | What the signed-in person follows, as one pack for every screen and as each followed pack on its own, and the table of the tabs, routes, Today sections and setup steps each module brings (`src/condition/`). |
 | `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
 | `push-claim`, `push-unregister` | Edge Functions | Reclaim a push token another account holds, by a code pushed to it; forget a token after a sign-out, with the device secret ([Push notifications](#push-notifications)). |
 | `export-data`, `delete-account` | Edge Functions | Answer everything the server keeps about the caller as one JSON file, read with their token (the service role only for `usage_counters` and the daily `export` unit); delete the caller's auth user, whose cascade removes every row of theirs ([`api.md`](api.md#export-data), [`database.md`](database.md#account-deletion-and-export)). |
@@ -71,17 +73,18 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 
 ## Data model
 
-![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates thirteen settings columns of profiles directly and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications and checkins only through the nine tracking RPCs that the outbox calls, set_dose_helped included, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row; the note RPCs write agent_notes; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims and cached forecasts); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
+![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates fifteen settings columns of profiles directly, what the person follows and the family answers among them (a trigger stamps the first choice of what to follow), and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications, checkins and habit_days only through the ten tracking RPCs that the outbox calls, set_dose_helped and save_habit_day included, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row; the note RPCs write agent_notes; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims and cached forecasts); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
 
 Data model: [interactive page](diagrams/data-model.html) · [source](diagrams/data-model.json)
 
 One `profiles` row per auth user, created by the `handle_new_user()` trigger and deleted with the
 user. The client updates its settings columns directly: the language, appearance and notification
 settings, `known_triggers` (keys of the triggers catalog), `priority` (one of `fewer`, `triggers`,
-`overuse` and `logging`), `track_period` (the period question in the check-in, off by default) and a
-coarse area, `coarse_lat` and `coarse_lon` at one decimal (about 11 km). The app writes the area and never
-reads it back. The tracking tables `episodes`, `medications`, `doses` and `checkins` and the
-`entitlements` table have a read-own policy and no client write grant: every health row is written by a
+`overuse` and `logging`), `track_period` (the period question in the check-in, off by default), `following`
+(what the person follows, whose first choice a trigger stamps in `following_chosen_at`), `family_history` (the
+optional family answers) and a coarse area, `coarse_lat` and `coarse_lon` at one decimal (about 11 km). The app
+writes the area and never reads it back. The tracking tables `episodes`, `medications`, `doses`, `checkins` and
+`habit_days` and the `entitlements` table have a read-own policy and no client write grant: every health row is written by a
 tracking RPC, and only the service role writes an entitlement. The debrief lives on the tracking tables:
 `episodes.helped` and `did_not_help` (relief keys), `debriefed_at` (stamped by `update_episode`'s `debriefed`
 key), and `doses.helped` (set by `set_dose_helped`). `agent_notes` holds the agent's short notes about how the
@@ -98,7 +101,7 @@ hourly at minute 17. The columns, policies, grants and RPC contracts are in [`da
 
 ## Sign-in and the gate
 
-![Gate flow: on launch the stored session and cached profile feed nextRoute, which sends the app to the loading view (retry or sign out) when the profile is unknown, to the intro on a phone that never showed it and then to the sign-in group, to the boundary screen while the terms are unanswered or answered to an older text (three boxes, the health-data consent included; a returning user also sees an emergency call row), to the AI consent screen while it is unanswered and something followed has the companion, then through the setup steps of the followed modules, whose last step queues complete_onboarding in the outbox and stamps the profile on the phone, and to Today once everything is answered; on Today a newer AI text turns the AI off on the phone and registers /ai-consent until the user answers](diagrams/gate-flow.svg)
+![Gate flow: on launch the stored session and cached profile feed nextRoute, which sends the app to the loading view (retry or sign out) when the profile is unknown, to the intro on a phone that never showed it and then to the sign-in group, to the boundary screen while the terms are unanswered or answered to an older text (three boxes, the health-data consent included; a returning user also sees an emergency call row), to the choice of what to follow while it was never made, to the AI consent screen while it is unanswered and something followed has the companion, then through the setup steps of the followed modules, whose last step queues complete_onboarding in the outbox and stamps the profile on the phone, and to Today once everything is answered; on Today a newer AI text turns the AI off on the phone and registers /ai-consent until the user answers](diagrams/gate-flow.svg)
 
 Gate flow: [interactive page](diagrams/gate-flow.html) · [source](diagrams/gate-flow.json)
 
@@ -113,26 +116,39 @@ follows. The first row that applies gives the route:
 | Signed out | `/sign-in` |
 | `adultConfirmedAt` or `boundaryAcceptedAt` is null, or `termsVersion` is null or older than `TERMS_VERSION` | `/welcome/boundary` |
 | `onboardingCompletedAt` is set | `/today` |
+| `followingChosenAt` is null | `/welcome/follow` |
 | A followed condition has the companion, and `aiConsentAnsweredAt` is null, or the AI is on and `aiConsentVersion` is null or older than `AI_CONSENT_VERSION` | `/welcome/ai-consent` |
 | A followed module brings a setup step | `/welcome/<the first one>` |
 | Nothing left to ask | `/today`, where the root layout finishes onboarding |
 
-`nextRoute` takes the pack of what the person follows. The setup steps are the ones its modules bring, in the order
-`SETUP_ORDER` gives (triggers, priority, medications, notifications, location; migraine brings all five), registered
+What to follow is asked once, after the terms and before anything that depends on the answer. The choice screen
+(`src/app/welcome/follow.tsx`) lists the registered conditions with the account's own ticked (a new account follows
+migraine), and Continue, which needs at least one, saves `profiles.following` in one profile update. The server stamps
+`following_chosen_at` on that write and the client cannot write the stamp, so the gate moves on only once the saved
+choice comes back; a failed save leaves the choice unmade and the screen says so. An account onboarded before the
+choice existed has no stamp and is never taken out of Today for it: it changes what it follows in Profile
+([`app.md`](app.md#profile-srcprofile)).
+
+`nextRoute` takes the pack of what the person follows, so the AI question and the setup steps are those of the choice.
+The setup steps are the ones its modules bring, in the order
+`SETUP_ORDER` gives (triggers, priority, medications, notifications, location; migraine brings all five and brain
+health none), registered
 together with the cabinet form for the medications step. The last one due calls `completeOnboarding`, which stamps the
 profile on the phone and queues `complete_onboarding` in the outbox, so the user moves to Today even offline (`app.md`,
-local store and outbox). When nothing followed brings a step, Today opens and the root layout does the same, unless
+local store and outbox). When nothing followed brings a step, as for brain health alone, Today opens and the root
+layout does the same, unless
 the person follows only what this build does not know: then onboarding stays open for a build that does. The AI
 question belongs to onboarding: someone onboarded who has never answered it answers from Profile, and is never taken
-out of Today for it. A profile cached by a build from before the setup steps (both gates answered, no
-`onboardingCompletedAt`) runs them once; it never lands on the loading view.
+out of Today for it. A profile cached by a build from before the setup steps (the terms and the AI question answered,
+no `onboardingCompletedAt`) is asked what to follow and then runs them once; it never lands on the loading view.
 
 The root layout calls it and guards each screen with `Stack.Protected`. With expo-router 58 a guarded screen stays
 registered, but it renders a replace to the landing route in place of its own component, so a deep link to a screen
 the user may not reach never mounts it; `src/app/index.tsx` forwards the landing route to the allowed one. While the answer is `/loading` the layout shows a loading view instead of
 the stack; once signed in it offers Try again and Sign out, so a profile that can never be read
 (no row, or a row this build cannot parse) is not a dead end. `src/app/welcome/_layout.tsx` repeats the guard for
-its screens, sends a screen that stops being due to the one that is, and turns off the back gesture: the two gates are
+its screens, sends a screen that stops being due to the one that is, and turns off the back gesture: the gates (the
+terms, what to follow, the AI question) are
 answered, not skipped, and each setup step moves on with its own buttons.
 
 An unreadable profile is not an unanswered consent, so a signed-in user whose profile cannot be
@@ -166,8 +182,8 @@ with its own code.
 
 ## Conditions and modules
 
-Nimbo is built to serve more than one condition, though migraine is the only one it has. No screen, hook or function
-assumes migraine: each asks which condition is in view and works from what that condition declares. This section names
+Nimbo serves two conditions, migraine and brain health, and a person follows one or both. No screen, hook or function
+assumes one of them: each asks what the person follows and works from what those conditions declare. This section names
 the parts, says where they live and the rules that hold them, and gives the steps to add a condition or a module.
 
 The system context diagram at the top of this page draws the condition registry between the app's `FollowedProvider`
@@ -178,16 +194,18 @@ reads it the same way, as the diagram's card says; drawing that third line would
 
 | Term | Meaning |
 |---|---|
-| Condition | An entry in the registry, `conditions` in `supabase/functions/_shared/condition/registry.ts`. `migraine` is the only one. |
+| Condition | An entry in the registry, `conditions` in `supabase/functions/_shared/condition/registry.ts`: `migraine` and `brain_health`. |
 | Pack | A condition's typed data, a `ConditionPack` (`types.ts` in the same folder): a core every condition has, plus the settings of each module the condition declares. |
-| Module | A feature a condition can declare or leave out: `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals` or `companion` (the type `ModuleName`). |
+| Module | A feature a condition can declare or leave out: `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals`, `companion` or `habits` (the type `ModuleName`). |
 | Shell | What every condition gets and none can switch off: sign-in, account and consent, Today and Profile, languages, themes, push delivery, sync, quotas, export, account deletion, and the safety path (red-flag matching, the urgent-care screen and the emergency call). |
 | Pack in view | The pack of what the person follows: a condition's own pack, or one composed from several. The app shows its screens from it, and a function serves one user from it. |
+| Followed packs | Each followed condition's own pack, one by one, in the registry's order. The phone reads them for what belongs to one condition and not to the sum: Today's selector, the family question and the evidence page's family part. |
 
 ### The pack: a core and its modules
 
-A pack's core holds what every condition has: `id` (equal to the pack's key in the registry), `dayStartHour`, `redFlags`
-(never empty) and `push` (`sameCauseHours`, `perRunMax`). Everything else sits in `modules`, one optional settings
+A pack's core holds what every condition has: `id` (equal to the pack's key in the registry), `dayStartHour`,
+`familyKey` (the key of this condition's question in the profile's family answers, or `null` when it asks none),
+`redFlags` (never empty) and `push` (`sameCauseHours`, `perRunMax`). Everything else sits in `modules`, one optional settings
 object per module. A module is on when its settings are present and off when they are absent; there is no separate list
 of switches.
 
@@ -199,11 +217,17 @@ of switches.
 | `checkin` | `CheckinSettings` | `sleepBandHours` | none |
 | `insights` | `InsightSettings` | The window and each insight's minimums | `episodes`, `checkin` |
 | `signals` | `SignalSettings` | Each rule's thresholds, the ranking (`priority`) and Today's cap (`maxOnToday`) | `episodes`, `cabinet`, `overuse`, `checkin`, `insights` |
-| `companion` | `CompanionSettings` | Nothing yet: declaring it switches the companion on | every other module |
+| `companion` | `CompanionSettings` | Nothing yet: declaring it switches the companion on | `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals` |
+| `habits` | `HabitSettings` | `minuteChoices` (the minutes a day can be given, the last one meaning "that or more"), `weeklyMinutes` (the weekly amount the week is counted against), `vigorousFactor` (how many moderate minutes a vigorous one counts as) and `pastWeeks` (the earlier weeks shown) | none |
+
+Migraine declares the first seven and brain health declares `habits` alone, with `weeklyMinutes` 150 and
+`vigorousFactor` 2 from the WHO's 2020 guidelines on physical activity (150 minutes of moderate activity a week, or 75
+of vigorous).
 
 The last column is `MODULE_NEEDS` in `registry.ts`: the modules each module's code reads besides its own settings.
 `computeSignals` runs its six rules together and reads the insights' window as its history, so `signals` is all or
-nothing; the companion's prompt names all ten tools, and the tools read every other module. `missingDependencies(pack)`
+nothing; the companion's prompt names all ten tools, and the tools read the six modules its row lists.
+`missingDependencies(pack)`
 lists each gap as a line such as `overuse needs cabinet`, and `registry.test.ts` requires none for every registered
 pack.
 
@@ -217,8 +241,9 @@ settings as an argument, never a pack of its own: `overuseStatus(doseDays, pack)
 `catalogKeys(settings, catalog)`, `computeSignals(user, now, pack)`, `signalPushCopy` with the signal settings, and the
 episode store's writes with `EpisodeSettings`.
 
-`RedFlagKey`, `SignalKind` and `MedicationClass` are still migraine's unions. They become per condition when a second
-condition brings values of its own ([Adding a condition](#adding-a-condition) lists what holds them).
+`RedFlagKey` is one union over every registered condition's flags: migraine's seven and brain health's `stroke` and
+`sudden_confusion`. `SignalKind` and `MedicationClass` are still migraine's unions, and become per condition when
+another condition brings values of its own ([Adding a condition](#adding-a-condition) lists what holds them).
 
 ### The registry
 
@@ -226,10 +251,13 @@ condition brings values of its own ([Adding a condition](#adding-a-condition) li
 
 | Export | What it is |
 |---|---|
-| `conditions` | The frozen registry, `{ migraine }`, on a null prototype, so an inherited name such as `toString` is not a condition. |
+| `conditions` | The frozen registry, `{ migraine, brain_health }`, on a null prototype, so an inherited name such as `toString` is not a condition. |
+| `CONDITION_IDS` | The registered ids, in the registry's order: what a person can choose from. |
+| `RED_FLAG_KEYS` | Every red-flag key a registered condition can raise, derived from the packs: what a companion reply may carry. `_shared/companion/contract.ts` re-exports it. |
 | `packFor(id)` | The pack for an id, or a thrown `UnknownConditionError` that carries the `conditionId`. There is no default and no fallback. |
 | `followedPack(ids)` | What a person gets for the ids in `profiles.following`: the registered pack itself for one, one composed pack for several, in the registry's order. An id this code does not know is left out; `null` when none is known, never a default. Composed packs are kept per set, so the same choice is the same object. |
-| `composePacks(packs)` | One pack with every module and every red flag of `packs`. Registered packs may not share a module or a red-flag key, and must agree on `dayStartHour` and `push`, of which the composed pack keeps the first's (`registry.test.ts`). |
+| `followedPacks(ids)` | The registered packs among `ids`, one by one, in the registry's order; an id this code does not know is left out. |
+| `composePacks(packs)` | One pack with every module and every red flag of `packs`. Registered packs may not share a module or a red-flag key, and must agree on `dayStartHour` and `push`, of which the composed pack keeps the first's (`registry.test.ts`). It keeps the first's `familyKey` too, so the family questions are read from the followed packs, never from a composed one. |
 | `NOTHING_FOLLOWED` | A pack with no module and no red flag: what the phone shows with nothing it knows, so only the shell is left. |
 | `FOLLOWED_BEFORE_CHOICE` | `['migraine']`: what a profile cached before `following` existed follows. |
 | `hasModules`, `requireModules`, `packsWith` | The narrowing above; `packsWith(...names)` lists the registered packs that declare those modules. |
@@ -237,26 +265,33 @@ condition brings values of its own ([Adding a condition](#adding-a-condition) li
 
 The folder `supabase/functions/_shared/condition/` imports nothing at run time from outside itself and holds no React,
 so Deno and the app load the same files. Its `index.ts` re-exports the registry with the rest of the pack code, and the
-app imports all of it from `src/condition/`. `migraine.ts` is the one pack. `__tests__/fixtureCondition.ts` holds two
+app imports all of it from `src/condition/`. `migraine.ts` and `brainHealth.ts` are the two packs, and both build their
+red flags with `flag()` in `redFlags.ts`. `__tests__/fixtureCondition.ts` holds two
 packs used only by tests and registered nowhere, `checkinOnly` and `episodesAndCabinet`
 ([The condition seam](testing.md#the-condition-seam)).
 
 An unknown condition is an error. `packFor` throws on an id the registry lacks, and `followedPack` gives `null` for a
 list with no id it knows; nothing turns either into migraine. `companion` answers 503, `monitor` counts that user as
-failed, and the phone shows the shell. An id from a newer app beside one this code knows costs the person nothing: it is
-left out.
+failed, and the phone shows the shell, where Today says to update Nimbo. An id from a newer app beside one this code
+knows costs the person nothing: it is left out, and a later change of what is followed keeps it (`nextFollowing` in
+`src/profile/useFollowing.ts`).
 
 ### What is followed, on the phone
 
 `FollowedProvider` (`src/condition/FollowedProvider.tsx`) sits in the root layout's tree between `ThemeProvider` and
-`GatedStack`. It reads `profile.following` and puts `followedPack` of it in view through `ConditionProvider`; signed
-out, or with nothing this build knows, it puts `NOTHING_FOLLOWED`. `ConditionProvider` (`ConditionProvider.tsx`) takes
-the pack as a prop, which is how a test puts a fixture in view. Its context has no default: a screen outside a provider
-throws instead of showing a condition nobody chose. Two hooks read it:
+`GatedStack`. It reads `profile.following` and puts `followedPack` of it in view through `ConditionProvider`, together
+with `followedPacks` of it, the followed packs one by one; signed
+out, or with nothing this build knows, it puts `NOTHING_FOLLOWED` and no followed pack. `ConditionProvider`
+(`ConditionProvider.tsx`) takes
+the pack as a prop, which is how a test puts a fixture in view (the `followed` prop left out, the pack stands alone).
+Its context has no default: a screen outside a provider
+throws instead of showing a condition nobody chose. Three hooks read it:
 
 - `useCondition()`: the pack in view.
 - `useModule(name)`: that module's settings, or `null` when the condition does not declare it. A component that gets
   `null` renders nothing, and a hook does nothing without its module (the long-attack watch, Today's signal rows).
+- `useFollowed()`: each condition the person follows, in the registry's order, for what belongs to one of them:
+  Today's selector, the family questions in Profile and the family part of the evidence page.
 
 Code that is not a component (a store, a repository, a pure helper) never reads the provider: the hook or screen that
 calls it passes the pack or the module's settings down.
@@ -273,6 +308,7 @@ root screen's name, which is its first path segment:
 | `insights` | none | none | none | none |
 | `signals` | none | none | `signals` | `notifications`, `location` |
 | `companion` | `companion` | `memory` | none | none |
+| `habits` | none | `evidence` | `habits`, `week` | none |
 
 Four readers of the manifest decide what a person sees, so the shell holds no `if` per module:
 
@@ -285,7 +321,8 @@ Four readers of the manifest decide what a person sees, so the shell holds no `i
   the sign-in and setup groups, the data rights (`export`, `delete-account`) and the AI consent screen (`ai-consent`)
   belong to no row, so no condition can switch them off. `src/__tests__/conditionScan.test.ts` fails on a
   `<Stack.Screen` registered beside the helper, and on a root route the helper does not register.
-- **Today.** `todaySections` in `src/today/todaySections.ts` lists a section only when `sectionsFor` leaves it on.
+- **Today.** `todaySections` in `src/today/todaySections.ts` lists a section only when `sectionsFor` leaves it on. The
+  habits entry and its week close every order.
 - **Setup.** `setupSteps(pack)` keeps the steps of the modules the pack declares, in `SETUP_ORDER`. The gate opens the
   first one, and `useSetupStep` gives each its progress, its next step and, on the last, the end of onboarding.
 
@@ -294,10 +331,40 @@ line, no Start an attack button, no attack card, no "is it over?" question and n
 Profile shows no AI section and no "What I know about you" row; Today shows no AI-off or paused card and no Reply on its
 note, and a debrief row opens the episode editor as it does with the AI off; crisis mode shows no "Tell me", no promise
 of tomorrow's debrief and no line about logging without the AI. Without `overuse`, the cabinet list still lists the
-medications, with no day count, overuse notice or limits line. A link into a module's route from another tab (the
+medications, with no day count, overuse notice or limits line. Without `checkin`, Profile shows no period switch;
+with neither `signals` nor `cabinet`, it shows no notification settings. A link into a module's route from another tab
+(the
 Companion tab's attack button, Profile's cabinet row) asks `routeAllowed` first. A switched-off block renders nothing in
 its place; no empty state stands in for a module the condition leaves out.
 [`app.md`](app.md#condition-pack-and-what-is-followed-srccondition) lists each reader.
+
+Background work follows the modules too. The root layout mounts `ReminderSync` only with `cabinet` and cancels the
+reminders whenever nothing followed has it, as it does at a sign-out, and mounts `PushSync` only with `signals`, so
+someone who follows nothing with the signals registers no push token.
+
+**Choosing and changing what is followed.** `useFollowing` (`src/profile/useFollowing.ts`) is the one writer of
+`profiles.following` on the phone, used by the choice screen ([Sign-in and the gate](#sign-in-and-the-gate)) and by
+Profile's "What I follow" (`FollowSetting`). Both show `ConditionChoices`, one row per id in `CONDITION_IDS` with what
+following it gives. In Profile at least one stays on, and adding a condition saves at once. Turning off a condition
+that brings reminders, warnings or the AI (`cabinet`, `signals` or `companion`) asks first, saying what stops, and an
+open attack has to be ended before its condition can be turned off. Confirming withdraws the AI consent first, through
+`set_ai_consent`, because with the condition gone nothing in Profile could withdraw it; then one profile write removes
+the condition and, where its warnings used the approximate area, erases the area; the reminders go with the cabinet.
+If the withdrawal fails nothing changes, and if the write fails the condition stays on with the AI already off; the
+screen says which of the two happened. The records are kept, and come back when the condition is followed again.
+
+**Following several.** Today shows one condition's cards at a time. `useTodayView` (`src/today/useTodayView.ts`) gives
+the view, the followed pack whose cards show, and a segmented selector lists the followed conditions. The selection is
+kept on this phone, per account (kv `today.view.<userId>`), and filters cards only: the tabs, the routes, the
+reminders and the pushes never depend on it. Whatever is selected, the sync line and the signals show above the
+selector, and the dock keeps Start an attack (or Back to the attack). A signal acts for everything followed, whatever
+the selector shows: the no-check-in row opens the check-in itself when its card is not on screen, and the debrief row
+opens the companion when the AI is on. While an attack is open its card and "is it
+over?" question show there too, the view is the condition with `episodes`, and the selector waits; the selection is
+back when the attack ends. A saved selection that is no longer followed falls back to the first followed. Following one condition,
+or one this build knows beside one it does not, there is no selector and the view is everything followed. What is one
+fact about the person is asked in one place: with the check-in followed too, the habits entry leaves out alcohol and
+the week counts the check-in's answer.
 
 ### What is followed, in the functions
 
@@ -308,22 +375,29 @@ A handler resolves the pack from a row it already reads, and passes it down. `co
   premium read and the screening unit; nothing else is read and no model is called before it. Nothing known followed
   answers `503 unavailable`, logged with the stage `condition` and never what is followed. Nothing followed with the
   companion, or with a module the companion needs, answers `403 ai_off`, which the phone already reads as the AI being
-  off. The tool list is built per condition id (`companionTools` in
-  `_shared/companion/tools.ts`) and reused, so migraine's cached prompt block keeps its bytes; the system prompt
-  (`COMPANION_SYSTEM_PROMPT`) is still one text, written for migraine.
+  off: that is the answer for someone who follows brain health alone. The tool list is built per condition id
+  (`companionTools` in
+  `_shared/companion/tools.ts`) and reused, so migraine's cached prompt block keeps its bytes, also for someone who
+  follows brain health as well (`cachedBlock.test.ts`); the system prompt
+  (`COMPANION_SYSTEM_PROMPT`) is still one text, written for migraine. The input screen reads the pack's red flags, so
+  someone who follows both is screened for the flags of both, and a response may name any key in `RED_FLAG_KEYS`.
 - **`monitor`** resolves each user once, from the `following` column `monitor_targets()` returns, before the forecast
   lookups and the visit. A user with nothing known followed counts as `failed`, and the run goes on. A user whose
   pack does not declare the signals and every module
-  they read gets nothing computed, stored or pushed, and counts in `targets`, never as skipped or failed. The run-level settings come from the
+  they read, as someone who follows brain health alone, gets nothing computed, stored or pushed, and counts in `targets`, never as skipped or failed. The run-level settings come from the
   packs that declare the signals (`packsWith`): the forecast pool keeps the largest `maxForecastAgeHours` among them, and
   with none there is no pool and no forecast request.
 
 The statuses and counts are in [`api.md`](api.md#companion) and [`api.md`](api.md#monitor).
 
 `profiles.following` holds what a person follows. It defaults to `{migraine}`, the database accepts only registered
-ids (`scripts/__tests__/schema-parity.test.ts` ties the list to the registry), and the client cannot write it yet: there
-is one condition, so there is nothing to choose. It travels in the profile cache (`PROFILE_COLUMNS`); a copy cached
-before it existed reads as `FOLLOWED_BEFORE_CHOICE`.
+ids (`scripts/__tests__/schema-parity.test.ts` ties the list to the registry), and the client writes it as one of the
+profile's settings: the choice screen and Profile's "What I follow" are its two writers
+([What is followed, on the phone](#what-is-followed-on-the-phone)). A trigger stamps `following_chosen_at` on the first
+write, a column the client cannot write, and a check keeps an onboarded profile from following nothing
+([`database.md`](database.md#publicprofiles)). Both columns travel in the profile cache (`PROFILE_COLUMNS`); a copy
+cached before `following` existed reads as `FOLLOWED_BEFORE_CHOICE`, and one cached before the stamp reads as not
+chosen.
 
 ### Patterns
 
@@ -334,10 +408,10 @@ the fixture packs do.
 
 | Pattern | Where it lives | Rule |
 |---|---|---|
-| Strategy | The pack (`ConditionPack` in `types.ts`, `migraine.ts`). What the person follows picks it, and a module's settings are its parameters for one feature. | Shared code never asks "is this migraine?". It asks the pack for a module's settings and works from them. |
+| Strategy | The pack (`ConditionPack` in `types.ts`, `migraine.ts`, `brainHealth.ts`). What the person follows picks it, and a module's settings are its parameters for one feature. | Shared code never asks "is this migraine?". It asks the pack for a module's settings and works from them. |
 | Registry | `conditions` in `registry.ts`, read through `packFor(id)`, which returns the frozen pack the registry already holds or throws `UnknownConditionError`; `MANIFEST` in `src/condition/modules.ts`. | A condition is an entry in `conditions`; a module is a row in `MANIFEST` plus the wiring [Adding a module](#adding-a-module) lists. In the app and the functions only the seam reads the registry (`conditionScan.test.ts`), and `packFor` fails closed on an unknown id. |
 | Factory | `companionTools(pack)` in `_shared/companion/tools.ts` builds a condition's tool list from its settings, once per condition id, and reuses it (`tools.condition.test.ts`). | The companion's tool list comes only from this function; `cachedBlock.test.ts` pins migraine's bytes. |
-| Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
+| Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`, `habitStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
 | Adapter | One module per outside service's transport: `_shared/weather.ts` (Open-Meteo), `_shared/models.ts` (the HTTP calls to Anthropic and TypeSafe), `_shared/push.ts` (Expo push) and, on the phone, `src/lib/supabase.ts` (the Supabase client). | Every request to Open-Meteo, Expo push, Anthropic or TypeSafe is sent by its adapter, and the phone reaches Supabase only through its client. Three things fall short of "one file knows the provider": the functions have no Supabase adapter, the model provider's request and reply shapes are spread wider than `models.ts`, and `monitor` matches the weather provider's address (Known limits, below). |
 | Dependency injection | Each handler takes a `deps` object (`env`, `fetch`, `now` where it reads the clock, and `resolvePack` in `companion` and `monitor`); a component takes the pack from `ConditionProvider`. | No handler or component binds a pack of its own. That is what lets the fixture packs and the offline tests run. |
 | Guard | The account-state gate (`nextRoute`), the route guard (`routeAllowed` in the root layout), `visibleTabs` and `todaySections`. `tabsFor`, `routeAllowed` and `sectionsFor` are the manifest's filters these call. | Whether an entry point is reachable is decided in one place per kind: routes in the root layout, tabs in `visibleTabs`, Today's sections in `todaySections`. |
@@ -368,40 +442,58 @@ Known limits, each with the change that would close it:
 
 ### Adding a condition
 
-A condition is an entry in the registry. Part of what it needs already follows from that entry; the rest is still
-migraine's, written for the one condition there is, and the second condition has to generalize it first.
+A condition is an entry in the registry. Brain health, the second one, is the worked example: the steps below say what
+it added. Part of the code is still written for migraine alone; the list after the steps says which part, and a
+condition that reaches it has to generalize it first.
 
-**What is already per condition.**
+**What a condition adds.**
 
 1. Write its pack in `supabase/functions/_shared/condition/<id>.ts`: a frozen `ConditionPack` whose `id` is `<id>`,
-   with the core (`dayStartHour`, at least one red flag, `push`) and the settings of each module it uses, together with
-   the modules each of those needs.
-2. Add it to `conditions` in `registry.ts`. `registry.test.ts` then checks its id, its red flags and its dependencies;
-   update the two expectations there that list the registered ids (`Object.keys(conditions)` and `packsWith('signals')`).
-3. Add its copy to `src/i18n/en.ts`, `es.ts` and `pt.ts` together: each catalog item's `labelKey` and each red flag's
-   `whyKey`. `src/i18n/__tests__/catalogs.test.ts` checks migraine's keys, so extend it to the new pack. Its red flags
-   need keywords in all three languages, and positives of their own: the calibration fixtures in `calibration/` and
-   `redFlags.test.ts` cover migraine's flags only.
-4. Its tabs, routes, Today sections, setup steps and the blocks inside the screens follow from the modules it
-   declares, and so do the companion's tool list and the monitor's work. Tests put it in view with `<ConditionProvider pack={…}>` and
-   `deps.resolvePack`, as the fixture packs do. `src/__tests__/conditionScan.test.ts` fails if a file outside the seam
+   with the core (`dayStartHour`, `familyKey`, at least one red flag built with `flag()`, `push`) and the settings of
+   each module it uses, together with the modules each of those needs. Brain health's is `brainHealth.ts`: two red
+   flags, `stroke` and `sudden_confusion`, the family key `dementia` and the `habits` module. A new red-flag key
+   joins `RedFlagKey` in `types.ts`.
+2. Add it to `conditions` in `registry.ts`. `CONDITION_IDS` and `RED_FLAG_KEYS` follow from the entry, so the choice
+   screen lists it and a companion response may name its flags. `registry.test.ts` then checks its id, its red flags
+   and its dependencies, and that it shares no module or red-flag key with another pack and agrees with them on
+   `dayStartHour` and `push`; update the expectations there that list the registered ids and their family keys
+   (and `packsWith('signals')` if it declares the signals).
+3. Add a migration that puts its id in the `profiles.following` check, with the bound on how many ids fit, and its
+   family key in the `profiles.family_history` check. `scripts/__tests__/schema-parity.test.ts` fails until both
+   lists equal the registry's. Brain health's is `20261210130000_brain_health.sql`
+   ([`database.md`](database.md#brain-health-what-is-followed-the-family-answers-and-habit-days)).
+4. Add its copy to `src/i18n/en.ts`, `es.ts` and `pt.ts` together: `condition.name.<id>` and `condition.about.<id>`
+   for its row on the choice screen (`src/__tests__/evidence.test.tsx` requires both for every registered id),
+   `family.q.<familyKey>` for its family question, each red flag's `whyKey` and each catalog item's `labelKey`.
+   `src/i18n/__tests__/catalogs.test.ts` checks migraine's keys, so extend it to a pack that brings catalogs. Its red
+   flags need keywords in all three languages, and positives of their own: brain health's are
+   `calibration/red-flags-brain-health.<locale>.json`, which `brainHealth.test.ts` holds to zero misses, together
+   with every message migraine's fixtures call safe, which must stay safe for someone who follows both
+   ([Calibration fixtures](testing.md#calibration-fixtures)).
+5. Its tabs, routes, Today sections, setup steps and the blocks inside the screens follow from the modules it
+   declares, and so do the companion's tool list and the monitor's work. A module no condition had before is added as
+   [Adding a module](#adding-a-module) says; brain health brought `habits`. Tests put it in view with
+   `<ConditionProvider pack={…}>` and
+   `deps.resolvePack`, as the fixture packs do, or through the real `FollowedProvider` from `profile.following`.
+   `src/__tests__/conditionScan.test.ts` fails if a file outside the seam
    reads the registry, which is how a screen or a handler would slip past what the person follows.
 
-**What is still migraine's.** Most of these live outside the pack folder, and each has to change before a second
-condition reaches a user.
+Choosing the condition needs nothing more: the choice screen, Profile's "What I follow" and Today's selector list
+whatever is registered.
 
-- **Choosing it.** `profiles.following` is read everywhere, but nothing writes it: a second condition adds its id to
-  the column's check (and the parity test's expectation), grants the client the column, and adds the screen where a
-  person chooses. Composing two packs keeps the first one's `dayStartHour` and `push` limits (a `NOTE:` in
-  `composePacks`), and no two may declare the same module.
+**What is still migraine's.** Most of these live outside the pack folder, and each has to change before a condition
+that reaches it. Brain health declares neither attacks, medications, signals nor the companion, so it left the data,
+the closed lists, the model texts, the copy, onboarding and the scripts as they were.
+
+- **Composing.** Composing two packs keeps the first one's `dayStartHour` and `push` limits (a `NOTE:` in
+  `composePacks`), so brain health's equal migraine's, and no two may declare the same module.
 - **The data.** `episodes.condition` is `default 'migraine'` with a check that accepts only `migraine`, and the local mirror's `episodes` table (`src/lib/local/db.ts`) has the same default. No RPC passes a
-  condition (`log_episode` inserts an attack without one), so every row is stamped migraine. Any second condition needs
+  condition (`log_episode` inserts an attack without one), so every row is stamped migraine. A second condition with
+  attacks needs
   a migration that widens that check, and the writes need to carry the condition. `catalog_keys(p_catalog)`,
   generated by `pnpm catalog:sql` from migraine's episode catalogs, takes no condition.
-- **The closed lists.** `RedFlagKey`, `SignalKind` and `MedicationClass` in `types.ts` are migraine's unions.
-  `RED_FLAG_KEYS` in `supabase/functions/_shared/companion/contract.ts` is a hand-made copy of `RedFlagKey` outside the
-  pack folder; the phone checks a reply's red flags against it (`src/companion/companionClient.ts`), and
-  `supabase/functions/_shared/companion/__tests__/contract.test.ts` pins it to migraine's flags. `scripts/__tests__/schema-parity.test.ts` pins the `medication_class`
+- **The closed lists.** `SignalKind` and `MedicationClass` in `types.ts` are migraine's unions, and `RedFlagKey` is
+  one union that every condition's keys are added to by hand. `scripts/__tests__/schema-parity.test.ts` pins the `medication_class`
   enum to migraine's `medicationClasses` and the `signals` table's kind check to migraine's signal `priority`.
 - **The model texts.** `COMPANION_SYSTEM_PROMPT` (`_shared/companion/prompt.ts`) is one text written for migraine, and
   so are the guards': the Haiku screens in `_shared/screenFallback.ts` describe "a migraine diary app", and the Jev
@@ -413,10 +505,12 @@ condition reaches a user.
 - **The consent and the policies.** The health-data consent (`boundary.health`) names no condition: it covers what the
   person records about their health (episodes, medications, habits and check-ins). A condition that records anything
   else needs a new consent text version ([Consent versions](database.md#consent-versions)). The three privacy policies
-  list the data migraine records, so any condition with data of its own changes them together.
+  list the data each condition records (brain health added its habit days and the family question), so a condition with
+  data of its own changes them together.
 - **Onboarding.** Which steps are asked follows from the modules, but the words of `welcome/triggers`,
   `welcome/priority` and `welcome/medications` speak of attacks and migraine.
-- **The scripts.** `scripts/calibrate.ts` and `scripts/catalog-sql.ts` call `packFor('migraine')`.
+- **The scripts.** `scripts/calibrate.ts` and `scripts/catalog-sql.ts` call `packFor('migraine')`, and the live
+  calibration reads only migraine's red-flag fixtures (`calibration/red-flags.<locale>.json`).
 
 Nothing else in the shell should have to change. If a shell file outside this list does, the shell has a leak to fix
 first.
@@ -430,13 +524,15 @@ A module is a row in the manifest plus the wiring below; the shell gains no `if`
    `pnpm typecheck` fails until both have the row. If the companion reads the new module, add it to
    `MODULE_NEEDS.companion` and update the length `registry.test.ts` expects of that row; if the signal rules read it,
    add it to `MODULE_NEEDS.signals`. `CompanionPack`, `SignalsPack` and the checks that spread those rows follow.
-   `src/test/conditionFixture.ts` types `migraine` as `PackWith<ModuleName>` and names every module in its
-   `requireModules` call, so `pnpm typecheck` fails until that list, or that type if migraine leaves the module out,
-   changes.
+   `src/test/conditionFixture.ts` types each registered pack with the modules it declares (`migraine` as
+   `PackWith<Exclude<ModuleName, 'habits'>>`, `brainHealth` as `PackWith<'habits'>`) and names them in its
+   `requireModules` calls, so `pnpm typecheck` fails until the list of the pack that gains the module, or migraine's
+   type if it leaves the module out, changes.
 2. Build it on the phone as a folder with its screens, hooks and repository or store, reading its settings with
    `useModule` (or `hasModules`) and passing them down as arguments. On the server, add its rules and, if the companion
-   uses it, its tools. A hook the root layout mounts checks its module itself: `useLongAttackWatch` reads
-   `useModule('episodes')`, while `ReminderSync` (`src/cabinet/ReminderSync.tsx`) is not gated by `cabinet` today.
+   uses it, its tools. What the root layout mounts follows its module: `useLongAttackWatch` reads
+   `useModule('episodes')` itself, and the layout mounts `ReminderSync` (`src/cabinet/ReminderSync.tsx`) only with
+   `cabinet` and `PushSync` only with `signals`.
 3. Add its row to `MANIFEST`: its tabs, its routes and its Today sections. A route is a root screen's name, so a
    module's screen is a root screen or a tab: one nested under a shell screen, such as a step in `welcome/`, cannot be
    guarded. Register a new root screen through the root layout's helper so the guard applies, and add its paths to
@@ -448,7 +544,10 @@ A module is a row in the manifest plus the wiring below; the shell gains no `if`
 4. If it stores records, add its table and policies with the account-deletion cascade the repo pins
    ([`database.md`](database.md#new-table-checklist)), its table in `EXPORTED_TABLES` (or `EXCLUDED_TABLES`) in
    `supabase/functions/export-data/handler.ts`, and, if the phone keeps it offline, its table in the local mirror
-   (`src/lib/local/db.ts`) and in the pull (`src/lib/sync/pull.ts`).
+   (a new schema step in `src/lib/local/db.ts`), its RPC as an outbox kind (`src/lib/outbox/outbox.ts`) and its
+   columns in the pull (`src/lib/sync/pull.ts`). A table with one row per local date, as `checkins` and `habit_days`,
+   adds its record-key prefix to `DATE_KEY_PREFIX` in `db.ts`, which the purge, the outbox and the pull all read. A
+   client RPC joins the lists `supabase/tests/api_audit.test.sql` pins.
 5. To reuse a module, declare it in another pack with other settings. To extend one, add a new module beside it that
    reuses its repository or components; never branch on the condition inside it.
 
@@ -504,9 +603,9 @@ Crisis logging: [interactive page](diagrams/crisis-logging.html) · [source](dia
 Health data is local first, so an attack can be logged with no signal and a kill right after the tap
 loses nothing. The modules are in [`app.md`](app.md#local-store-outbox-and-sync-srcliblocal-srcliboutbox-srclibsync).
 
-- **Mirrors.** `nimbo.db` holds `episodes`, `medications`, `doses` and `checkins` with the server's
+- **Mirrors.** `nimbo.db` holds `episodes`, `medications`, `doses`, `checkins` and `habit_days` with the server's
   columns, each row with its `user_id` and a `dirty` flag. Every screen reads from here, filtered by the
-  signed-in user, never from the network. The schema is versioned (`PRAGMA user_version`, now 3); an update
+  signed-in user, never from the network. The schema is versioned (`PRAGMA user_version`, now 4); an update
   runs the steps a phone is missing in one transaction, keeping its rows and its unsent calls.
 - **The companion chat.** `chat_messages` holds the conversation as health text kept only on this phone: it
   is never queued or synced, and only its last 200 messages per user are kept.
@@ -517,9 +616,9 @@ loses nothing. The modules are in [`app.md`](app.md#local-store-outbox-and-sync-
   server would refuse for good, so a queued call never fails for its content. The ids are made on the
   phone and every create RPC ignores an id it already has, so a call replayed after a lost response
   never makes a second row.
-- **The outbox.** It has ten kinds: the nine tracking RPCs (`log_episode`, `update_episode`,
+- **The outbox.** It has eleven kinds: the ten tracking RPCs (`log_episode`, `update_episode`,
   `end_episode`, `delete_episode`, `save_medication`, `log_dose`, `delete_dose`, `set_dose_helped`,
-  `save_checkin`) and `complete_onboarding`. Calls go out one at a time, in the order they were made. A retryable failure
+  `save_checkin`, `save_habit_day`) and `complete_onboarding`. Calls go out one at a time, in the order they were made. A retryable failure
   stops the pass, so nothing overtakes it; a permanent one, or the 8th answered attempt, marks the call
   failed and the pass goes on. A send with no answer gives the attempt back, so time offline never
   fails a call. The wait between attempts doubles from 5 s up to 10 min. A failed call is sent again
@@ -583,8 +682,8 @@ AI off and offline too.
 
 ## Red flags and urgent care
 
-Two paths open the urgent-care screen. Both run on the phone, offline, with or without the AI, and
-neither involves a model.
+Two paths open the urgent-care screen for a hit. Both run on the phone, offline, with or without the AI, and
+neither involves a model. A third opens it to read, with no hit.
 
 - **Text.** Every free text the user writes is matched before anything else: an attack's notes, checked
   after they are saved, every chat message and dictation, and every debrief answer. `matchRedFlagsAnyLocale` matches the pack's keywords in
@@ -599,9 +698,23 @@ neither involves a model.
   ([`testing.md`](testing.md#scripts-and-functions)).
 - **Duration.** An attack still open after 72 hours opens urgent care with `long_attack`, once per
   attack, on launch and on each return to the app.
+- **To read.** The habits week's "When to get urgent help" row opens the screen to read (`showUrgentInfo`), with no
+  request. It then informs: it lists the signs a person can notice among those of what the person follows, each with
+  its why line (a flag with no phrase, as `long_attack`, is raised by a duration rule and is left out), keeps the same
+  call button, and says the same
+  number is for thoughts of self-harm too, since no free text on this path could notice them. Nothing was found, so
+  nothing says it was: no "what was found" block, no warning haptic, and Close in place of "I'm safe, continue". A hit
+  always wins over a request to read.
+
+The flags are the pack's, so they are those of what the person follows. Migraine brings seven (`thunderclap`,
+`weakness`, `fever_stiff_neck`, `head_injury`, `pregnancy`, `long_aura`, `long_attack`) and brain health two: `stroke`
+(a face that droops, an arm that is weak, speech that is slurred, balance or sight lost suddenly) and
+`sudden_confusion` (confusion or disorientation that started within hours or days). Following both, a text is matched
+against all nine. Brain health's own screens take no free text, so its keywords work where a person who follows it
+writes: an attack's notes and the companion, when migraine is followed too.
 
 The request travels in memory, not in the route, and is forgotten when the screen closes and on
-sign-out. The screen shows what was found, why it matters, and one call button. The number comes
+sign-out. For a hit the screen shows what was found, why it matters, and one call button. The number comes
 from the phone's region, not the language, and a region without a confirmed official number gets
 "Call your local emergency number" and a button that opens the dialer empty. "I'm safe, continue"
 goes back.
@@ -785,6 +898,43 @@ spread gets a sentence only when an even spread would give a top count that high
 otherwise it shows the bars and no sentence. Wording never says "causes", "risk", "likely" or "predict"; the triggers
 and sleep cards add that showing up together does not prove one causes the other.
 
+## Habits and the evidence page
+
+Brain health is one module, `habits`: a day's entry, its week and a page of what the evidence says
+([`app.md`](app.md#habits-and-the-evidence-page-srchabits-srcappevidencetsx)). All of it runs on the phone over the
+local mirror: no model, no push and no server rule reads a habit day, and no file of the companion names one
+(`src/__tests__/evidence.test.tsx` pins it).
+
+- **A day.** One row per local date in `habit_days`: the minutes of activity (one of the pack's `minuteChoices`, the
+  last meaning "that or more"), whether it was intense, and four marks: saw or talked to someone, read, learned or
+  played something, drank alcohol, smoked. The entry is taps only, with one Save that goes through the outbox like
+  every health write (`save_habit_day`) and sends only what the person changed, so a value that arrived from another
+  phone stays. A day saved with nothing picked is an answered day of no activity, which the week tells apart from a
+  day with no entry. A habit day is no check-in: migraine's patterns and warnings count check-ins only.
+- **The week.** `weekOf` (`src/habits/week.ts`) adds up Monday to Sunday by date-string arithmetic, so a clock change
+  or a trip never moves a day into another week. A vigorous day's minutes count `vigorousFactor` times, which is how
+  75 vigorous minutes reach the 150 of `weeklyMinutes`, and a day logged at the last choice makes the total a floor
+  ("At least…"). The card shows the total against the weekly amount, the days with people and with reading or
+  learning, the days with alcohol in a week that has one, tobacco only once a week shown has a day with it, and the
+  totals of the `pastWeeks` before. This week and the one before open day by day, to log or correct a day; a day that
+  has not come does not open.
+- **Facts only.** There is no streak and no score, and a week under the amount reads as a number. The `habits.*` copy
+  never says risk, cause, likely or predict and shows no percentage; nothing a person reads about brain health promises
+  to prevent or protect, and no evidence line says a habit lowers anything;
+  dementia is named only on the evidence page and in the family question. The one claim, on the choice screen, is that
+  the habits may help reduce the risk of cognitive decline. `src/__tests__/evidence.test.tsx` scans the three catalogs
+  for each rule.
+- **The evidence page.** `/evidence`, opened from the week card, is one scrolling page of lines, each with its source
+  (`src/habits/evidence.ts`): how many cases are linked to factors that can change, and that the number describes
+  populations; the WHO's recommendations by strength (strong, conditional, not recommended); a part for someone with a
+  close relative who had it; and a closing line that Nimbo is not a medical device. A line without a source does not
+  ship: the test requires a source for every line, and every evidence string in the catalog to be such a line.
+- **The family answer.** Each followed condition brings one optional question to Profile's "About me": whether a
+  parent, brother or sister had it (yes, no or "I don't know"; an answer can be cleared). It is kept in
+  `profiles.family_history` under the condition's `familyKey`, shown back and exported, and an answer of yes for the
+  habits' condition puts the family part of the evidence page first. Nothing else reads it: no calculation, card or
+  warning, and no request to the companion. The same test pins the files that name it.
+
 ## Signals and the monitor
 
 ![Monitor run: at :05 pg_cron calls monitor through pg_net with the Vault secret; monitor first reads the due push receipts, asks Expo push for them, deletes the tokens Expo reports gone and forgets the checked tickets; it then reads monitor_targets, the users with a valid zone who finished onboarding and accepted the current terms, starting one place further each hour; for each user while under the time budget it reads record_inputs for 90 days, the forecast for the user's cell from weather_cache, or on a miss from Open-Meteo, saves the signals with save_signals, claims one push with claim_signal_push when decidePush sends, sends the neutral push through Expo push and saves its tickets; it answers 200 with counts. Separately, Today on the phone reads only today's pressure row and computes its other rows itself](diagrams/monitor-run.svg)
@@ -869,7 +1019,8 @@ or plan touches one module and its mock.
 ## Push notifications
 
 - **Registration.** A `push_tokens` row means "this phone gets signal pushes"; there are no per-kind switches, and the
-  daily cap (0 to 2) with the system permission is the opt-out. The phone registers on launch and after "Allow
+  daily cap (0 to 2) with the system permission is the opt-out. The phone registers on launch, when something followed
+  has the signals, and after "Allow
   notifications" whenever the permission is granted, through `register_push_token` with its device secret (256 random
   bits made once per install; the server keeps only its SHA-256), never by a table write ([`app.md`](app.md#push-srcpush)).
 - **The device secret.** It proves the phone where there is no session: at sign-out `push-unregister` deletes the named
@@ -890,7 +1041,8 @@ the phone with no server and no push. Each one reads "Nimbo" and a neutral line;
 appears only when the user turns on the lock-screen detail in Profile, and the notification's `data`
 is empty. The Android channel has private lock-screen visibility. The permission is asked when a
 schedule is saved, never at launch. Reminders are cancelled, and any already delivered are taken out of
-the tray, on sign-out and at any launch that does not land on Today, so another account never gets them ([`native-config.md`](native-config.md#permissions)).
+the tray, on sign-out and at any launch that does not land on Today, so another account never gets them; they are
+cancelled too when nothing followed has the cabinet any more ([`native-config.md`](native-config.md#permissions)).
 
 ## Premium
 
@@ -917,10 +1069,13 @@ publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
 - **Export.** Profile → "Your data" → Export calls `export-data`, five times a day per account (an `export` unit through
   `consume_quota` on the phone's day, spent before any read), which reads every user table with the caller's token
   (RLS applies) except `usage_counters`, read with the service role for the verified uid only, and answers one JSON
-  document: the account, the profile, the records, the notes, the signals, the consent history, premium, usage counts
+  document: the account, the profile (what is followed and the family answers in it), the records (habit days
+  included), the notes, the signals, the consent history, premium, usage counts
   and the registered phones without their tokens ([`api.md`](api.md#export-data)). The phone writes it to a file in the
   cache directory and opens the share sheet; the file is replaced by the next export and removed at sign-out and
   deletion. The chat is not in it: it lives only on the phone.
+- **The family answers.** Optional, shown back in Profile and exported, and read by nothing that computes, warns or
+  talks to a provider ([Habits and the evidence page](#habits-and-the-evidence-page)).
 - **Deletion, on the server.** `delete-account` checks the session with Auth, then deletes the `auth.users` row; every
   `public` table with a `user_id` cascades from it, a list pgTAP pins and the export's test mirrors
   ([`database.md`](database.md#account-deletion-and-export), [`api.md`](api.md#delete-account)).
@@ -949,7 +1104,7 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
 ## Security
 
 - **Row-level security on every table**, with `select` limited to the caller's rows. On `profiles`,
-  column grants narrow the update to thirteen settings columns and there is no insert or delete
+  column grants narrow the update to fifteen settings columns and there is no insert or delete
   policy, so the signup trigger is the only creator of rows.
 - **Health writes only through RPCs.** The tracking tables grant the client `select` and nothing else;
   every write is a `security definer` RPC that checks the caller, the catalogs and the time range, called
@@ -1033,14 +1188,21 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   write answering late, overwrite a newer value in the cache and the screen, and the next offline
   start would open on stale data. The provider also drops a read that began before a local change and
   reads again.
-- **One condition pack shared by the app and the functions.** The catalogs, medication classes and
-  limits live once in `supabase/functions/_shared/condition/`, with no runtime imports so Deno and the
+- **Condition packs shared by the app and the functions.** Each pack's catalogs, medication classes,
+  limits and settings live once in `supabase/functions/_shared/condition/`, with no runtime imports so Deno and the
   app can both load it; `src/condition/index.ts` re-exports it. A test checks every catalog item has
   a label in every language catalog.
 - **A condition is a strategy, not configuration for one generic engine.** Each condition declares the modules it
   uses and their settings, so a later condition can bring screens of its own instead of the same flat experience. A
   module is on when its settings are present, not through a second list of flags that could disagree with them
   ([Conditions and modules](#conditions-and-modules)).
+- **What is followed is a setting; the first choice is a server stamp.** The client writes `following` like its other
+  preferences, but the gate waits for `following_chosen_at`, which only a trigger sets, so the choice screen is
+  answered by making the choice and not by writing a stamp.
+- **Today shows one condition at a time.** Following several, the selector filters cards only and stays on this phone:
+  an open attack, the warnings, the tabs and the reminders never depend on it.
+- **Habits are facts, not a score.** The week is a total and counts, with no streak, and a week under the amount reads
+  as a number ([Habits and the evidence page](#habits-and-the-evidence-page)).
 - **An unknown condition fails closed.** `packFor` has no default, so a bad id is a server error or a failed user,
   never another condition's answer. The safety path is shell: no module owns red-flag matching, urgent care or the
   emergency call, and every pack must carry at least one red flag.

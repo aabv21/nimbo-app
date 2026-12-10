@@ -45,3 +45,13 @@ test('profiles.following accepts exactly the registered conditions, and no more 
   expect(sorted(ids)).toEqual(sorted(Object.keys(conditions)));
   expect(Number(check.match(/<= (\d+)\)$/)?.[1])).toBe(Object.keys(conditions).length);
 });
+
+// The newest migration that sets `profiles_family_history_check` holds the family questions a profile may answer.
+test('profiles.family_history accepts exactly the family questions of the registered conditions', () => {
+  const checks = readdirSync(MIGRATIONS_DIR)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .flatMap((name) => readFileSync(`${MIGRATIONS_DIR}${name}`, 'utf8').match(/family_history - array\[([^\]]*)\]::text\[\] = '\{\}'::jsonb/g) ?? []);
+  const keys = [...(checks.at(-1) ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1] ?? '');
+  expect(sorted(keys)).toEqual(sorted(Object.values(conditions).flatMap((pack) => (pack.familyKey === null ? [] : [pack.familyKey]))));
+});

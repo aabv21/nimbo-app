@@ -67,7 +67,7 @@ select throws_ok($$ update public.profiles set boundary_accepted_at = now() $$, 
 select throws_ok($$ update public.profiles set ai_consent_at = now() $$, '42501', null, 'a client cannot set ai_consent_at');
 select throws_ok($$ update public.profiles set ai_consent_answered_at = now() $$, '42501', null, 'a client cannot set ai_consent_answered_at');
 select throws_ok($$ update public.profiles set onboarding_completed_at = now() $$, '42501', null, 'a client cannot set onboarding_completed_at');
-select throws_ok($$ update public.profiles set following = '{migraine}' $$, '42501', null, 'a client cannot set following');
+select throws_ok($$ update public.profiles set following_chosen_at = now() $$, '42501', null, 'a client cannot set following_chosen_at');
 select throws_ok(
   $$ update public.profiles set user_id = '33333333-3333-3333-3333-333333333333' $$,
   '42501', null, 'a client cannot move a profile to another user'

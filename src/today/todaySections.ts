@@ -3,18 +3,21 @@ import type { ConditionPack, OveruseLevel } from '../condition';
 import { sectionsFor } from '../condition/modules';
 import type { Priority } from '../profile/profileRepository';
 
-export type TodaySection = 'signals' | 'medication' | 'checkin';
+export type TodaySection = 'signals' | 'medication' | 'checkin' | 'habits' | 'week';
+
+// The habits entry and its week close every order: they are another condition's cards, shown under its own selection.
+const HABITS: readonly TodaySection[] = ['habits', 'week'];
 
 function base(priority: Priority | null): readonly TodaySection[] {
   switch (priority) {
     case 'fewer':
     case 'triggers':
-      return ['signals', 'checkin', 'medication'];
+      return ['signals', 'checkin', 'medication', ...HABITS];
     case 'overuse':
-      return ['medication', 'signals', 'checkin'];
+      return ['medication', 'signals', 'checkin', ...HABITS];
     case 'logging':
     case null:
-      return ['signals', 'medication', 'checkin'];
+      return ['signals', 'medication', 'checkin', ...HABITS];
   }
 }
 

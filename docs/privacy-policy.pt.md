@@ -9,11 +9,11 @@ Versão 2026-12-01 · Última atualização 2026-12-01
 <a id="summary"></a>
 ## Em resumo
 
-O Nimbo é um diário de enxaqueca com um acompanhante de IA opcional. Ele registra suas crises, seus remédios e seus check-ins diários, mostra tudo de volta para você e descreve padrões nesses registros. O Nimbo não é um dispositivo médico: não diagnostica, não trata nem previne nenhuma doença, e não substitui um profissional de saúde.
+O Nimbo é um diário de saúde com um acompanhante de IA opcional. Você escolhe o que acompanhar: enxaqueca, saúde do cérebro ou ambas. Para a enxaqueca, ele registra suas crises, seus remédios e seus check-ins diários, mostra tudo de volta para você e descreve padrões nesses registros. Para a saúde do cérebro, ele registra alguns hábitos diários e soma a sua semana. O Nimbo não é um dispositivo médico: não diagnostica, não trata nem previne nenhuma doença, e não substitui um profissional de saúde.
 
 Esta página explica quais dados o Nimbo coleta, para quê, onde ficam guardados, quem os trata, por quanto tempo são mantidos e como você, titular dos dados, exerce seus direitos. Em resumo:
 
-- Seus registros de enxaqueca são dados pessoais sensíveis de saúde. O Nimbo só os armazena com o seu consentimento específico e destacado.
+- O que você registra no Nimbo são dados pessoais sensíveis de saúde. O Nimbo só armazena isso com o seu consentimento específico e destacado.
 - O acompanhante de IA é uma segunda escolha, separada. Sem ela, nada vai para um serviço de IA.
 - Seus dados nunca são vendidos, nunca são usados para publicidade e nunca são analisados para terceiros. O Nimbo não tem anúncios, nem análise de uso, nem rastreamento.
 - Você pode exportar seus dados ou excluir sua conta pelo app a qualquer momento, ou por e-mail.
@@ -34,7 +34,7 @@ O Nimbo é para adultos. Antes de criar uma conta, você confirma que tem 18 ano
 <a id="health-data-consent"></a>
 ## Seus dados de saúde e o seu consentimento
 
-> **Seus registros de enxaqueca são dados de saúde, ou seja, dados pessoais sensíveis.** Isso inclui suas crises, seus remédios e doses, seus check-ins (sono, estresse, água, cafeína, álcool, refeições, telas e menstruação), seus gatilhos e anotações, as respostas da configuração inicial sobre seus gatilhos e prioridades, as notas do Nimbo sobre você e os sinais calculados a partir dos seus registros.
+> **O que você registra no Nimbo são dados de saúde, ou seja, dados pessoais sensíveis.** Isso inclui suas crises, seus remédios e doses, seus check-ins (sono, estresse, água, cafeína, álcool, refeições, telas e menstruação), seus gatilhos e anotações, as respostas da configuração inicial sobre seus gatilhos e prioridades, as notas do Nimbo sobre você, os sinais calculados a partir dos seus registros, seus dias de hábitos (atividade física, tempo com outras pessoas, leitura ou aprendizado, álcool e tabaco) e, se você responder, se um parente próximo teve enxaqueca ou demência.
 >
 > **O Nimbo só os armazena com o seu consentimento específico e destacado**, que você dá na tela “Antes de começar” ao marcar “Concordo que o Nimbo armazene o que registro sobre a minha saúde (episódios, medicamentos, hábitos e check-ins), que são dados de saúde, em servidores nos Estados Unidos, para me mostrar esses dados e encontrar padrões.” O Nimbo usa esses dados só para manter seu diário, mostrar o diário para você, calcular seus padrões e sinais, avisar sobre o uso excessivo de remédios e lembrar você do seu remédio preventivo.
 >
@@ -53,10 +53,13 @@ O Nimbo coleta só o que cada função precisa. Para cada tipo de dado, o que é
 
 - **Sua conta.** Seu e-mail e uma senha, que o Supabase Auth guarda só como hash. Se você entrar com o Google, ou com a Apple em um iPhone, o Nimbo recebe o token de identidade que esse serviço emite para você, com o seu e-mail. Serve para você entrar. Obrigatório.
 - **Suas configurações.** Seu idioma, fuso horário, aparência, movimento reduzido, o horário e a quantidade diária de avisos, se a tela bloqueada mostra detalhes, e suas respostas da configuração inicial (sua prioridade, os gatilhos que você já conhece e se registra a menstruação). Servem para o app funcionar no seu idioma e no seu horário, e para escolher o momento dos sinais. Você escolhe cada uma.
-- **Sua região aproximada, só se você permitir.** Durante a configuração, o Nimbo pode ler sua localização uma vez, com a permissão “durante o uso do app”, e a guarda arredondada para uma casa decimal (uma célula de uns 11 km de lado). Ele nunca guarda sua posição exata, e no Android o app não consegue pedir a localização precisa. Serve só para o sinal de pressão atmosférica. Opcional.
+- **Sua região aproximada, só se você permitir.** Durante a configuração, o Nimbo pode ler sua localização uma vez, com a permissão “durante o uso do app”, e a guarda arredondada para uma casa decimal (uma célula de uns 11 km de lado). Ele nunca guarda sua posição exata, e no Android o app não consegue pedir a localização precisa. Serve só para o sinal de pressão atmosférica. Opcional. Se você deixar de acompanhar a enxaqueca, o Nimbo a apaga.
 - **Suas crises.** Quando cada uma começou e terminou, a intensidade de 0 a 10, onde doeu, seus sintomas e gatilhos, o que você tentou, o que ajudou e o que não ajudou, suas anotações (até 2.000 caracteres), se você registrou tocando, por voz ou no chat, e quando respondeu a revisão do dia seguinte. Digitadas ou tocadas por você. Servem para seu diário, o Histórico, os padrões e o aviso de uso excessivo.
 - **Seus remédios e doses.** O nome de cada remédio, se é agudo ou preventivo, sua forma e sua classe, o texto de dose que você escreve, o tempo mínimo entre doses, o horário e se você o arquivou; e de cada dose, a hora, a crise a que pertence e se ajudou. Servem para a tela Remédios, o aviso de uso excessivo, seus padrões e os lembretes do preventivo.
 - **Seus check-ins diários.** A faixa e a qualidade do seu sono, seu nível de estresse, e se você bebeu pouca água, tomou cafeína a mais, bebeu álcool, pulou uma refeição, teve um dia de muitas telas ou começou a menstruar. Tocados por você. Servem para seu diário e os sinais.
+- **O que você acompanha.** Se você acompanha enxaqueca, saúde do cérebro ou ambas, e quando escolheu pela primeira vez. Serve para mostrar só as telas do que você acompanha. Obrigatório: você escolhe pelo menos uma.
+- **Seus dias de hábitos, se você acompanha saúde do cérebro.** Para cada dia que você registra: os minutos de atividade física, se foi intensa, e se você viu ou falou com alguém, leu, aprendeu ou jogou algo, bebeu álcool ou fumou. Tocados por você. Servem só para mostrar o dia de volta e somar a sua semana. Nunca são enviados à IA, e o Nimbo não calcula com eles nenhuma pontuação, risco ou previsão.
+- **Seu histórico familiar, só se você responder.** Se seu pai, sua mãe, um irmão ou uma irmã tiveram enxaqueca ou demência: sim, não ou “não sei”. Serve só para mostrar isso de volta, para colocar primeiro a parte familiar da página de evidência e para a sua exportação, pensada para o seu médico. Não muda nenhum número, padrão ou sinal, e nunca é enviado à IA. O Nimbo nunca pergunta sobre genes nem resultados de exames. Opcional, e você pode apagar.
 - **Sinais.** Motivos curtos calculados pelo código do Nimbo a partir dos seus próprios registros e, se você informou sua região, da previsão de pressão: por exemplo uma crise longa, muitos dias com remédio em um mês ou uma noite curta. São motivos tirados dos seus registros, nunca previsões, riscos ou porcentagens.
 - **O acompanhante de IA, só com o seu consentimento de IA.** O que ele recebe está descrito na próxima seção, [A IA do Nimbo](#ai). O servidor guarda só as notas curtas do Nimbo sobre você.
 - **Sua voz, só com a IA ligada e só enquanto você segura o microfone.** Veja [A IA do Nimbo](#ai). O Nimbo nunca grava nem guarda áudio.
@@ -172,10 +175,10 @@ Como titular dos dados, você tem direito a:
 
 No app:
 
-- Edite qualquer crise, remédio ou check-in; apague uma crise ou uma dose (para corrigir uma dose, apague e registre de novo); arquive um remédio. Para apagar por completo seus remédios e check-ins, exclua sua conta ou escreva para o Nimbo.
+- Edite qualquer crise, remédio, check-in ou dia de hábitos; apague uma crise ou uma dose (para corrigir uma dose, apague e registre de novo); arquive um remédio. Para apagar por completo seus remédios, check-ins e dias de hábitos, exclua sua conta ou escreva para o Nimbo.
 - Veja e apague as notas do Nimbo em Perfil → “O que sei sobre você”.
 - Ligue ou desligue a IA no Perfil.
-- **Exportar meus dados** (Perfil → “Seus dados”) gera um arquivo JSON com os registros que o servidor guarda: o e-mail da sua conta, quando ela foi criada, seu último login e seus métodos de login, suas configurações (incluindo sua região aproximada), crises, remédios, doses, check-ins, as notas do Nimbo, sinais, registros de consentimento, status premium, contagens de uso e seus celulares registrados (tipo de celular e último registro; nunca o token de notificações). A conversa não entra: ela fica só no seu celular.
+- **Exportar meus dados** (Perfil → “Seus dados”) gera um arquivo JSON com os registros que o servidor guarda: o e-mail da sua conta, quando ela foi criada, seu último login e seus métodos de login, suas configurações (incluindo sua região aproximada, o que você acompanha e suas respostas sobre histórico familiar), crises, remédios, doses, check-ins, dias de hábitos, as notas do Nimbo, sinais, registros de consentimento, status premium, contagens de uso e seus celulares registrados (tipo de celular e último registro; nunca o token de notificações). A conversa não entra: ela fica só no seu celular.
 - **Excluir minha conta** (Perfil → “Seus dados”): veja [Excluir sua conta](#delete-your-account).
 
 Por e-mail, escreva para [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) a partir do endereço da sua conta, para o Nimbo confirmar que é você. Os pedidos são gratuitos e respondidos em até 15 dias. Por exemplo, escreva para remover sua região aproximada, que o app não mostra depois da configuração.

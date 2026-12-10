@@ -36,7 +36,7 @@ const SEAM: ReadonlySet<string> = new Set([
 ]);
 
 /** The registry's ways to a pack. Anywhere else they would serve a condition behind the seam's back. */
-const REGISTRY_READS = /\b(packFor|followedPack|composePacks|conditions|packsWith)\b/g;
+const REGISTRY_READS = /\b(packFor|followedPacks?|composePacks|conditions|packsWith)\b/g;
 const registryReads = (path: string, text: string): string[] =>
   SEAM.has(path) ? [] : [...text.matchAll(REGISTRY_READS)].map((match) => `${String(lineOf(text, match.index))}: ${match[0]}`);
 

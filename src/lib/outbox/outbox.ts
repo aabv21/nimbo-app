@@ -1,6 +1,6 @@
 // The persisted queue of health writes, one row per RPC call, sent in order by `runOutbox.ts`.
 import type { Database } from '../database.types';
-import { localDb, notifyChanged } from '../local/db';
+import { DATE_KEY_PREFIX, isDateKeyed, localDb, notifyChanged } from '../local/db';
 import type { LocalTable } from '../local/db';
 
 export type OutboxKind =
@@ -13,6 +13,7 @@ export type OutboxKind =
   | 'delete_dose'
   | 'set_dose_helped'
   | 'save_checkin'
+  | 'save_habit_day'
   // Idempotent on the server (`coalesce`), so a replay after a lost reply changes nothing.
   | 'complete_onboarding';
 
@@ -23,7 +24,7 @@ export interface OutboxOp {
   userId: string;
   kind: OutboxKind;
   args: unknown;
-  /** The record the call writes: its `p_id`, `checkin:<local_date>`, or `profile:onboarding`. */
+  /** The record the call writes: its `p_id`, `checkin:<local_date>`, `habit:<local_date>`, or `profile:onboarding`. */
   recordKey: string;
   /** Sends the server answered with an error, or a kill interrupted; `MAX_ATTEMPTS` ends the operation. */
   attempts: number;
@@ -50,9 +51,8 @@ interface OutboxRow {
 // The chat is never queued: it stays on the phone.
 type MirrorTable = Exclude<LocalTable, 'outbox' | 'chat_messages'>;
 
-const MIRROR_TABLES: readonly MirrorTable[] = ['episodes', 'medications', 'doses', 'checkins'];
+const MIRROR_TABLES: readonly MirrorTable[] = ['episodes', 'medications', 'doses', 'checkins', 'habit_days'];
 
-const CHECKIN_PREFIX = 'checkin:';
 const ONBOARDING_KEY = 'profile:onboarding';
 
 /** The mirror table the call's row lives in; null for a profile call, which has no mirror row to mark. */
@@ -71,13 +71,16 @@ function mirrorTableOf(kind: OutboxKind): MirrorTable | null {
       return 'doses';
     case 'save_checkin':
       return 'checkins';
+    case 'save_habit_day':
+      return 'habit_days';
     case 'complete_onboarding':
       return null;
   }
 }
 
 function recordKeyOf<K extends OutboxKind>(kind: K, args: OutboxArgs<K>): string {
-  if ('p_local_date' in args) return `${CHECKIN_PREFIX}${args.p_local_date}`;
+  const table = mirrorTableOf(kind);
+  if (table !== null && isDateKeyed(table) && 'p_local_date' in args) return `${DATE_KEY_PREFIX[table]}${args.p_local_date}`;
   if ('p_id' in args) return args.p_id;
   return ONBOARDING_KEY;
 }
@@ -90,15 +93,15 @@ function changedTables(table: MirrorTable | null): LocalTable[] {
 /** Sets the mirror row's `dirty` flag; a deleted row matches nothing, which is fine. */
 function setDirty(userId: string, table: MirrorTable, recordKey: string, dirty: boolean): void {
   const flag = dirty ? 1 : 0;
-  if (table === 'checkins') {
-    localDb().runSync('UPDATE checkins SET dirty = ? WHERE user_id = ? AND local_date = ?;', [
+  // `table` is one of the fixed literals, never input.
+  if (isDateKeyed(table)) {
+    localDb().runSync(`UPDATE ${table} SET dirty = ? WHERE user_id = ? AND local_date = ?;`, [
       flag,
       userId,
-      recordKey.slice(CHECKIN_PREFIX.length),
+      recordKey.slice(DATE_KEY_PREFIX[table].length),
     ]);
     return;
   }
-  // `table` is one of the three literals left, never input.
   localDb().runSync(`UPDATE ${table} SET dirty = ? WHERE user_id = ? AND id = ?;`, [flag, userId, recordKey]);
 }
 

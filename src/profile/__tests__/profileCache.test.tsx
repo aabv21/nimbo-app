@@ -51,6 +51,8 @@ const ROW = {
   terms_version: '2026-12-01',
   ai_consent_version: '2026-12-01',
   following: ['migraine'],
+  following_chosen_at: '2026-11-21T10:00:00Z',
+  family_history: {},
 };
 const PROFILE = {
   language: null,
@@ -72,6 +74,8 @@ const PROFILE = {
   termsVersion: '2026-12-01',
   aiConsentVersion: '2026-12-01',
   following: ['migraine'],
+  followingChosenAt: '2026-11-21T10:00:00Z',
+  familyHistory: {},
 };
 
 function wrapper({ children }: { children: ReactNode }): React.JSX.Element {

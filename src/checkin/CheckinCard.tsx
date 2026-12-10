@@ -125,7 +125,7 @@ export function CheckinCard({ userId, localDate, headingRef }: CheckinCardProps)
 
 interface QuestionProps<T extends string> {
   label: string;
-  choices: readonly { value: T; label: string }[];
+  choices: readonly { value: T; label: string; testID?: string }[];
   value: T | null;
   onChange: (value: T) => void;
 }
@@ -141,6 +141,7 @@ export function Question<T extends string>({ label, choices, value, onChange }: 
           <Chip
             key={choice.value}
             role="radio"
+            {...(choice.testID === undefined ? {} : { testID: choice.testID })}
             label={choice.label}
             selected={choice.value === value}
             onPress={() => {

@@ -18,6 +18,9 @@ export type ThemePreference = 'system' | ThemeName;
 /** What the user wants most from the app; chosen in onboarding. */
 export type Priority = 'fewer' | 'triggers' | 'overuse' | 'logging';
 
+/** The answer to "has a parent, brother or sister had…"; no entry means not answered. */
+export type FamilyAnswer = 'yes' | 'no' | 'unsure';
+
 export interface Profile {
   language: Locale | null;
   timezone: string | null;
@@ -40,6 +43,10 @@ export interface Profile {
   trackPeriod: boolean;
   /** Condition ids, some perhaps unknown to this build; read through `ConditionProvider`. */
   following: readonly string[];
+  /** Set by the server at the first choice of what to follow; null until the choice screen is answered. */
+  followingChosenAt: string | null;
+  /** By a condition's `familyKey`. Shown back and exported; never part of a calculation or a companion request. */
+  familyHistory: Readonly<Record<string, FamilyAnswer>>;
 }
 
 export type EditableProfile = Pick<
@@ -55,6 +62,8 @@ export type EditableProfile = Pick<
   | 'knownTriggers'
   | 'priority'
   | 'trackPeriod'
+  | 'following'
+  | 'familyHistory'
 >;
 
 /** The coarse location is written but never read back, so it is not part of what `Profile` holds. */
@@ -62,7 +71,7 @@ export type ProfileChanges = Partial<EditableProfile> & { coarseLocation?: { lat
 
 /** Explicit on purpose: never `*`, so the coarse location never reaches the profile cache. */
 export const PROFILE_COLUMNS =
-  'language,timezone,theme,reduce_motion,notify_start,notify_end,notify_daily_cap,lock_screen_detail,adult_confirmed_at,boundary_accepted_at,ai_consent_answered_at,ai_enabled,onboarding_completed_at,known_triggers,priority,track_period,terms_version,ai_consent_version,following';
+  'language,timezone,theme,reduce_motion,notify_start,notify_end,notify_daily_cap,lock_screen_detail,adult_confirmed_at,boundary_accepted_at,ai_consent_answered_at,ai_enabled,onboarding_completed_at,known_triggers,priority,track_period,terms_version,ai_consent_version,following,following_chosen_at,family_history';
 
 type Row = Pick<
   Tables<'profiles'>,
@@ -85,6 +94,8 @@ type Row = Pick<
   | 'terms_version'
   | 'ai_consent_version'
   | 'following'
+  | 'following_chosen_at'
+  | 'family_history'
 >;
 
 // Row-level security scopes every query below to the signed-in user's own row, so none filters by id.
@@ -106,6 +117,13 @@ function isNullableString(value: unknown): value is string | null {
 const THEMES: readonly ThemePreference[] = ['system', 'day', 'dark', 'dim'];
 const LANGUAGES: readonly Locale[] = ['en', 'es', 'pt'];
 const PRIORITIES: readonly Priority[] = ['fewer', 'triggers', 'overuse', 'logging'];
+const FAMILY_ANSWERS: readonly FamilyAnswer[] = ['yes', 'no', 'unsure'];
+
+/** The answers this build can read; an entry of another shape is left out, never a reason to refuse the profile. */
+function toFamilyHistory(value: unknown): Record<string, FamilyAnswer> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, FamilyAnswer] => isOneOf(entry[1], FAMILY_ANSWERS)));
+}
 
 function isStringArray(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -133,7 +151,9 @@ function isProfile(value: unknown): value is Profile {
     typeof v['trackPeriod'] === 'boolean' &&
     isNullableString(v['termsVersion']) &&
     isNullableString(v['aiConsentVersion']) &&
-    isStringArray(v['following'])
+    isStringArray(v['following']) &&
+    isNullableString(v['followingChosenAt']) &&
+    isRecord(v['familyHistory'])
   );
 }
 
@@ -166,6 +186,8 @@ function toProfile(row: Row): Profile | null {
     termsVersion: row.terms_version,
     aiConsentVersion: row.ai_consent_version,
     following: row.following,
+    followingChosenAt: row.following_chosen_at,
+    familyHistory: toFamilyHistory(row.family_history),
   };
   return isProfile(profile) ? profile : null;
 }
@@ -184,6 +206,8 @@ function upgradeCached(value: Record<string, unknown>): Profile | null {
     termsVersion: isNullableString(value['termsVersion']) ? value['termsVersion'] : null,
     aiConsentVersion: isNullableString(value['aiConsentVersion']) ? value['aiConsentVersion'] : null,
     following: 'following' in value ? value['following'] : FOLLOWED_BEFORE_CHOICE,
+    followingChosenAt: isNullableString(value['followingChosenAt']) ? value['followingChosenAt'] : null,
+    familyHistory: toFamilyHistory(value['familyHistory']),
   };
   return isProfile(upgraded) ? upgraded : null;
 }
@@ -241,6 +265,8 @@ function toColumns(changes: ProfileChanges): TablesUpdate<'profiles'> {
   if (changes.knownTriggers !== undefined) columns.known_triggers = [...changes.knownTriggers];
   if (changes.priority !== undefined) columns.priority = changes.priority;
   if (changes.trackPeriod !== undefined) columns.track_period = changes.trackPeriod;
+  if (changes.following !== undefined) columns.following = [...changes.following];
+  if (changes.familyHistory !== undefined) columns.family_history = { ...changes.familyHistory };
   if (changes.coarseLocation !== undefined) {
     columns.coarse_lat = changes.coarseLocation?.lat ?? null;
     columns.coarse_lon = changes.coarseLocation?.lon ?? null;

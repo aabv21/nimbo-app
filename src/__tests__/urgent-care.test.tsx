@@ -6,11 +6,14 @@ import { Linking, StyleSheet } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 
 import UrgentCare from '../app/urgent-care';
+import type { ConditionPack } from '../condition';
+import { ConditionProvider } from '../condition/ConditionProvider';
 import { translate } from '../i18n';
 import type { MessageKey, Params } from '../i18n';
 import type { ThemeName } from '../profile/profileRepository';
-import { currentUrgentCare, showUrgentCare } from '../redflags/urgentCare';
+import { clearUrgentCare, currentUrgentCare, showUrgentCare, showUrgentInfo } from '../redflags/urgentCare';
 import type { UrgentCareRequest } from '../redflags/urgentCare';
+import { brainHealth, migraine } from '../test/conditionFixture';
 import { contrast } from '../ui/contrast';
 import { themeOf } from '../ui/theme';
 import { ThemeContext } from '../ui/themeContext';
@@ -144,4 +147,61 @@ test.each(['day', 'dark', 'dim'] as const)('%s: the call button label/fill is at
   expect(typeof ink).toBe('string');
   expect(contrast(String(ink), String(fill))).toBeGreaterThanOrEqual(4.5);
   expect(contrast(String(fill), color.bg)).toBeGreaterThanOrEqual(3);
+});
+
+// Today's "When to get urgent help" opens the screen with no hit: it informs.
+describe('opened to read, with no hit', () => {
+  async function openToRead(pack: ConditionPack = brainHealth): Promise<void> {
+    showUrgentInfo();
+    await render(
+      <ConditionProvider pack={pack}>
+        <UrgentCare />
+      </ConditionProvider>,
+    );
+  }
+
+  test('it lists every followed sign with its reason, the call and the line on self-harm, with no warning haptic', async () => {
+    await openToRead();
+    expect(currentUrgentCare()).toBeNull();
+    expect(screen.getByRole('header', { name: t('redflag.info.title') })).toBeOnTheScreen();
+    expect(screen.queryByRole('header', { name: t('redflag.title') })).not.toBeOnTheScreen();
+    expect(screen.getByText(t('redflag.info.intro'))).toBeOnTheScreen();
+    expect(screen.getByText(t('redflag.why.stroke'))).toBeOnTheScreen();
+    expect(screen.getByText(t('redflag.why.sudden_confusion'))).toBeOnTheScreen();
+    expect(screen.getByText(t('redflag.info.selfharm'))).toBeOnTheScreen();
+    // Nothing was found, so nothing says it was.
+    expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+    expect(screen.queryByText(t('redflag.detected.text'))).not.toBeOnTheScreen();
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('urgent-care-call'));
+    expect(openURL).toHaveBeenCalledWith('tel:911');
+    expect(screen.getByRole('button', { name: t('common.close') })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: t('redflag.safe') })).not.toBeOnTheScreen();
+  });
+
+  test('following migraine, it lists the signs a person can notice, and not the rule about an attack\'s length', async () => {
+    await openToRead(migraine);
+    expect(screen.getByText(t('redflag.why.thunderclap'))).toBeOnTheScreen();
+    expect(screen.getByText(t('redflag.why.weakness'))).toBeOnTheScreen();
+    expect(screen.queryByText(t('redflag.why.stroke'))).not.toBeOnTheScreen();
+    // "An attack this long…" speaks of an attack nobody is having.
+    expect(screen.queryByText(t('redflag.why.long'))).not.toBeOnTheScreen();
+  });
+
+  test('a hit while the page was asked for wins: the alarm shows, not the page to read', async () => {
+    showUrgentInfo();
+    await open(TEXT_HIT);
+    expect(screen.getByRole('header', { name: t('redflag.title') })).toBeOnTheScreen();
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Warning);
+  });
+
+  test('opened by nothing (a deep link), it is still the alarm with the call, never the calm page', async () => {
+    clearUrgentCare();
+    await render(<UrgentCare />);
+    expect(screen.getByRole('header', { name: t('redflag.title') })).toBeOnTheScreen();
+    expect(screen.queryByRole('header', { name: t('redflag.info.title') })).not.toBeOnTheScreen();
+    expect(screen.getByTestId('urgent-care-call')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: t('redflag.safe') })).toBeOnTheScreen();
+  });
 });

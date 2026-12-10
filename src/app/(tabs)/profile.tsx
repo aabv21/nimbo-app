@@ -10,7 +10,8 @@ import { useAuth } from '../../auth/AuthProvider';
 import { authErrorMessage } from '../../auth/errors';
 import { useSignOut } from '../../auth/useSignOut';
 import { useMedications } from '../../cabinet/medicationStore';
-import { useCondition, useModule } from '../../condition/ConditionProvider';
+import { hasModules } from '../../condition';
+import { useCondition, useFollowed, useModule } from '../../condition/ConditionProvider';
 import { routeAllowed } from '../../condition/modules';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
@@ -20,6 +21,8 @@ import type { RequestErrorKind } from '../../lib/requestResult';
 import { useSyncState } from '../../lib/sync/SyncProvider';
 import { useOncePerFocus } from '../../lib/useOncePerFocus';
 import { useAgentNotes } from '../../memory/useAgentNotes';
+import { FamilyHistory } from '../../profile/FamilyHistory';
+import { FollowSetting } from '../../profile/FollowSetting';
 import { NotificationSettings } from '../../profile/NotificationSettings';
 import { setAiConsent } from '../../profile/profileRepository';
 import type { ThemePreference } from '../../profile/profileRepository';
@@ -140,8 +143,12 @@ function MemoryRow({ userId }: { userId: string }): React.JSX.Element {
   );
 }
 
-/** The AI switch: turning it off asks first, turning it on shows what is shared; consent goes only through `setAiConsent`. */
-function CompanionSetting({ enabled, pending }: { enabled: boolean; pending: boolean }): React.JSX.Element {
+/**
+ * The AI switch: turning it off asks first, turning it on shows what is shared; consent goes only through `setAiConsent`.
+ * `first`: the person never answered the AI question (they followed nothing with the companion at setup), so turning it
+ * on shows all the consent screen says, what is never sent included.
+ */
+function CompanionSetting({ enabled, pending, first }: { enabled: boolean; pending: boolean; first: boolean }): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const { patchProfile } = useAuth();
@@ -204,6 +211,13 @@ function CompanionSetting({ enabled, pending }: { enabled: boolean; pending: boo
           {asking ? (
             <>
               <Text style={[styles.body, { color: color.text }]}>{t('consent.sent.body')}</Text>
+              {first ? (
+                <>
+                  <Text style={[styles.strong, { color: color.text }]}>{t('consent.never.title')}</Text>
+                  <Text style={[styles.body, { color: color.text }]}>{t('consent.never.body')}</Text>
+                  <Text style={[styles.body, { color: color.text }]}>{t('consent.sharing')}</Text>
+                </>
+              ) : null}
               <Text style={[styles.body, { color: color.text }]}>{t('consent.transfer')}</Text>
               <TextLink
                 testID="profile-ai-policy"
@@ -296,6 +310,10 @@ export default function Profile(): React.JSX.Element | null {
   const pack = useCondition();
   // The AI switch and the agent's notes belong to the companion module: a condition without it shows neither.
   const companion = useModule('companion') !== null;
+  // Period tracking is a check-in answer; the notification settings are the warnings' and the reminders'.
+  const checkin = useModule('checkin') !== null;
+  const notifies = hasModules(pack, 'signals') || hasModules(pack, 'cabinet');
+  const asksFamily = useFollowed().some((item) => item.familyKey !== null);
   const { preference, setPreference } = useLocalePreference();
   const { change, error } = useProfileChange();
   const bottomInset = useTabBarInset();
@@ -348,18 +366,32 @@ export default function Profile(): React.JSX.Element | null {
             void change({ reduceMotion });
           }}
         />
-        <SwitchRow
-          title={t('profile.period')}
-          sub={t('profile.period.sub')}
-          value={profile.trackPeriod}
-          onChange={(trackPeriod) => {
-            void change({ trackPeriod });
-          }}
-        />
+        {checkin ? (
+          <SwitchRow
+            title={t('profile.period')}
+            sub={t('profile.period.sub')}
+            value={profile.trackPeriod}
+            onChange={(trackPeriod) => {
+              void change({ trackPeriod });
+            }}
+          />
+        ) : null}
         {userId === null || !routeAllowed(pack, 'cabinet') ? null : <CabinetRow userId={userId} />}
       </Section>
 
       {userId === null ? null : (
+        <Section title={t('profile.follow.title')}>
+          <FollowSetting userId={userId} />
+        </Section>
+      )}
+
+      {asksFamily ? (
+        <Section title={t('profile.about.title')}>
+          <FamilyHistory change={change} />
+        </Section>
+      ) : null}
+
+      {userId === null || !notifies ? null : (
         <Section title={t('profile.sec.notif')}>
           <NotificationSettings key={userId} userId={userId} />
         </Section>
@@ -367,7 +399,7 @@ export default function Profile(): React.JSX.Element | null {
 
       {companion ? (
         <Section title={t('profile.companion')}>
-          <CompanionSetting enabled={profile.aiEnabled} pending={needsAiReconsent(profile)} />
+          <CompanionSetting enabled={profile.aiEnabled} pending={needsAiReconsent(profile)} first={profile.aiConsentAnsweredAt === null} />
         </Section>
       ) : null}
 
@@ -418,6 +450,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: fonts.bodyBold, fontSize: type.label, lineHeight: 20 },
   setting: { gap: space[2] },
   body: { fontFamily: fonts.body, fontSize: type.body, lineHeight: 24 },
+  strong: { fontFamily: fonts.bodySemiBold, fontSize: type.body, lineHeight: 24 },
   sub: { fontFamily: fonts.body, fontSize: type.label, lineHeight: 20 },
   help: { fontFamily: fonts.body, fontSize: type.caption, lineHeight: 18 },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: controlHeight, borderTopWidth: 1, borderBottomWidth: 1 },

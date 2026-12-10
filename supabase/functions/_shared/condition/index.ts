@@ -11,6 +11,7 @@ export type {
   ConditionPack,
   DayPart,
   EpisodeSettings,
+  HabitSettings,
   InsightSettings,
   InsightsPack,
   Locale,
@@ -37,15 +38,18 @@ export type { OveruseEntry, OveruseLevel, OveruseStatus } from './overuse.ts';
 export { matchRedFlags, matchRedFlagsAnyLocale, normalizeText } from './redFlags.ts';
 export {
   composePacks,
+  CONDITION_IDS,
   conditions,
   FOLLOWED_BEFORE_CHOICE,
   followedPack,
+  followedPacks,
   hasModules,
   MODULE_NEEDS,
   missingDependencies,
   NOTHING_FOLLOWED,
   packFor,
   packsWith,
+  RED_FLAG_KEYS,
   requireModules,
   UnknownConditionError,
 } from './registry.ts';

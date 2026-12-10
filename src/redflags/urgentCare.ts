@@ -13,6 +13,18 @@ export interface UrgentCareRequest {
 }
 
 let current: UrgentCareRequest | null = null;
+let informing = false;
+
+/** Opens the screen to read: every followed sign and the call, with nothing found and nothing to warn about. */
+export function showUrgentInfo(): void {
+  informing = true;
+  router.push('/urgent-care');
+}
+
+/** Whether the screen was opened to read; a hit always wins over it. */
+export function urgentInfoRequested(): boolean {
+  return informing && current === null;
+}
 
 export function showUrgentCare(request: UrgentCareRequest): void {
   current = request;
@@ -27,4 +39,5 @@ export function currentUrgentCare(): UrgentCareRequest | null {
 /** Drops the request, health text included: when the screen goes and when the account changes. */
 export function clearUrgentCare(): void {
   current = null;
+  informing = false;
 }

@@ -3,10 +3,18 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export type LocalTable = 'episodes' | 'medications' | 'doses' | 'checkins' | 'outbox' | 'chat_messages';
+export type LocalTable = 'episodes' | 'medications' | 'doses' | 'checkins' | 'habit_days' | 'outbox' | 'chat_messages';
+
+/** The mirror tables keyed by `(user_id, local_date)`, with the prefix of their outbox record key: `checkin:<local_date>`. */
+export const DATE_KEY_PREFIX = { checkins: 'checkin:', habit_days: 'habit:' } as const;
+export type DateKeyedTable = keyof typeof DATE_KEY_PREFIX;
+
+export function isDateKeyed(table: LocalTable): table is DateKeyedTable {
+  return table in DATE_KEY_PREFIX;
+}
 
 /** `PRAGMA user_version`: each step below runs once, in order, on a phone below it. */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 // Mirror columns are the server's (see supabase/migrations); arrays are JSON text, booleans 0 or 1.
 // `dirty` is 1 while an outbox operation for the row is unsent, so a pull never overwrites it.
@@ -124,6 +132,24 @@ const SCHEMA_V3 = `
   ALTER TABLE chat_messages ADD COLUMN input TEXT NOT NULL DEFAULT 'text' CHECK (input IN ('text', 'voice'));
 `;
 
+// A day's habits, one row per local date, as `checkins`.
+const SCHEMA_V4 = `
+  CREATE TABLE habit_days (
+    user_id TEXT NOT NULL,
+    local_date TEXT NOT NULL,
+    activity_minutes INTEGER NOT NULL DEFAULT 0,
+    vigorous INTEGER NOT NULL DEFAULT 0 CHECK (vigorous IN (0, 1)),
+    social INTEGER NOT NULL DEFAULT 0 CHECK (social IN (0, 1)),
+    mental INTEGER NOT NULL DEFAULT 0 CHECK (mental IN (0, 1)),
+    alcohol INTEGER NOT NULL DEFAULT 0 CHECK (alcohol IN (0, 1)),
+    smoked INTEGER NOT NULL DEFAULT 0 CHECK (smoked IN (0, 1)),
+    created_at TEXT,
+    updated_at TEXT,
+    dirty INTEGER NOT NULL DEFAULT 0 CHECK (dirty IN (0, 1)),
+    PRIMARY KEY (user_id, local_date)
+  );
+`;
+
 let db: SQLiteDatabase | null = null;
 
 function migrate(database: SQLiteDatabase): void {
@@ -135,6 +161,7 @@ function migrate(database: SQLiteDatabase): void {
     if (version < 1) database.execSync(SCHEMA_V1);
     if (version < 2) database.execSync(SCHEMA_V2);
     if (version < 3) database.execSync(SCHEMA_V3);
+    if (version < 4) database.execSync(SCHEMA_V4);
     database.execSync(`PRAGMA user_version = ${String(SCHEMA_VERSION)};`);
   });
 }
@@ -149,7 +176,7 @@ export function localDb(): SQLiteDatabase {
   return db;
 }
 
-const MIRROR_TABLES = ['episodes', 'medications', 'doses', 'checkins'] as const;
+const MIRROR_TABLES = ['episodes', 'medications', 'doses', 'checkins', 'habit_days'] as const;
 
 /**
  * Deletes `userId`'s mirror rows, for a sign-out or another account, except those still waiting to be sent: a row
@@ -166,7 +193,7 @@ export function purgeUser(userId: string): boolean {
     const waiting = 'SELECT record_key FROM outbox WHERE user_id = ?';
     // Each name comes from the fixed list above; a check-in's record key is `checkin:<local_date>`.
     for (const table of MIRROR_TABLES) {
-      const key = table === 'checkins' ? "'checkin:' || local_date" : 'id';
+      const key = isDateKeyed(table) ? `'${DATE_KEY_PREFIX[table]}' || local_date` : 'id';
       db.runSync(`DELETE FROM ${table} WHERE user_id = ? AND dirty = 0 AND ${key} NOT IN (${waiting});`, [userId, userId]);
     }
     db.runSync('DELETE FROM chat_messages WHERE user_id = ?;', [userId]);
@@ -197,7 +224,7 @@ export function forgetUserRows(userId: string): void {
 export function purgeOtherUsers(keepUserId: string | null): string[] {
   const users = localDb().getAllSync<{ user_id: string }>(
     `SELECT user_id FROM episodes UNION SELECT user_id FROM medications UNION SELECT user_id FROM doses
-     UNION SELECT user_id FROM checkins UNION SELECT user_id FROM chat_messages;`,
+     UNION SELECT user_id FROM checkins UNION SELECT user_id FROM habit_days UNION SELECT user_id FROM chat_messages;`,
   );
   const purged = users.map((row) => row.user_id).filter((userId) => userId !== keepUserId);
   for (const userId of purged) purgeUser(userId);

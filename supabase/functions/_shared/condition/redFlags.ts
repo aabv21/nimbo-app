@@ -158,3 +158,18 @@ export function matchRedFlagsAnyLocale(text: string, pack: ConditionPack): RedFl
   const padded = readings(text);
   return pack.redFlags.filter((flag) => padded.some((reading) => raised(flag, reading, null))).map((flag) => flag.key);
 }
+
+type Phrases = Readonly<Record<Locale, readonly string[]>>;
+
+function frozen(phrases: Phrases): Phrases {
+  return Object.freeze({
+    en: Object.freeze([...phrases.en]),
+    es: Object.freeze([...phrases.es]),
+    pt: Object.freeze([...phrases.pt]),
+  });
+}
+
+/** A frozen red flag for a pack; `allOf` groups raise it only together. */
+export function flag(key: RedFlagKey, whyKey: string, question: string, keywords: Phrases, allOf: readonly Phrases[] = []): RedFlag {
+  return Object.freeze({ key, whyKey, question, keywords: frozen(keywords), allOf: Object.freeze(allOf.map(frozen)) });
+}

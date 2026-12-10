@@ -211,7 +211,7 @@ APK against the hosted project unless the line says otherwise.
 |---|---|---|
 | Export a real account (email and Google) | Every section is present, no push token, `account.providers` right | Pending |
 | The share sheet on Android with the real file (Drive, Gmail, Files), and on iOS (`public.json`) without the `expo-sharing` plugin | The file arrives whole in each target | Pending |
-| Delete a test account | Auth shows it gone, the 14 user tables hold no row of it, a retry answers `deleted` | Pending |
+| Delete a test account | Auth shows it gone, the 15 user tables hold no row of it, a retry answers `deleted` | Pending |
 | A deletion with the network cut after the request leaves, then a relaunch | The marker survives, nothing is sent, and the purge finishes (`gone`), or the marker clears 10 minutes later if the account still exists | Pending |
 | A Google account's token carries `amr` with a fresh timestamp after sign-in ([`api.md`](api.md#delete-account)) | Decoded, the access token after a Google sign-in holds an `amr` entry (`oauth`) whose `timestamp` is within a minute of the sign-in | Pending |
 | An email account signed in over 10 minutes ago confirms with its password in the delete screen and the deletion succeeds without a sign-out ([`audits/security.md`](audits/security.md) SEC-13) | The delete screen shows "Confirm it’s you" with the password field and no alert; a wrong password shows its error in the field and keeps the session and the conversation; the right one deletes the account (Auth shows it gone) with no sign-in screen in between | Pending |
@@ -254,8 +254,8 @@ rebuilt first, since `expo-file-system` and `expo-sharing` are native.
 
 | Step | Command | Pass when | Status |
 |---|---|---|---|
-| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All five flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `privacy` | Done, 2026-12-10: five of five on the Pixel 9 emulator (API 36) |
-| 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same five pass | Pending |
+| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All six flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `privacy` | Done, 2026-12-10: six of six on the Pixel 9 emulator (API 36) |
+| 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same six pass | Pending |
 
 ## 8. The mid-range Android check
 

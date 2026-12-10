@@ -77,8 +77,8 @@ function toCheckin(row: CheckinRow): Checkin {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EARLIEST_MS = Date.UTC(2000, 0, 1);
 
-/** The server's date check (`save_checkin`): a date it would refuse with 22023 fails here, before it is queued. */
-function checkedDate(value: string): void {
+/** The server's date check (`save_checkin`, `save_habit_day`): a date it would refuse with 22023 fails here, before it is queued. */
+export function checkedDate(value: string): void {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   const [year, month, day] = [Number(match?.[1]), Number(match?.[2]), Number(match?.[3])];
   const at = Date.UTC(year, month - 1, day);

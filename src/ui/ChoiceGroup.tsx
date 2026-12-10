@@ -10,6 +10,8 @@ export interface Choice<T extends string> {
   label: string;
   /** A second line under the label; not shown in the `segmented` layout. */
   sub?: string;
+  /** A stable English id for the Maestro flows; never copy. */
+  testID?: string;
 }
 
 interface ChoiceGroupProps<T extends string> {
@@ -42,6 +44,7 @@ function Option<T extends string>({
   return (
     <Animated.View style={[segmented ? styles.segmentFrame : null, scaleStyle]}>
       <Pressable
+        {...(choice.testID === undefined ? {} : { testID: choice.testID })}
         accessibilityRole="radio"
         accessibilityLabel={choice.label}
         {...(choice.sub === undefined || segmented ? {} : { accessibilityHint: choice.sub })}

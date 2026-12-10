@@ -1,4 +1,5 @@
-# A fresh install: the intro, sign-up with the Mailpit code, both consent gates (all three boxes, AI declined), every
+# A fresh install: the intro, sign-up with the Mailpit code, the consent gates (all three boxes, migraine kept as what to
+# follow, AI declined), every
 # setup step skipped, and Today. Runs first; the next flows reuse this user.
 appId: com.aabv21.nimbo
 ---
@@ -45,6 +46,13 @@ appId: com.aabv21.nimbo
     direction: DOWN
 - tapOn:
     id: "boundary-continue"
+# What to follow: migraine is the account's default, so Continue keeps it.
+- extendedWaitUntil:
+    visible:
+      id: "follow-continue"
+    timeout: 15000
+- tapOn:
+    id: "follow-continue"
 - extendedWaitUntil:
     visible:
       id: "ai-consent-decline"

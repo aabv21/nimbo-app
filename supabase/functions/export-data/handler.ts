@@ -24,6 +24,7 @@ export const EXPORTED_TABLES = [
   'medications',
   'doses',
   'checkins',
+  'habit_days',
   'agent_notes',
   'entitlements',
   'usage_counters',
@@ -48,6 +49,7 @@ export interface DataExport {
   medications: Row[];
   doses: Row[];
   checkins: Row[];
+  habitDays: Row[];
   agentNotes: Row[];
   signals: Row[];
   entitlement: Row | null;
@@ -67,6 +69,7 @@ const READS = new Map<Table, { select: string; order: string; service?: true }>(
   ['medications', { select: '*', order: 'created_at,id' }],
   ['doses', { select: '*', order: 'taken_at,id' }],
   ['checkins', { select: '*', order: 'local_date' }],
+  ['habit_days', { select: '*', order: 'local_date' }],
   ['agent_notes', { select: '*', order: 'created_at,id' }],
   ['entitlements', { select: '*', order: 'user_id' }],
   ['usage_counters', { select: '*', order: 'day,kind', service: true }],
@@ -175,6 +178,7 @@ export async function handleExportData(request: Request, deps: ExportDataDeps): 
       medications: of('medications'),
       doses: of('doses'),
       checkins: of('checkins'),
+      habitDays: of('habit_days'),
       agentNotes: of('agent_notes'),
       signals: of('signals'),
       entitlement: of('entitlements')[0] ?? null,

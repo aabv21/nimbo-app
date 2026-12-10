@@ -19,6 +19,7 @@ const fixtureRedFlag: RedFlag = Object.freeze({
 export const checkinOnly: ConditionPack = Object.freeze({
   id: 'fixture_checkin_only',
   dayStartHour: migraine.dayStartHour,
+  familyKey: null,
   redFlags: Object.freeze([fixtureRedFlag]),
   push: migraine.push,
   modules: Object.freeze({ checkin: Object.freeze({ sleepBandHours: migraine.modules.checkin.sleepBandHours }) }),
@@ -28,6 +29,7 @@ export const checkinOnly: ConditionPack = Object.freeze({
 export const episodesAndCabinet: ConditionPack = Object.freeze({
   id: 'fixture_episodes_cabinet',
   dayStartHour: migraine.dayStartHour,
+  familyKey: null,
   redFlags: Object.freeze([fixtureRedFlag]),
   push: migraine.push,
   modules: Object.freeze({ episodes: migraine.modules.episodes, cabinet: migraine.modules.cabinet }),

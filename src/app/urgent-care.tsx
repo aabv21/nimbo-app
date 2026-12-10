@@ -1,5 +1,6 @@
 // The urgent-care screen for a red-flag hit: what was found, why it matters and one call button.
 // It opens over anything, the same way every time: a short fade and a warning haptic, nothing that moves.
+// Opened with no hit (Today's "When to get urgent help"), it informs: every followed sign, and the same call.
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Clock, OctagonAlert, TriangleAlert } from 'lucide-react-native';
@@ -12,7 +13,7 @@ import { emergencyNumber } from '../condition';
 import { useCondition } from '../condition/ConditionProvider';
 import { isMessageKey, useI18n } from '../i18n';
 import { CallButton, dial, phoneRegion } from '../redflags/EmergencyCall';
-import { clearUrgentCare, currentUrgentCare } from '../redflags/urgentCare';
+import { clearUrgentCare, currentUrgentCare, urgentInfoRequested } from '../redflags/urgentCare';
 import { Button } from '../ui/Button';
 import { easing, motionFor } from '../ui/motion';
 import { Screen } from '../ui/Screen';
@@ -37,12 +38,15 @@ export default function UrgentCare(): React.JSX.Element {
   const opacity = useSharedValue(0);
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.get() }));
 
+  // Opened to read (Today's row), not by a hit: nothing was found, so nothing warns. A deep link is neither.
+  const [informing] = useState(urgentInfoRequested);
+
   useEffect(() => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    if (!informing) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     // The fade in runs on the same shared value as the leaving fade: an `entering` animation on this view fought the
     // animated opacity, and a dev build's warning toast then covered Call and "I'm safe" (docs/audits/motion.md).
     opacity.set(withTiming(1, { duration: fade, easing: easing.linear, reduceMotion: ReduceMotion.Never }));
-  }, [opacity, fade]);
+  }, [opacity, fade, informing]);
   // Read once above, forgotten when the screen goes; not in the initializer, which StrictMode runs twice.
   useEffect(() => clearUrgentCare, []);
 
@@ -52,7 +56,8 @@ export default function UrgentCare(): React.JSX.Element {
   const duration = request?.source === 'duration';
   const episodeId = request?.episodeId ?? null;
   const why = pack.redFlags
-    .filter((flag) => request?.flags.includes(flag.key) === true)
+    // To read: the signs a person can notice. A flag with no phrase is raised by a duration rule and speaks of an attack.
+    .filter((flag) => (informing ? flag.keywords.en.length > 0 || flag.allOf.length > 0 : request?.flags.includes(flag.key) === true))
     .flatMap((flag) => (isMessageKey(flag.whyKey) ? [{ key: flag.key, text: t(flag.whyKey) }] : []));
 
   const close = (): void => {
@@ -78,7 +83,7 @@ export default function UrgentCare(): React.JSX.Element {
           <View style={styles.head}>
             <OctagonAlert size={32} color={color.danger} />
             <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>
-              {t('redflag.title')}
+              {t(informing ? 'redflag.info.title' : 'redflag.title')}
             </Text>
           </View>
 
@@ -105,12 +110,14 @@ export default function UrgentCare(): React.JSX.Element {
             </View>
           )}
 
+          {informing ? <Text style={[styles.strong, { color: color.text }]}>{t('redflag.info.intro')}</Text> : null}
           {why.map((line) => (
             <Text key={line.key} style={[styles.body, { color: color.text }]}>
               {line.text}
             </Text>
           ))}
-          <Text style={[styles.body, { color: color.text }]}>{t('redflag.company')}</Text>
+          {/* No free text here could notice it, so the page says it: the same call is for this too. */}
+          <Text style={[styles.body, { color: color.text }]}>{t(informing ? 'redflag.info.selfharm' : 'redflag.company')}</Text>
 
           {number === null ? (
             <View style={styles.unknown}>
@@ -156,7 +163,7 @@ export default function UrgentCare(): React.JSX.Element {
               }}
             />
           ) : null}
-          <Button testID="urgent-care-safe" variant="secondary" size="crisis" label={t('redflag.safe')} disabled={leaving} onPress={close} />
+          <Button testID="urgent-care-safe" variant="secondary" size="crisis" label={t(informing ? 'common.close' : 'redflag.safe')} disabled={leaving} onPress={close} />
         </View>
       </Screen>
     </Animated.View>
