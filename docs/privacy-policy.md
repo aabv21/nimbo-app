@@ -36,7 +36,7 @@ Nimbo is for adults. You confirm that you are 18 or older before you create an a
 
 > **Your migraine records are health data, a sensitive category of personal data.** That covers your attacks, your medications and doses, your check-ins (sleep, stress, water, caffeine, alcohol, meals, screen time and periods), your triggers and notes, the onboarding answers about your triggers and priorities, Nimbo’s notes about you and the signals computed from your records.
 >
-> **Nimbo stores them only with your specific consent**, which you give on the “Before you start” screen by ticking “I agree that Nimbo stores my migraine records, medications and check-ins, which are health data, on servers in the United States, to show them back to me and find patterns.” Nimbo uses them only to keep your diary, show it back to you, compute your patterns and signals, warn you about medication overuse and remind you of your preventive medication.
+> **Nimbo stores them only with your specific consent**, which you give on the “Before you start” screen by ticking “I agree that Nimbo stores what I record about my health (episodes, medications, habits and check-ins), which is health data, on servers in the United States, to show it back to me and find patterns.” Nimbo uses them only to keep your diary, show it back to you, compute your patterns and signals, warn you about medication overuse and remind you of your preventive medication.
 >
 > **The AI companion is a second, separate consent**, on the “Nimbo’s AI and your health data” screen. Without it, none of your data goes to an AI service.
 >

@@ -36,7 +36,7 @@ O Nimbo é para adultos. Antes de criar uma conta, você confirma que tem 18 ano
 
 > **Seus registros de enxaqueca são dados de saúde, ou seja, dados pessoais sensíveis.** Isso inclui suas crises, seus remédios e doses, seus check-ins (sono, estresse, água, cafeína, álcool, refeições, telas e menstruação), seus gatilhos e anotações, as respostas da configuração inicial sobre seus gatilhos e prioridades, as notas do Nimbo sobre você e os sinais calculados a partir dos seus registros.
 >
-> **O Nimbo só os armazena com o seu consentimento específico e destacado**, que você dá na tela “Antes de começar” ao marcar “Concordo que o Nimbo armazene meus registros de enxaqueca, medicamentos e check-ins, que são dados de saúde, em servidores nos Estados Unidos, para me mostrar esses dados e encontrar padrões.” O Nimbo usa esses dados só para manter seu diário, mostrar o diário para você, calcular seus padrões e sinais, avisar sobre o uso excessivo de remédios e lembrar você do seu remédio preventivo.
+> **O Nimbo só os armazena com o seu consentimento específico e destacado**, que você dá na tela “Antes de começar” ao marcar “Concordo que o Nimbo armazene o que registro sobre a minha saúde (episódios, medicamentos, hábitos e check-ins), que são dados de saúde, em servidores nos Estados Unidos, para me mostrar esses dados e encontrar padrões.” O Nimbo usa esses dados só para manter seu diário, mostrar o diário para você, calcular seus padrões e sinais, avisar sobre o uso excessivo de remédios e lembrar você do seu remédio preventivo.
 >
 > **O acompanhante de IA é um segundo consentimento, separado**, na tela “A IA do Nimbo e seus dados de saúde”. Sem ele, nenhum dado seu vai para um serviço de IA.
 >

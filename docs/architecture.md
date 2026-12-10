@@ -410,9 +410,10 @@ condition reaches a user.
 - **The copy.** The push titles and bodies in `_shared/pushCopy.ts` and the app's `signal.*`, `insight.*` and `today.*`
   strings speak of attacks; `onb.meds.title`, `cabinet.empty.body` and `companion.footer.degraded` name migraine or
   headaches.
-- **The consent.** The health-data consent (`boundary.health`) says "my migraine records", so a second condition needs
-  a new consent text version and the three privacy policies changed together
-  ([Consent versions](database.md#consent-versions)).
+- **The consent and the policies.** The health-data consent (`boundary.health`) names no condition: it covers what the
+  person records about their health (episodes, medications, habits and check-ins). A condition that records anything
+  else needs a new consent text version ([Consent versions](database.md#consent-versions)). The three privacy policies
+  list the data migraine records, so any condition with data of its own changes them together.
 - **Onboarding.** Which steps are asked follows from the modules, but the words of `welcome/triggers`,
   `welcome/priority` and `welcome/medications` speak of attacks and migraine.
 - **The scripts.** `scripts/calibrate.ts` and `scripts/catalog-sql.ts` call `packFor('migraine')`.
