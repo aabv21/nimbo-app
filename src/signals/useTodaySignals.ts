@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 
 import { currentUserId } from '../auth/currentUser';
-import { hasModules, localDateIn } from '../condition';
+import { hasModules, localDateIn, MODULE_NEEDS } from '../condition';
 import { useCondition } from '../condition/ConditionProvider';
 import { usableZone, useRecords } from '../insights/useRecords';
 import { useOnResume } from '../lib/useOnResume';
@@ -32,7 +32,7 @@ export interface TodaySignals {
  */
 export function useTodaySignals(userId: string, now: Date, profileZone: string | null = null): TodaySignals {
   const inView = useCondition();
-  const pack = hasModules(inView, 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin') ? inView : null;
+  const pack = hasModules(inView, 'signals', ...MODULE_NEEDS.signals) ? inView : null;
   const records = useRecords(userId);
   // `useRecords` hands over a zone the runtime can use, so the date maths never throws.
   const timeZone = records.timeZone ?? 'UTC';

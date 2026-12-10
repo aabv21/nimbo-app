@@ -7,6 +7,7 @@ import type { ComponentRef, ComponentType, RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useAuth } from '../../auth/AuthProvider';
+import { useCondition } from '../../condition/ConditionProvider';
 import { useI18n } from '../../i18n';
 import { visibleTabs } from '../../profile/tabs';
 import type { TabName } from '../../profile/tabs';
@@ -71,15 +72,19 @@ function isTabName(name: string | undefined, tabs: readonly TabName[]): name is 
 
 /**
  * Headless tabs, so the screens sit inside one `BlurTargetView` with the floating bar beside it: Android
- * blurs only that view's content. The tab list follows the AI switch; a hidden tab has no trigger at all.
+ * blurs only that view's content. The tab list follows the AI switch and the condition's modules; a hidden tab has
+ * no trigger at all.
  */
 export default function TabsLayout(): React.JSX.Element {
   const { profile } = useAuth();
+  const pack = useCondition();
   const { color } = useTheme();
   const blurTarget = useRef<BlurTarget>(null);
   useTimezoneSync();
 
-  const tabs = visibleTabs({ aiEnabled: profile?.aiEnabled === true });
+  const aiEnabled = profile?.aiEnabled === true;
+  // One list per AI answer and condition, so the triggers below are not rebuilt on every render.
+  const tabs = useMemo(() => visibleTabs({ aiEnabled }, pack), [aiEnabled, pack]);
   const triggers = useMemo<ScreenTrigger[]>(
     () => tabs.map((name) => ({ type: 'internal', name, href: `/${name}` })),
     [tabs],

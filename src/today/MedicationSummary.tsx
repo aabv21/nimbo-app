@@ -23,7 +23,8 @@ import { useTheme } from '../ui/themeContext';
 export interface MedicationMonth {
   /** Every medication on the phone, archived ones included: their past doses still count. */
   medications: readonly Medication[];
-  status: OveruseStatus;
+  /** Null when the condition has no overuse guard: there is nothing to count against. */
+  status: OveruseStatus | null;
   /** The highest level across the classes and the combined count. */
   level: OveruseLevel;
   /** The classes to show: the active acute ones and any with a dose this month, in the pack's order. */
@@ -36,15 +37,13 @@ export interface MedicationMonth {
   anyDose: boolean;
 }
 
-const NO_STATUS: OveruseStatus = { byClass: {} as OveruseStatus['byClass'], combined: { days: 0, limit: null, level: 'ok', classes: [] } };
-
 /** Without the overuse guard and the cabinet in the condition, the month of a user with nothing in it. */
 export function useMedicationMonth(userId: string, now: Date, timeZone: string): MedicationMonth {
   const pack = useCondition();
   const medications = useMedications(userId, { includeArchived: true });
   const doses = useDoses(userId);
   if (!hasModules(pack, 'overuse', 'cabinet')) {
-    return { medications: [], status: NO_STATUS, level: 'ok', classes: [], daysLeft: daysLeftInMonth(now, timeZone), next: null, empty: true, anyDose: false };
+    return { medications: [], status: null, level: 'ok', classes: [], daysLeft: daysLeftInMonth(now, timeZone), next: null, empty: true, anyDose: false };
   }
   const days = doseDaysForMonth(doses, medications, now, timeZone);
   const status = overuseStatus(days, pack);
@@ -112,7 +111,7 @@ export function MedicationSummary({ month }: { month: MedicationMonth }): React.
         </>
       ) : (
         <>
-          <OveruseNotice status={month.status} daysLeft={month.daysLeft} />
+          {month.status === null ? null : <OveruseNotice status={month.status} daysLeft={month.daysLeft} />}
           <View style={[styles.card, { backgroundColor: color.surface, borderColor: color.border }]}>
             {month.classes.length === 0 ? null : (
               <>

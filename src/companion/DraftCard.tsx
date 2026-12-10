@@ -8,7 +8,6 @@ import type { EntryOrExitLayoutType } from 'react-native-reanimated';
 
 import type { Medication } from '../cabinet/medicationStore';
 import type { CatalogName, EpisodeSettings } from '../condition';
-import { useModule } from '../condition/ConditionProvider';
 import type { Episode } from '../episodes/episodeStore';
 import { dayTitle, stamp } from '../history/dateLabels';
 import { catalogLabelKey } from '../history/labels';
@@ -37,7 +36,7 @@ export function whenLabel(iso: string, now: Date, { t, locale }: Words): string 
   return day === localDate(yesterday) ? t('draft.v.yesterday_at', { time }) : stamp(date, locale);
 }
 
-function labels(catalog: CatalogName, keys: readonly string[], t: I18n['t'], settings: EpisodeSettings | null): string {
+function labels(catalog: CatalogName, keys: readonly string[], t: I18n['t'], settings: EpisodeSettings): string {
   return keys.flatMap((key) => {
     const label = catalogLabelKey(catalog, key, settings);
     return label === null ? [] : [t(label)];
@@ -50,7 +49,7 @@ function episodeRows(
   names: ReadonlyMap<string, string>,
   now: Date,
   text: Words,
-  settings: EpisodeSettings | null,
+  settings: EpisodeSettings,
 ): Row[] {
   const { t, locale } = text;
   const unsaid = t('draft.v.unsaid');
@@ -138,6 +137,8 @@ interface DraftCardProps {
   episodes: readonly Episode[];
   medications: readonly Medication[];
   now: Date;
+  /** The condition's episodes module: an episode draft's catalog keys get their labels from it. */
+  settings: EpisodeSettings;
   onConfirm: (messageId: number, ref: string) => 'ok' | 'invalid';
   onEdit: (messageId: number, draft: Draft) => void;
   /** Crisis mode puts Edit and Confirm in its dock, in the thumb zone, so the card shows none of its own. */
@@ -152,6 +153,7 @@ export const DraftCard = memo(function DraftCard({
   episodes,
   medications,
   now,
+  settings,
   onConfirm,
   onEdit,
   docked = false,
@@ -161,7 +163,6 @@ export const DraftCard = memo(function DraftCard({
   const { color } = useTheme();
   const motion = useMotion();
   const [invalid, setInvalid] = useState(false);
-  const settings = useModule('episodes');
 
   const names = new Map(medications.map((medication) => [medication.id, medication.name]));
   const medication = draft.kind === 'dose' ? medications.find((item) => item.id === draft.medicationId) : undefined;

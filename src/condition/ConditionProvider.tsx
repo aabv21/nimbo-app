@@ -5,12 +5,12 @@ import { createContext, useContext } from 'react';
 import { CONDITION_IN_VIEW, packFor } from './index';
 import type { ConditionModules, ConditionPack, ModuleName } from './index';
 
-// The single source in this step, not a fallback: a screen rendered without the provider sees the same pack.
-const inView = packFor(CONDITION_IN_VIEW);
-const ConditionContext = createContext<ConditionPack>(inView);
+// The context's default is the provider's own source, not a fallback: a screen rendered without the provider, as a
+// screen test does, sees the same pack the provider would give it.
+const ConditionContext = createContext<ConditionPack>(packFor(CONDITION_IN_VIEW));
 
 export function ConditionProvider({ pack, children }: { pack?: ConditionPack; children: React.ReactNode }): React.JSX.Element {
-  return <ConditionContext.Provider value={pack ?? inView}>{children}</ConditionContext.Provider>;
+  return <ConditionContext.Provider value={pack ?? packFor(CONDITION_IN_VIEW)}>{children}</ConditionContext.Provider>;
 }
 
 export function useCondition(): ConditionPack {

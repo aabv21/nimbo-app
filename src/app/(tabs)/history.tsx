@@ -6,6 +6,7 @@ import Animated from 'react-native-reanimated';
 
 import { useAuth } from '../../auth/AuthProvider';
 import { useDoses } from '../../cabinet/doseStore';
+import type { EpisodeSettings } from '../../condition';
 import { useModule } from '../../condition/ConditionProvider';
 import { useMinuteClock } from '../../crisis/useMinuteClock';
 import { useEpisodes } from '../../episodes/episodeStore';
@@ -77,13 +78,12 @@ function openEpisode(id: string): void {
   router.push({ pathname: '/episode/[id]', params: { id } });
 }
 
-function HistoryBody({ userId }: { userId: string }): React.JSX.Element {
+function HistoryBody({ userId, settings }: { userId: string; settings: EpisodeSettings }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
   const bottomInset = useTabBarInset();
   const now = useMinuteClock();
   const episodes = useEpisodes(userId);
-  const settings = useModule('episodes');
   const doses = useDoses(userId);
 
   const { filter: param } = useLocalSearchParams<{ filter?: string }>();
@@ -102,7 +102,7 @@ function HistoryBody({ userId }: { userId: string }): React.JSX.Element {
   }
 
   const shown = useMemo(
-    () => (settings === null ? [] : filterEpisodes(episodes, doses, filter, now, (key) => t(key as MessageKey), settings)),
+    () => filterEpisodes(episodes, doses, filter, now, (key) => t(key as MessageKey), settings),
     [episodes, doses, filter, now, t, settings],
   );
 
@@ -132,7 +132,7 @@ function HistoryBody({ userId }: { userId: string }): React.JSX.Element {
       {view === 'calendar' ? (
         <Screen bottomInset={bottomInset}>
           {header}
-          <HistoryCalendar userId={userId} episodes={episodes} now={now} onOpen={openEpisode} />
+          <HistoryCalendar userId={userId} episodes={episodes} now={now} settings={settings} onOpen={openEpisode} />
           {episodes.length === 0 ? emptyText : null}
         </Screen>
       ) : view === 'insights' ? (
@@ -158,6 +158,7 @@ function HistoryBody({ userId }: { userId: string }): React.JSX.Element {
             onOpenFilters={() => { setSheetOpen(true); }}
             onOpen={openEpisode}
             bottomPadding={bottomInset}
+            settings={settings}
           />
         </Screen>
       )}
@@ -167,6 +168,7 @@ function HistoryBody({ userId }: { userId: string }): React.JSX.Element {
           doses={doses}
           filter={filter}
           now={now}
+          settings={settings}
           onApply={setFilter}
           onClosed={() => { setSheetOpen(false); }}
         />
@@ -177,7 +179,9 @@ function HistoryBody({ userId }: { userId: string }): React.JSX.Element {
 
 export default function History(): React.JSX.Element | null {
   const { userId } = useAuth();
-  return userId === null ? null : <HistoryBody userId={userId} />;
+  // The tab list shows this tab only with the episodes module; this keeps the types honest.
+  const settings = useModule('episodes');
+  return userId === null || settings === null ? null : <HistoryBody userId={userId} settings={settings} />;
 }
 
 const styles = StyleSheet.create({

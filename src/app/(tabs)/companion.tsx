@@ -22,6 +22,9 @@ import { DraftEditor } from '../../companion/DraftEditor';
 import { EvidenceSheet } from '../../companion/EvidenceSheet';
 import { MessageList } from '../../companion/MessageList';
 import { companionDay, overQuotaToday, replaceDraft, useCompanion } from '../../companion/useCompanion';
+import type { EpisodeSettings } from '../../condition';
+import { useCondition, useModule } from '../../condition/ConditionProvider';
+import { routeAllowed } from '../../condition/modules';
 import { useMinuteClock } from '../../crisis/useMinuteClock';
 import { startEpisode, useEpisodes, useOpenEpisode } from '../../episodes/episodeStore';
 import type { Episode } from '../../episodes/episodeStore';
@@ -38,11 +41,13 @@ import { useTheme } from '../../ui/themeContext';
 
 export default function Companion(): React.JSX.Element | null {
   const { userId, profile } = useAuth();
-  // The tabs mount only for a signed-in user; this keeps the types honest.
-  if (userId === null) return null;
+  const settings = useModule('episodes');
+  // The tabs mount only for a signed-in user, and this tab only with the companion module, which needs the episodes
+  // module (`MODULE_NEEDS`); this keeps the types honest.
+  if (userId === null || settings === null) return null;
   // Nothing reaches the AI until the newer text is answered: the chat does not mount.
   if (profile !== null && needsAiReconsent(profile)) return <ReconsentPrompt />;
-  return <CompanionScreen userId={userId} />;
+  return <CompanionScreen userId={userId} settings={settings} />;
 }
 
 function ReconsentPrompt(): React.JSX.Element {
@@ -66,9 +71,10 @@ function ReconsentPrompt(): React.JSX.Element {
   );
 }
 
-function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
+function CompanionScreen({ userId, settings }: { userId: string; settings: EpisodeSettings }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
+  const pack = useCondition();
   const insets = useSafeAreaInsets();
   const tabInset = useTabBarInset();
   const once = useOncePerFocus();
@@ -89,7 +95,7 @@ function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
   const debrief = holding ?? due;
   // Only while the card is on its questions are typed words about that attack; its saved confirmation is not a question.
   const asking = holding === null ? due : null;
-  const companion = useCompanion(asking === null ? 'chat' : 'debrief', asking === null ? {} : { episodeId: asking.id });
+  const companion = useCompanion(asking === null ? 'chat' : 'debrief', settings, asking === null ? {} : { episodeId: asking.id });
   const { send, retry, confirm } = companion;
   const open = useOpenEpisode(userId);
   const doses = useDoses(userId);
@@ -138,18 +144,20 @@ function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
             <Text style={[styles.caption, { color: color.textMuted }]}>{t('companion.sub')}</Text>
           </View>
           {/* An attack can start mid-conversation: the same start (or return) as Today's, one tap away. */}
-          <Button
-            variant="secondary"
-            icon={Plus}
-            label={t('today.start.short')}
-            accessibilityLabel={t(open === null ? 'today.start' : 'today.resume')}
-            onPress={() => {
-              once(() => {
-                // Written before the push, so crisis mode opens on a saved attack even if the app dies right after.
-                router.push({ pathname: '/crisis', params: { id: open === null ? startEpisode(userId) : open.id } });
-              });
-            }}
-          />
+          {routeAllowed(pack, 'crisis') ? (
+            <Button
+              variant="secondary"
+              icon={Plus}
+              label={t('today.start.short')}
+              accessibilityLabel={t(open === null ? 'today.start' : 'today.resume')}
+              onPress={() => {
+                once(() => {
+                  // Written before the push, so crisis mode opens on a saved attack even if the app dies right after.
+                  router.push({ pathname: '/crisis', params: { id: open === null ? startEpisode(userId) : open.id } });
+                });
+              }}
+            />
+          ) : null}
         </View>
         <View style={styles.root}>
           {companion.messages.length === 0 && debrief === null ? (
@@ -177,6 +185,7 @@ function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
                 )
               }
               records={records}
+              settings={settings}
               retryDisabled={state === 'over_quota' || state === 'outdated'}
               onRetry={onRetry}
               onConfirm={confirm}
@@ -216,6 +225,7 @@ function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
           doses={doses}
           medications={medications}
           now={now}
+          settings={settings}
           onOpenEpisode={(id) => {
             once(() => {
               // Dropped at once rather than animated out: a modal would sit over the attack's screen.
@@ -231,6 +241,7 @@ function CompanionScreen({ userId }: { userId: string }): React.JSX.Element {
       {editing === null ? null : (
         <DraftEditor
           draft={editing.draft}
+          settings={settings}
           onSave={(draft) => {
             replaceDraft(userId, editing.messageId, draft);
           }}

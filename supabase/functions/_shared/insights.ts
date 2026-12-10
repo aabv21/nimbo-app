@@ -1,5 +1,5 @@
 // Descriptive counts over the user's own records: never a percentage, nothing below the pack's minimums.
-import { localDateIn } from './condition/doseDays.ts';
+import { localDateIn } from './condition/index.ts';
 import type { DayPart, InsightsPack, Weekday } from './condition/types.ts';
 import { addDays, daysBetween, daysInMonth, localHourIn, recordDayOf, weekdayOf } from './localDays.ts';
 import type { RecordEpisode, Records } from './records.ts';

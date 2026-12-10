@@ -8,6 +8,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
@@ -18,7 +19,8 @@ import { nextRoute } from '../auth/gate';
 import { useSignOut } from '../auth/useSignOut';
 import { ReminderSync } from '../cabinet/ReminderSync';
 import { clearReminders } from '../cabinet/reminders';
-import { ConditionProvider } from '../condition/ConditionProvider';
+import { ConditionProvider, useCondition } from '../condition/ConditionProvider';
+import { routeAllowed } from '../condition/modules';
 import { useLongAttackWatch } from '../episodes/useLongAttackWatch';
 import { useI18n } from '../i18n';
 import { I18nProvider } from '../i18n/I18nProvider';
@@ -34,6 +36,8 @@ import { Screen } from '../ui/Screen';
 import { fonts, space, type } from '../ui/theme';
 import { ThemeProvider } from '../ui/ThemeProvider';
 import { useTheme } from '../ui/themeContext';
+
+type ScreenOptions = NonNullable<ComponentProps<typeof Stack.Screen>['options']>;
 
 // The splash stays until the fonts are in, so no screen paints in the system font first.
 void SplashScreen.preventAutoHideAsync();
@@ -103,13 +107,22 @@ function LanguageSync(): null {
 }
 
 /**
- * Registers only the screens the account state allows (`Stack.Protected`), so a deep link to a screen
- * the user may not reach never mounts it: the landing route forwards to the one that is.
+ * Guards every screen by the account state and the condition's modules (`Stack.Protected`). A guarded screen stays
+ * registered but renders a replace to the landing route instead of itself, so a deep link to a screen the user may not
+ * reach never mounts it: the landing route forwards to the one that is.
  */
 function GatedStack(): React.JSX.Element {
   const auth = useAuth();
+  const pack = useCondition();
   const { color } = useTheme();
   const target = nextRoute(auth, { introSeen: readIntroSeen() });
+  // Every root screen is registered through this, so the module manifest alone decides which routes a condition opens
+  // (a root screen's name is its first path segment); `condition-fixture.test.tsx` walks the manifest's routes.
+  const screen = (name: string, options?: ScreenOptions): React.JSX.Element => (
+    <Stack.Protected guard={routeAllowed(pack, name)}>
+      <Stack.Screen name={name} {...(options === undefined ? {} : { options })} />
+    </Stack.Protected>
+  );
 
   // A sign-out made while the app was closed (or a clear the process died in) leaves reminders behind: any launch
   // that lands anywhere but Today cancels them (an account still in onboarding has none to keep). `/loading` is
@@ -136,34 +149,30 @@ function GatedStack(): React.JSX.Element {
         </>
       ) : null}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
-        <Stack.Screen name="index" />
+        {screen('index')}
         {/* Signed out: the intro stays registered after it is marked seen, so leaving it never unmounts it mid-step. */}
-        <Stack.Protected guard={target === '/intro' || target === '/sign-in'}>
-          <Stack.Screen name="(auth)" />
-        </Stack.Protected>
+        <Stack.Protected guard={target === '/intro' || target === '/sign-in'}>{screen('(auth)')}</Stack.Protected>
         <Stack.Protected guard={target === '/welcome/boundary' || target === '/welcome/ai-consent' || target === '/welcome/triggers'}>
-          <Stack.Screen name="welcome" />
+          {screen('welcome')}
         </Stack.Protected>
         {/* The medications setup step adds through the cabinet form. */}
-        <Stack.Protected guard={target === '/today' || target === '/welcome/triggers'}>
-          <Stack.Screen name="cabinet" />
-        </Stack.Protected>
+        <Stack.Protected guard={target === '/today' || target === '/welcome/triggers'}>{screen('cabinet')}</Stack.Protected>
         {/* The AI consent again, only while a newer AI text awaits an onboarded user's answer (opened from the prompts). */}
         <Stack.Protected guard={target === '/today' && auth.profile !== null && needsAiReconsent(auth.profile)}>
-          <Stack.Screen name="ai-consent" />
+          {screen('ai-consent')}
         </Stack.Protected>
         <Stack.Protected guard={target === '/today'}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="episode" />
-          <Stack.Screen name="memory" />
-          <Stack.Screen name="export" />
-          <Stack.Screen name="delete-account" />
+          {screen('(tabs)')}
+          {screen('episode')}
+          {screen('memory')}
+          {screen('export')}
+          {screen('delete-account')}
           {/* Draws its own scrim and sheet motion over Today, which stays visible below it. */}
-          <Stack.Screen name="checkin" options={{ presentation: 'transparentModal', animation: 'none' }} />
+          {screen('checkin', { presentation: 'transparentModal', animation: 'none' })}
           {/* Opens over anything at once and cannot be swiped away: leaving is a choice on the screen. */}
-          <Stack.Screen name="urgent-care" options={{ presentation: 'fullScreenModal', animation: 'none', gestureEnabled: false }} />
+          {screen('urgent-care', { presentation: 'fullScreenModal', animation: 'none', gestureEnabled: false })}
           {/* Crisis mode draws its own fade over the screen it came from, which stays visible below it. */}
-          <Stack.Screen name="crisis" options={{ presentation: 'transparentModal', animation: 'none' }} />
+          {screen('crisis', { presentation: 'transparentModal', animation: 'none' })}
         </Stack.Protected>
       </Stack>
     </>

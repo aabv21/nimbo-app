@@ -10,7 +10,7 @@ import { useMedications } from '../../cabinet/medicationStore';
 import type { Medication } from '../../cabinet/medicationStore';
 import { OveruseNotice } from '../../cabinet/OveruseNotice';
 import { hasModules, overuseStatus } from '../../condition';
-import type { OveruseEntry, OverusePack } from '../../condition';
+import type { OveruseEntry, PackWith } from '../../condition';
 import { useCondition } from '../../condition/ConditionProvider';
 import { useI18n } from '../../i18n';
 import { deviceTimeZone } from '../../lib/localDate';
@@ -92,20 +92,21 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 export default function Cabinet(): React.JSX.Element | null {
   const { userId } = useAuth();
   const pack = useCondition();
-  // The tabs mount only for a signed-in user; this keeps the types honest. The list counts doses against the overuse guard.
-  if (userId === null || !hasModules(pack, 'overuse', 'cabinet')) return null;
+  // Mounted only for a signed-in user, and only with the cabinet module (the root layout's guard); this keeps the types honest.
+  if (userId === null || !hasModules(pack, 'cabinet')) return null;
   return <CabinetList userId={userId} pack={pack} />;
 }
 
-function CabinetList({ userId, pack }: { userId: string; pack: OverusePack }): React.JSX.Element {
+function CabinetList({ userId, pack }: { userId: string; pack: PackWith<'cabinet'> }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
   const all = useMedications(userId, { includeArchived: true });
   const doses = useDoses(userId);
   const now = new Date();
   const timeZone = deviceTimeZone();
-  // Archived medications stay in the count: their past doses are still this month's days.
-  const status = overuseStatus(doseDaysForMonth(doses, all, now, timeZone), pack);
+  // Archived medications stay in the count: their past doses are still this month's days. Without the overuse guard
+  // there is no count: the list shows no day tags, no notice and no source line.
+  const status = hasModules(pack, 'overuse') ? overuseStatus(doseDaysForMonth(doses, all, now, timeZone), pack) : null;
   const shown = all.filter((med) => !med.archived);
   const acute = shown.filter((med) => med.kind === 'acute');
   const preventive = shown.filter((med) => med.kind === 'preventive');
@@ -132,11 +133,11 @@ function CabinetList({ userId, pack }: { userId: string; pack: OverusePack }): R
         </View>
       ) : (
         <>
-          <OveruseNotice status={status} daysLeft={daysLeftInMonth(now, timeZone)} />
+          {status === null ? null : <OveruseNotice status={status} daysLeft={daysLeftInMonth(now, timeZone)} />}
           {acute.length === 0 ? null : (
             <Group title={t('cabinet.kind.acute')}>
               {acute.map((med) => (
-                <Row key={med.id} medication={med} entry={status.byClass[med.medicationClass]} />
+                <Row key={med.id} medication={med} entry={status?.byClass[med.medicationClass]} />
               ))}
             </Group>
           )}
@@ -148,7 +149,7 @@ function CabinetList({ userId, pack }: { userId: string; pack: OverusePack }): R
             </Group>
           )}
           <Button testID="cabinet-add" variant="secondary" label={t('cabinet.add')} icon={Plus} onPress={add} />
-          <Text style={[styles.caption, { color: color.textMuted }]}>{t('cabinet.limits.source')}</Text>
+          {status === null ? null : <Text style={[styles.caption, { color: color.textMuted }]}>{t('cabinet.limits.source')}</Text>}
         </>
       )}
     </Screen>

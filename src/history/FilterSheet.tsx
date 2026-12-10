@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Dose } from '../cabinet/doseStore';
 import { Chip } from '../checkin/Chip';
-import { useModule } from '../condition/ConditionProvider';
+import type { EpisodeSettings } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n';
@@ -37,6 +37,8 @@ interface FilterSheetProps {
   /** What is applied now; the sheet edits a copy until Apply. */
   filter: EpisodeFilter;
   now: Date;
+  /** The condition's episodes module: its triggers are the sheet's chips. */
+  settings: EpisodeSettings;
   onApply: (filter: EpisodeFilter) => void;
   /** Called once the sheet has left the screen. */
   onClosed: () => void;
@@ -54,11 +56,10 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-export function FilterSheet({ episodes, doses, filter, now, onApply, onClosed }: FilterSheetProps): React.JSX.Element {
+export function FilterSheet({ episodes, doses, filter, now, settings, onApply, onClosed }: FilterSheetProps): React.JSX.Element {
   const { t, tp } = useI18n();
   const { color } = useTheme();
   const insets = useSafeAreaInsets();
-  const settings = useModule('episodes');
   const { scrimStyle, sheetStyle, close } = useSheetMotion(onClosed);
   const [draft, setDraft] = useState(filter);
   const set = (patch: Partial<EpisodeFilter>): void => {
@@ -67,8 +68,8 @@ export function FilterSheet({ episodes, doses, filter, now, onApply, onClosed }:
 
   // Only triggers the user has logged, so no chip leads to an empty list.
   const logged = new Set(episodes.flatMap((episode) => episode.triggers));
-  const triggers = (settings?.triggers ?? []).filter((item) => item.key === draft.trigger || logged.has(item.key));
-  const count = settings === null ? 0 : filterEpisodes(episodes, doses, draft, now, (key) => t(key as MessageKey), settings).length;
+  const triggers = settings.triggers.filter((item) => item.key === draft.trigger || logged.has(item.key));
+  const count = filterEpisodes(episodes, doses, draft, now, (key) => t(key as MessageKey), settings).length;
 
   return (
     <Modal transparent animationType="none" statusBarTranslucent onRequestClose={close}>

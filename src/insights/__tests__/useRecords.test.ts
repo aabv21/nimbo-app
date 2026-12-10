@@ -7,14 +7,10 @@ import { saveCheckin } from '../../checkin/checkinStore';
 import { localDate } from '../../lib/localDate';
 import { resetAuth, READY_PROFILE } from '../../test/authMock';
 import { seedEpisode } from '../../test/episodeSeed';
+import { migraine as pack } from '../../test/conditionFixture';
 import { clearLocalDb } from '../../test/localDbTest';
-import { hasModules, packFor } from '../../condition';
 import { computeInsights, insightNeeds, parseRecordInputs } from '../index';
 import { usableZone, useRecords } from '../useRecords';
-
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'insights', 'episodes', 'checkin')) throw new Error('migraine declares the insights');
-const pack = migraine;
 
 jest.mock('expo-sqlite', () => require('../../test/sqliteNode'));
 jest.mock('expo-crypto', () => ({ randomUUID: () => (require('node:crypto') as typeof import('node:crypto')).randomUUID() }));

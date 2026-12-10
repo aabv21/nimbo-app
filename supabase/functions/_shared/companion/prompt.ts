@@ -1,12 +1,12 @@
 // The companion's request to Claude: a fixed first system block every user shares (cached with the tools),
 // a per-request second block, and the crisis routing note (docs/architecture.md#the-companion-function).
 
-import type { Locale } from '../condition/index.ts';
+import type { CompanionPack, Locale } from '../condition/index.ts';
 import { COMPANION_MODEL } from '../models.ts';
 import { INTENT_ACT_P } from '../screen.ts';
 import { type Intent, type Mode, NOTE_MAX_CHARS } from './contract.ts';
 import { localIso, weekdayOf, zoneOrUtc } from './data.ts';
-import { COMPANION_TOOLS } from './tools.ts';
+import { companionTools } from './tools.ts';
 import { spaceInvisible } from './turns.ts';
 
 export const COMPANION_MAX_TOKENS = 4096;
@@ -76,6 +76,8 @@ Finish the person's request within this turn: call the tools you need, then answ
 const LANGUAGES: Readonly<Record<Locale, string>> = Object.freeze({ en: 'English', es: 'Spanish', pt: 'Brazilian Portuguese' });
 
 export interface PromptContext {
+  /** The caller's condition: its tool list goes into the cached prefix. */
+  pack: CompanionPack;
   locale: Locale;
   mode: Mode;
   /** The request's instant (epoch ms) and its zone (the phone's when valid, else the profile's), null read as UTC. */
@@ -148,7 +150,7 @@ export function buildCompanionRequest(ctx: PromptContext, messages: readonly unk
       { type: 'text', text: COMPANION_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: userBlock(ctx), cache_control: { type: 'ephemeral' } },
     ],
-    tools: COMPANION_TOOLS,
+    tools: companionTools(ctx.pack),
     // The third breakpoint moves with the loop: automatic caching marks the last cacheable block, so the
     // next round rereads this one's turns and tool results. The final call has no next round to read it.
     ...(options.final ? { tool_choice: { type: 'none' } } : { cache_control: { type: 'ephemeral' } }),

@@ -1,11 +1,9 @@
 /** @jest-environment node */
 // The insight and signal fixtures assume exactly the pack's values, so a drift fails here first.
-import { hasModules, packFor } from '../condition/index.ts';
+import { packFor, requireModules } from '../condition/index.ts';
 import { readCases } from './cases.ts';
 
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'checkin', 'insights', 'signals', 'overuse')) throw new Error('migraine declares the modules the fixtures copy');
-const pack = migraine;
+const pack = requireModules(packFor('migraine'), 'checkin', 'insights', 'signals', 'overuse');
 const insights = readCases<{ id: string }>('insights-cases.json');
 const signals = readCases<{ id: string }>('signals-cases.json');
 

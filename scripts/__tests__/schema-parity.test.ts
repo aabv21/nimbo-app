@@ -4,13 +4,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { hasModules, packFor } from '../../supabase/functions/_shared/condition/index.ts';
+import { packFor, requireModules } from '../../supabase/functions/_shared/condition/index.ts';
 import { DAILY_LIMITS } from '../../supabase/functions/_shared/quota.ts';
 import { Constants } from '../../src/lib/database.types.ts';
 
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'cabinet', 'signals')) throw new Error('migraine declares the cabinet and the signals');
-const pack = migraine;
+const pack = requireModules(packFor('migraine'), 'cabinet', 'signals');
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
 const sorted = (values: readonly string[]): string[] => [...values].sort();

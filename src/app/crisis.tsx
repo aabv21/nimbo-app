@@ -76,6 +76,8 @@ function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; s
   const motion = useMotion();
   const fade = crossFade(motion);
   const { userId, profile } = useAuth();
+  // Without the companion in the condition there is no AI to promise a debrief or to say is off.
+  const companion = useModule('companion') !== null;
   const user = userId ?? '';
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === 'string' ? params.id : '';
@@ -88,7 +90,7 @@ function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; s
   const [asking, setAsking] = useState(false);
   const [ended, setEnded] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const tell = useTellMe(id);
+  const tell = useTellMe(id, settings);
   const opacity = useSharedValue(1);
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   // Refs, not state: the system back can fire again before a render, and the fade's end must leave only once.
@@ -172,7 +174,7 @@ function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; s
     // Deleted while "Tell me" was out, the panel still says the words could not be saved.
     content = (
       <View style={styles.dockOnly}>
-        <TellMePanel tell={tell} userId={user} />
+        <TellMePanel tell={tell} userId={user} settings={settings} />
         <Button variant="secondary" size="crisis" label={t('common.close')} disabled={leaving} onPress={close} />
       </View>
     );
@@ -183,7 +185,7 @@ function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; s
         episode={episode}
         doses={episodeDoses}
         medicationName={medicationName}
-        debrief={aiActive(profile)}
+        debrief={companion && aiActive(profile)}
         onFill={() => {
                 router.replace(`/episode/${id}/edit`);
         }}
@@ -207,6 +209,7 @@ function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; s
         <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
           <HeadMap
             value={episode.painAreas}
+            settings={settings}
             onChange={(areas) => {
               updateEpisode(user, id, { painAreas: areas }, settings);
             }}
@@ -264,7 +267,7 @@ function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; s
             </View>
           </View>
 
-          <TellMePanel tell={tell} userId={user} />
+          <TellMePanel tell={tell} userId={user} settings={settings} />
 
           {/* A waiting draft has the screen to itself until it is confirmed or put aside. */}
           {tell.pending !== null ? null : (
@@ -292,7 +295,9 @@ function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; s
                     />
                   ))}
                 </View>
-                {profile !== null && !aiActive(profile) ? <Text style={[styles.caption, { color: color.textMuted }]}>{t('crisis.ai_off')}</Text> : null}
+                {companion && profile !== null && !aiActive(profile) ? (
+                  <Text style={[styles.caption, { color: color.textMuted }]}>{t('crisis.ai_off')}</Text>
+                ) : null}
               </View>
 
               {acute.length === 0 ? null : (
@@ -306,7 +311,7 @@ function CrisisMode({ forceDim, settings }: { forceDim: (on: boolean) => void; s
                 </View>
               )}
 
-              <WhatHelped episodeId={id} />
+              <WhatHelped episodeId={id} settings={settings} />
 
               <View style={styles.section}>
                 <Text accessibilityRole="header" style={[styles.sectionTitle, { color: color.text }]}>

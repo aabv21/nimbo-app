@@ -3,13 +3,12 @@
 import { en } from '../../../../src/i18n/en.ts';
 import { es } from '../../../../src/i18n/es.ts';
 import { pt } from '../../../../src/i18n/pt.ts';
-import { hasModules, packFor } from '../condition/index.ts';
+import { packFor, requireModules } from '../condition/index.ts';
 import type { Locale } from '../condition/types.ts';
 import { NEUTRAL, pushLanguageOf, signalPushCopy, SLEPT, TITLES } from '../pushCopy.ts';
 import type { Signal } from '../signals.ts';
 
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'signals')) throw new Error('migraine declares the signal rules');
+const migraine = requireModules(packFor('migraine'), 'signals');
 const settings = migraine.modules.signals;
 
 const SIGNALS: readonly Signal[] = [

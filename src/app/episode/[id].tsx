@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 import { useAuth } from '../../auth/AuthProvider';
 import { useDoses } from '../../cabinet/doseStore';
 import { useMedications } from '../../cabinet/medicationStore';
-import type { CatalogName } from '../../condition';
+import type { CatalogName, EpisodeSettings } from '../../condition';
 import { useModule } from '../../condition/ConditionProvider';
 import { deleteEpisode, useEpisode } from '../../episodes/episodeStore';
 import type { Episode } from '../../episodes/episodeStore';
@@ -56,13 +56,12 @@ function DeleteButton({ label, onPress }: { label: string; onPress: () => void }
   );
 }
 
-function Detail({ userId, id }: { userId: string; id: string }): React.JSX.Element {
+function Detail({ userId, id, settings }: { userId: string; id: string; settings: EpisodeSettings }): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const episode = useEpisode(userId, id);
   const doses = useDoses(userId, { episodeId: id });
   const medications = useMedications(userId, { includeArchived: true });
-  const settings = useModule('episodes');
 
   if (episode === null) {
     // Deleted on another phone, or a stale link.
@@ -175,7 +174,9 @@ function Detail({ userId, id }: { userId: string; id: string }): React.JSX.Eleme
 export default function EpisodeDetail(): React.JSX.Element | null {
   const { userId } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
-  return userId === null ? null : <Detail userId={userId} id={id} />;
+  // The route guard opens this screen only with the episodes module; this keeps the types honest.
+  const settings = useModule('episodes');
+  return userId === null || settings === null ? null : <Detail userId={userId} id={id} settings={settings} />;
 }
 
 const styles = StyleSheet.create({

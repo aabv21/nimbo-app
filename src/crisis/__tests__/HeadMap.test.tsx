@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 
 import { translate } from '../../i18n';
 import type { MessageKey } from '../../i18n';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { HeadMap } from '../HeadMap';
 
 const t = (key: MessageKey): string => translate('en', key);
@@ -17,7 +18,7 @@ function regionNames(): string[] {
 }
 
 test('the front view exposes the seven front regions, each a checkbox with its label, sides named from the user’s view', async () => {
-  await render(<HeadMap value={['temple_left']} onChange={jest.fn()} />);
+  await render(<HeadMap value={['temple_left']} onChange={jest.fn()} settings={migraineEpisodes} />);
 
   expect(regionNames().sort()).toEqual(FRONT.map(label).sort());
   expect(screen.getByRole('checkbox', { name: label('temple_left') })).toBeChecked();
@@ -29,7 +30,7 @@ test('the front view exposes the seven front regions, each a checkbox with its l
 });
 
 test('the back view exposes the four back regions', async () => {
-  await render(<HeadMap value={[]} onChange={jest.fn()} />);
+  await render(<HeadMap value={[]} onChange={jest.fn()} settings={migraineEpisodes} />);
   await fireEvent.press(screen.getByRole('tab', { name: t('crisis.where.back') }));
 
   expect(regionNames().sort()).toEqual(BACK.map(label).sort());
@@ -44,6 +45,7 @@ test('a press toggles the area in painAreas, and the marked list removes one', a
     return (
       <HeadMap
         value={areas}
+        settings={migraineEpisodes}
         onChange={(next) => {
           onChange(next);
           setAreas(next);
@@ -68,7 +70,7 @@ test('a press toggles the area in painAreas, and the marked list removes one', a
 });
 
 test('every region is at least 48 pt in both directions', async () => {
-  await render(<HeadMap value={[]} onChange={jest.fn()} />);
+  await render(<HeadMap value={[]} onChange={jest.fn()} settings={migraineEpisodes} />);
   const check = (): void => {
     for (const node of screen.getAllByRole('checkbox')) {
       const style = StyleSheet.flatten(node.props.style as Parameters<typeof StyleSheet.flatten>[0]) as { width: number; height: number };

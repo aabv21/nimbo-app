@@ -2,13 +2,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { catalogKeys, hasModules, packFor } from '../../supabase/functions/_shared/condition/index.ts';
+import { catalogKeys, packFor, requireModules } from '../../supabase/functions/_shared/condition/index.ts';
 import type { CatalogName } from '../../supabase/functions/_shared/condition/index.ts';
 import { catalogKeysSql } from '../catalog-sql.ts';
 
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'episodes')) throw new Error('migraine declares the episode catalogs');
-const pack = migraine;
+const pack = requireModules(packFor('migraine'), 'episodes');
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
 const CATALOGS: readonly CatalogName[] = ['painAreas', 'symptoms', 'triggers', 'reliefs'];

@@ -1,12 +1,8 @@
 import type { Dose } from '../../cabinet/doseStore';
 import type { Medication } from '../../cabinet/medicationStore';
-import { hasModules, packFor } from '../../condition';
 import type { Episode } from '../../episodes/episodeStore';
+import { migraine as pack } from '../../test/conditionFixture';
 import { DEBRIEF_FROM_HOUR, DEBRIEF_MAX_AGE_DAYS, debriefChips, debriefDue, debriefGreetingKey } from '../debrief';
-
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'episodes')) throw new Error('migraine declares the episode catalogs');
-const pack = migraine;
 
 const ZONE = 'America/Bogota';
 // 07:00 in Bogotá (UTC-5) on 2026-11-27.

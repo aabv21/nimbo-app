@@ -1,7 +1,7 @@
 /** @jest-environment node */
 // The signal rules and the push decision against the 17 fixture cases, run on the pack itself, plus the edges
 // the cases leave out: the window's clock formats, stored rows read back, and the forecast's age limit.
-import { hasModules, packFor } from '../condition/index.ts';
+import { packFor, requireModules } from '../condition/index.ts';
 import {
   computeSignals,
   decidePush,
@@ -20,9 +20,7 @@ import {
 } from '../signals.ts';
 import { readCases } from './cases.ts';
 
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin')) throw new Error('migraine declares the signal rules');
-const pack = migraine;
+const pack = requireModules(packFor('migraine'), 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin');
 
 interface SignalCase {
   id: string;

@@ -1,4 +1,6 @@
 // Condition pack contract shared by the app and the Edge Functions; no runtime imports.
+import type { MODULE_NEEDS } from './registry.ts';
+
 export type Locale = 'en' | 'es' | 'pt';
 
 export type MedicationClass =
@@ -164,7 +166,9 @@ export interface ConditionPack {
 export type PackWith<K extends ModuleName> = ConditionPack & {
   readonly modules: { readonly [P in K]-?: NonNullable<ConditionModules[P]> };
 };
-export type OverusePack = PackWith<'overuse' | 'cabinet'>;
-export type InsightsPack = PackWith<'insights' | 'episodes' | 'checkin'>;
-export type SignalsPack = PackWith<'signals' | 'insights' | 'episodes' | 'cabinet' | 'overuse' | 'checkin'>;
-export type CompanionPack = PackWith<ModuleName>;
+/** A pack known to declare module `M` and every module its code reads (its row of `MODULE_NEEDS`). */
+type ModulePack<M extends ModuleName> = PackWith<M | (typeof MODULE_NEEDS)[M][number]>;
+export type OverusePack = ModulePack<'overuse'>;
+export type InsightsPack = ModulePack<'insights'>;
+export type SignalsPack = ModulePack<'signals'>;
+export type CompanionPack = ModulePack<'companion'>;

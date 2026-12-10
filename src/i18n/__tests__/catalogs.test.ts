@@ -1,9 +1,6 @@
-import { emergencyRegions, hasModules, packFor } from '../../condition';
+import { emergencyRegions } from '../../condition';
+import { migraine as pack } from '../../test/conditionFixture';
 import { catalogs, isMessageKey, resolveLocale, translate } from '../index';
-
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'episodes')) throw new Error('migraine declares the episode catalogs');
-const pack = migraine;
 
 test.each(['es', 'pt'] as const)('%s has exactly the keys of en', (locale) => {
   expect(Object.keys(catalogs[locale]).sort()).toEqual(Object.keys(catalogs.en).sort());

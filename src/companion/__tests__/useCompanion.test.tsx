@@ -131,7 +131,7 @@ function deviceZone(timeZone: string): void {
 describe('confirm', () => {
   test('a second confirm, and a confirm after a remount, write nothing more', async () => {
     const id = seedDraft(DRAFT);
-    const first = await renderHook(() => useCompanion('chat'));
+    const first = await renderHook(() => useCompanion('chat', migraineEpisodes));
     let results: string[] = [];
     await act(() => {
       results = [first.result.current.confirm(id, 'd1'), first.result.current.confirm(id, 'd1')];
@@ -144,7 +144,7 @@ describe('confirm', () => {
     expect(listOutbox(USER)[0]?.args).toMatchObject({ p_id: recordId });
     await first.unmount();
 
-    const second = await renderHook(() => useCompanion('chat'));
+    const second = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(() => {
       expect(second.result.current.confirm(id, 'd1')).toBe('ok');
     });
@@ -154,7 +154,7 @@ describe('confirm', () => {
 
   test('a draft that ends before it starts is invalid: nothing is stamped and nothing is queued', async () => {
     const id = seedDraft({ ...DRAFT, endedAt: '2026-11-27T19:00:00.000Z' });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(() => {
       expect(hook.result.current.confirm(id, 'd1')).toBe('invalid');
     });
@@ -164,7 +164,7 @@ describe('confirm', () => {
 
   test('a dose draft whose attack was deleted since is invalid: nothing is stamped and no refused dose is queued', async () => {
     const id = seedDraft({ kind: 'dose', ref: 'd1', medicationId: MED, takenAt: '2026-11-27T21:00:00.000Z', episodeId: '00000000-0000-4000-8000-0000000000e7' });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(() => {
       expect(hook.result.current.confirm(id, 'd1')).toBe('invalid');
     });
@@ -175,7 +175,7 @@ describe('confirm', () => {
   test('a draft from a typed message is saved with the chat source, one from a dictated message with the voice source', async () => {
     const typed = seedDraft(DRAFT);
     const spoken = seedDraft({ ...DRAFT, ref: 'd2' }, 'voice');
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(() => {
       hook.result.current.confirm(typed, 'd1');
       hook.result.current.confirm(spoken, 'd2');
@@ -187,7 +187,7 @@ describe('confirm', () => {
 
   test('an unknown ref or message is a no-op', async () => {
     const id = seedDraft(DRAFT);
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(() => {
       expect(hook.result.current.confirm(id, 'd9')).toBe('ok');
       expect(hook.result.current.confirm(id + 100, 'd1')).toBe('ok');
@@ -198,7 +198,7 @@ describe('confirm', () => {
 
 describe('send', () => {
   test('a red flag on the phone opens urgent care and never asks the companion', async () => {
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('This is the worst headache of my life', 'text');
     });
@@ -209,7 +209,7 @@ describe('send', () => {
 
   test('a server red flag opens urgent care with the text source, then appends the after line', async () => {
     answer({ ok: true, result: { ...OK, reply: null, redFlags: ['weakness'] } });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('My arm feels odd', 'text');
     });
@@ -222,7 +222,7 @@ describe('send', () => {
   test('a red-flag body this version could not check still opens urgent care and appends the after line', async () => {
     // A newer server's flag key: no known key survives, and the screen still opens (it always offers the call).
     answer({ ok: true, unchecked: true, result: { ...OK, reply: null, redFlags: [] } });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('My arm feels odd', 'text');
     });
@@ -235,7 +235,7 @@ describe('send', () => {
 
   test('sends the local day and the UI locale, and stores the reply with its payload', async () => {
     answer({ ok: true, result: { ...OK, drafts: [DRAFT] } });
-    const hook = await renderHook(() => useCompanion('chat', { episodeId: '00000000-0000-4000-8000-0000000000e9' }));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes, { episodeId: '00000000-0000-4000-8000-0000000000e9' }));
     await act(async () => {
       await hook.result.current.send('  I had an attack  ', 'text');
     });
@@ -254,7 +254,7 @@ describe('send', () => {
 
   test('a replaced reply is stored with an empty text, and both turns leave the history', async () => {
     answer({ ok: true, result: { ...OK, reply: null, guard: 'replaced', replaced: 'dose_advice' } });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Can I take another?', 'text');
     });
@@ -267,7 +267,7 @@ describe('send', () => {
 
   test('a 429 on the companion quota stores its limit for that local day only', async () => {
     answer({ ok: false, error: 'over_quota', quota: 'companion', limit: 40 });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Hello', 'text');
     });
@@ -279,7 +279,7 @@ describe('send', () => {
 
   test('a 429 on dictation turns the mic off, keeps the chat ready and leaves the message to retry as text', async () => {
     answer({ ok: false, error: 'over_quota', quota: 'dictation', limit: 20 });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Spoken words', 'voice');
     });
@@ -298,7 +298,7 @@ describe('send', () => {
 
   test('a network failure leaves the message unsent; unavailable also shows the down state', async () => {
     answer({ ok: false, error: 'network' });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Hello', 'text');
     });
@@ -314,7 +314,7 @@ describe('send', () => {
 
   test('a message sent while another is in flight is kept as unsent, never dropped', async () => {
     const resolve = pendingAnswer();
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     let first: Promise<unknown> = Promise.resolve();
     await act(async () => {
       first = hook.result.current.send('One', 'text');
@@ -336,7 +336,7 @@ describe('send', () => {
 
   test('a red flag sent while another request is in flight still opens urgent care', async () => {
     const resolve = pendingAnswer();
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     let first: Promise<unknown> = Promise.resolve();
     await act(async () => {
       first = hook.result.current.send('One', 'text');
@@ -352,7 +352,7 @@ describe('send', () => {
 
   test('over the quota, a new message is kept as unsent and Retry asks nothing', async () => {
     answer({ ok: false, error: 'over_quota', quota: 'companion', limit: 40 });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Hello', 'text');
       await hook.result.current.send('Still there?', 'text');
@@ -370,7 +370,7 @@ describe('send', () => {
 
   test('Retry keeps a dictated message as voice', async () => {
     answer({ ok: false, error: 'network' });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Spoken words', 'voice');
     });
@@ -384,7 +384,7 @@ describe('send', () => {
   test('a dictated message keeps its input after a restart: Retry sends it as voice and its answer is stored as voice', async () => {
     // Written before the app died: nothing of it is left in memory.
     const id = appendMessage(USER, { role: 'user', input: 'voice', text: 'Spoken words', template: null, createdAt: NOW.getTime(), status: 'unsent', mode: 'chat', payload: null });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     answer({ ok: true, result: { ...OK, drafts: [DRAFT] } });
     await act(async () => {
       await hook.result.current.retry(id);
@@ -400,7 +400,7 @@ describe('send', () => {
 
   test('send stores the input on the message and returns its id; a red flag returns null', async () => {
     answer({ ok: true, result: OK });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     let sent: number | null = null;
     let flagged: number | null = -1;
     await act(async () => {
@@ -414,7 +414,7 @@ describe('send', () => {
   test('a server red flag that arrives after the account changed opens nothing and stores nothing', async () => {
     const { setAuth } = jest.requireMock<typeof import('../../test/authMock')>('../../auth/AuthProvider');
     const resolve = pendingAnswer();
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     let pending: Promise<unknown> = Promise.resolve();
     await act(async () => {
       pending = hook.result.current.send('My arm feels odd', 'text');
@@ -433,7 +433,7 @@ describe('send', () => {
 
   test('the down state clears when the network comes back', async () => {
     answer({ ok: false, error: 'unavailable' });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Hello', 'text');
     });
@@ -452,7 +452,7 @@ describe('send', () => {
         resolve = done;
       }),
     );
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     let pending: Promise<unknown> = Promise.resolve();
     await act(async () => {
       pending = hook.result.current.send('Hello', 'text');
@@ -470,7 +470,7 @@ describe('send', () => {
   test('ai_off refetches the profile', async () => {
     const { currentAuth } = jest.requireMock<typeof import('../../test/authMock')>('../../auth/AuthProvider');
     answer({ ok: false, error: 'ai_off' });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Hello', 'text');
     });
@@ -481,7 +481,7 @@ describe('send', () => {
   test('consent_required is the outdated state: the message waits unsent and the profile is not refetched', async () => {
     const { currentAuth } = jest.requireMock<typeof import('../../test/authMock')>('../../auth/AuthProvider');
     answer({ ok: false, error: 'consent_required' });
-    const hook = await renderHook(() => useCompanion('chat'));
+    const hook = await renderHook(() => useCompanion('chat', migraineEpisodes));
     await act(async () => {
       await hook.result.current.send('Hello', 'text');
     });

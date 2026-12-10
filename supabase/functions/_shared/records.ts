@@ -1,5 +1,5 @@
 // The records the insights and signals read, with the same shape on the phone and on the server.
-import { localDateIn } from './condition/doseDays.ts';
+import { localDateIn } from './condition/index.ts';
 import type { MedicationClass, SleepBand } from './condition/types.ts';
 
 export interface RecordEpisode {

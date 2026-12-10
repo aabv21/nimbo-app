@@ -1,6 +1,6 @@
 // Local calendar maths for the insights and signals: dates are `YYYY-MM-DD` strings in the user's zone.
 import type { Weekday } from './condition/types.ts';
-import { localDateIn } from './condition/doseDays.ts';
+import { localDateIn } from './condition/index.ts';
 
 const hourFormats = new Map<string, Intl.DateTimeFormat>();
 

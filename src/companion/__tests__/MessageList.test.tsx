@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 
+import { migraineEpisodes } from '../../test/conditionFixture';
 import type { ChatMessage } from '../chatStore';
 import { MessageList } from '../MessageList';
 
@@ -28,6 +29,7 @@ test('a reply or a message holding a URL renders as plain text, with no link rol
       messages={[user, assistant]}
       typing={false}
       records={{ episodes: [], doses: [], medications: [], now: NOW }}
+      settings={migraineEpisodes}
       retryDisabled={false}
       onRetry={jest.fn()}
       onConfirm={jest.fn(() => 'ok' as const)}

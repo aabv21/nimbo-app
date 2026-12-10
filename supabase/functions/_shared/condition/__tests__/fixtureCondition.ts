@@ -1,14 +1,34 @@
-// A pack with only the check-in, registered nowhere: what a condition without episodes or a cabinet looks like.
-import { type ConditionPack, hasModules, packFor } from '../index.ts';
+// Test-only packs, registered nowhere: what a condition without some of migraine's modules looks like.
+import { type ConditionPack, packFor, requireModules, type RedFlag } from '../index.ts';
 
-const migraine = packFor('migraine');
-const weakness = migraine.redFlags.find((flag) => flag.key === 'weakness');
-if (weakness === undefined || !hasModules(migraine, 'checkin')) throw new Error("the fixture copies migraine's weakness flag and sleep bands");
+const migraine = requireModules(packFor('migraine'), 'episodes', 'cabinet', 'checkin');
+
+/** Migraine's `weakness` key with phrases no migraine flag matches, so only a check that reads the pack in view hits it. */
+const fixtureRedFlag: RedFlag = Object.freeze({
+  key: 'weakness',
+  whyKey: 'redflag.why.weakness',
+  question: 'Does `message` say a grip gave out?',
+  keywords: Object.freeze({
+    en: Object.freeze(['grip gave out']),
+    es: Object.freeze(['perdí el agarre']),
+    pt: Object.freeze(['perdi o aperto da mão']),
+  }),
+  allOf: Object.freeze([]),
+});
 
 export const checkinOnly: ConditionPack = Object.freeze({
   id: 'fixture_checkin_only',
   dayStartHour: migraine.dayStartHour,
-  redFlags: Object.freeze([weakness]),
+  redFlags: Object.freeze([fixtureRedFlag]),
   push: migraine.push,
   modules: Object.freeze({ checkin: Object.freeze({ sleepBandHours: migraine.modules.checkin.sleepBandHours }) }),
+});
+
+/** Attacks and a cabinet, with neither the overuse guard nor the companion: a pack `MODULE_NEEDS` allows. */
+export const episodesAndCabinet: ConditionPack = Object.freeze({
+  id: 'fixture_episodes_cabinet',
+  dayStartHour: migraine.dayStartHour,
+  redFlags: Object.freeze([fixtureRedFlag]),
+  push: migraine.push,
+  modules: Object.freeze({ episodes: migraine.modules.episodes, cabinet: migraine.modules.cabinet }),
 });

@@ -1,15 +1,12 @@
-import { hasModules, packFor } from '../../condition';
 import { catalogs, translate } from '../../i18n';
 import type { Locale, MessageKey, Params, PluralKey } from '../../i18n';
 import { translatePlural } from '../../i18n/plural';
+import { migraine as pack } from '../../test/conditionFixture';
 import type { Insight, InsightNeed } from '../index';
 import { cardLines, needLine } from '../insightText';
 import type { InsightTextContext } from '../insightText';
 
 const MED = '00000000-0000-4000-8000-000000000101';
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'insights', 'episodes', 'checkin')) throw new Error('migraine declares the insights');
-const pack = migraine;
 
 function ctxFor(locale: Locale): InsightTextContext {
   return {

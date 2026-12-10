@@ -8,7 +8,7 @@ import { classLabelKey } from '../../cabinet/medicationLabels';
 import { DOSE_MAX_LENGTH, NAME_MAX_LENGTH, saveMedication, useMedication } from '../../cabinet/medicationStore';
 import type { Medication, MedicationInput } from '../../cabinet/medicationStore';
 import { askNotificationPermission } from '../../cabinet/reminders';
-import type { MedicationClass } from '../../condition';
+import type { CabinetSettings, MedicationClass } from '../../condition';
 import { useModule } from '../../condition/ConditionProvider';
 import { useI18n } from '../../i18n';
 import { parseClock } from '../../i18n/format';
@@ -72,12 +72,12 @@ interface FormProps {
   userId: string;
   id: string;
   medication: Medication | undefined;
+  cabinet: CabinetSettings;
 }
 
-function MedicationForm({ userId, id, medication }: FormProps): React.JSX.Element {
+function MedicationForm({ userId, id, medication, cabinet }: FormProps): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
-  const cabinet = useModule('cabinet');
   const [name, setName] = useState(medication?.name ?? '');
   const [kind, setKind] = useState<Kind>(medication?.kind ?? 'acute');
   const [medicationClass, setMedicationClass] = useState<MedicationClass>(medication?.medicationClass ?? 'simple_analgesic');
@@ -182,7 +182,7 @@ function MedicationForm({ userId, id, medication }: FormProps): React.JSX.Elemen
           label={t('cabinet.class')}
           layout="list"
           value={medicationClass}
-          choices={(cabinet?.medicationClasses ?? []).map((value) => ({ value, label: t(classLabelKey(value)) }))}
+          choices={cabinet.medicationClasses.map((value) => ({ value, label: t(classLabelKey(value)) }))}
           onChange={setMedicationClass}
         />
         <Text style={[styles.help, { color: color.textMuted }]}>{t('cabinet.class.help')}</Text>
@@ -276,17 +276,19 @@ function MedicationForm({ userId, id, medication }: FormProps): React.JSX.Elemen
 export default function MedicationScreen(): React.JSX.Element | null {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId } = useAuth();
-  if (userId === null) return null;
-  return <Loaded userId={userId} routeId={id} />;
+  // The route guard opens this screen only with the cabinet module; this keeps the types honest.
+  const cabinet = useModule('cabinet');
+  if (userId === null || cabinet === null) return null;
+  return <Loaded userId={userId} routeId={id} cabinet={cabinet} />;
 }
 
-function Loaded({ userId, routeId }: { userId: string; routeId: string }): React.JSX.Element | null {
+function Loaded({ userId, routeId, cabinet }: { userId: string; routeId: string; cabinet: CabinetSettings }): React.JSX.Element | null {
   const creating = routeId === 'new';
   // Made once per visit, so a retried save edits the row rather than adding another.
   const [newId] = useState(() => randomUUID());
   const medication = useMedication(userId, creating ? '' : routeId);
   if (!creating && medication === undefined) return null;
-  return <MedicationForm key={routeId} userId={userId} id={creating ? newId : routeId} medication={medication} />;
+  return <MedicationForm key={routeId} userId={userId} id={creating ? newId : routeId} medication={medication} cabinet={cabinet} />;
 }
 
 const styles = StyleSheet.create({

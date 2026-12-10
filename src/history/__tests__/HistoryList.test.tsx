@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react-native';
 import { View } from 'react-native';
 
 import type { Episode } from '../../episodes/episodeStore';
+import { migraineEpisodes } from '../../test/conditionFixture';
 import { dayTitle } from '../dateLabels';
 import { HistoryList } from '../HistoryList';
 
@@ -53,6 +54,7 @@ function list(now: Date, onOpen: (id: string) => void): React.JSX.Element {
       onOpenFilters={jest.fn()}
       onOpen={onOpen}
       bottomPadding={0}
+      settings={migraineEpisodes}
     />
   );
 }

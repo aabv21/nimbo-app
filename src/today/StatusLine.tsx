@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useDoses } from '../cabinet/doseStore';
 import { useMedications } from '../cabinet/medicationStore';
-import { useModule } from '../condition/ConditionProvider';
+import type { EpisodeSettings } from '../condition';
 import type { Episode } from '../episodes/episodeStore';
 import { endEpisode } from '../episodes/episodeStore';
 import { formatClock, formatDuration, minutesBetween } from '../i18n/format';
@@ -115,12 +115,10 @@ function overKey(userId: string, episodeId: string): string {
  * From 12 hours on, asks once per 12-hour stretch whether the attack is over: "Yes" ends it now, "Not yet"
  * waits for the next multiple. The answer is kept per attack, so a relaunch does not ask again early.
  */
-export function OverQuestion({ userId, episode, now }: { userId: string; episode: Episode; now: Date }): React.JSX.Element | null {
+export function OverQuestion({ userId, episode, now, settings }: { userId: string; episode: Episode; now: Date; settings: EpisodeSettings }): React.JSX.Element | null {
   const { t, locale } = useI18n();
   const { color } = useTheme();
-  const settings = useModule('episodes');
   const [dismissed, setDismissed] = useState(() => Number(kvGet(overKey(userId, episode.id)) ?? '0'));
-  if (settings === null) return null;
   const started = new Date(episode.startedAt);
   const stretch = Math.floor((now.getTime() - started.getTime()) / (settings.limits.longEpisodeHours * 60 * MINUTE_MS));
   if (stretch < 1 || stretch <= dismissed) return null;

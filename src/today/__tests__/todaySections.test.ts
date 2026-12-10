@@ -1,4 +1,8 @@
+import { packFor } from '../../condition';
+import { checkinOnly } from '../../test/conditionFixture';
 import { todaySections } from '../todaySections';
+
+const migraine = packFor('migraine');
 
 test.each([
   // The base order per priority, with the check-in done and medication within its limits.
@@ -25,5 +29,11 @@ test.each([
   ['logging', 'warn', false, ['medication', 'checkin', 'signals']],
   [null, 'limit', false, ['medication', 'checkin', 'signals']],
 ] as const)('priority %s, medication %s, check-in done %s: %j', (priority, overuseLevel, checkinDone, expected) => {
-  expect(todaySections({ priority, overuseLevel, checkinDone })).toEqual(expected);
+  expect(todaySections({ priority, overuseLevel, checkinDone, pack: migraine })).toEqual(expected);
+});
+
+// A priority stored from a module the condition lacks orders nothing it does not show.
+test('only the sections of the modules the condition declares', () => {
+  expect(todaySections({ priority: 'overuse', overuseLevel: 'limit', checkinDone: true, pack: checkinOnly })).toEqual(['checkin']);
+  expect(todaySections({ priority: null, overuseLevel: 'ok', checkinDone: false, pack: checkinOnly })).toEqual(['checkin']);
 });

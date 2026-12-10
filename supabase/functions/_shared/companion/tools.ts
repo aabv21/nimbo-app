@@ -7,12 +7,11 @@ import {
   type CompanionPack,
   crisisPlan,
   doseDaysForMonth,
-  hasModules,
+  type EpisodeSettings,
   localDateIn,
   MAX_AHEAD_MS,
   type MedicationClass,
   overuseStatus,
-  packFor,
 } from '../condition/index.ts';
 import { isRecord, UUID } from '../guards.ts';
 import { computeInsights, type Insight, INSIGHT_KINDS, insightNeeds } from '../insights.ts';
@@ -61,13 +60,6 @@ export type ToolDefinition = {
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 const text = (description: string, format?: 'date' | 'date-time'): Schema => ({ type: 'string', ...(format === undefined ? {} : { format }), description });
 const choice = (values: readonly string[], description: string): Schema => ({ type: 'string', enum: sorted(values), description });
-const pack = packFor('migraine');
-if (!hasModules(pack, 'episodes')) throw new Error('the tool definitions list the episode catalogs');
-const keys = (catalog: CatalogName, description: string): Schema => ({
-  type: 'array',
-  items: { type: 'string', enum: sorted(catalogKeys(pack.modules.episodes, catalog)) },
-  description,
-});
 const flag = (description: string): Schema => ({ type: 'boolean', description });
 
 function tool(name: string, description: string, properties: Record<string, Schema> = {}, required: string[] = []): ToolDefinition {
@@ -76,97 +68,117 @@ function tool(name: string, description: string, properties: Record<string, Sche
 
 const TIME = 'ISO 8601 with the person’s UTC offset, for example 2026-03-14T08:30:00-05:00.';
 
-/** Fixed order and wording: they sit at the start of the cached prefix, so any change re-writes the cache once. */
-export const COMPANION_TOOLS: readonly ToolDefinition[] = Object.freeze([
-  tool(
-    'get_episodes',
-    'Lists the person’s attacks that started in a window of their local dates, newest first: start and end, intensity (0–10), pain areas, symptoms, triggers, reliefs, what helped and what did not, and the doses taken during each. Without dates it covers the last 90 days. Cite result_ref for counts of these attacks; total is how many started in the window.',
-    {
-      from: text('First local date of the window, YYYY-MM-DD.', 'date'),
-      to: text('Last local date of the window, YYYY-MM-DD; today if left out.', 'date'),
-      limit: { type: 'integer', description: 'How many attacks to return, 1 to 20; 10 if left out.' },
-    },
-  ),
-  tool(
-    'get_insights',
-    'Patterns the app computed from the person’s own records: attacks per month, days without an attack, their most tagged triggers, time of day, day of the week, what helped in debriefed attacks, and sleep the night before. Each gives count out of of, window_days and a ref to cite; pattern says whether a time or weekday spread stands out from chance. needs lists the patterns that still need more records, with how many they need and have.',
-    { kind: choice(INSIGHT_KINDS, 'Only this kind of pattern; all kinds if left out.') },
-  ),
-  tool(
-    'get_cabinet',
-    'Lists the person’s active medications (name, kind, class, form, the dose text they saved themselves, and whether they set a minimum interval) and this calendar month’s overuse counts: days with an acute dose per class and for the classes combined, each against its limit, with a ref to cite.',
-  ),
-  tool(
-    'get_signals',
-    'Today’s signals, which the app computed from the person’s records, highest priority first: an attack that has gone on long, medicine days near or at the limit, a debrief due for yesterday’s attack, a night shorter than on the nights before their attacks, a pressure drop over the next 24 hours, and no check-in for a few days. Each gives its kind, local_date, evidence (the numbers behind it) and a ref; cite the ref with medicine days and with nights before an attack. A signal is a reminder, never a forecast of an attack.',
-  ),
-  tool(
-    'get_crisis_plan',
-    'What helped the person in attacks they debriefed: comfort measures and their own medications, best first, at most five, each with how many times it helped out of how many tries and a ref to cite.',
-  ),
-  tool(
-    'propose_episode',
-    `Makes a draft attack the person confirms in the app; nothing is saved. With episode_ref it updates, ends or debriefs that attack (the open one included); without it the draft is a new attack and needs started_at, and ended_at too while another attack is open. Include only what the person said. Times: ${TIME}`,
-    {
-      episode_ref: text('The ref of an attack from get_episodes or the second system block.'),
-      started_at: text('When the attack started.', 'date-time'),
-      ended_at: text('When the attack ended.', 'date-time'),
-      intensity: { type: 'integer', description: 'Pain from 0 (none) to 10 (worst).' },
-      pain_areas: keys('painAreas', 'Where it hurts.'),
-      symptoms: keys('symptoms', 'Symptoms they named.'),
-      triggers: keys('triggers', 'What they think set it off.'),
-      reliefs: keys('reliefs', 'What they tried during the attack.'),
-      helped: keys('reliefs', 'What they say helped (a debrief).'),
-      did_not_help: keys('reliefs', 'What they say did not help (a debrief).'),
-      doses: {
-        type: 'array',
-        description: 'Doses they took during this attack.',
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            medication_ref: text('The ref of the medication from get_cabinet or get_episodes.'),
-            taken_at: text('When they took it.', 'date-time'),
+const toolsByCondition = new Map<string, readonly ToolDefinition[]>();
+
+/**
+ * The condition's tools, built once per condition id and then reused. Fixed order and wording: they sit at the start of
+ * the cached prefix, so any change re-writes the cache once.
+ */
+export function companionTools(pack: CompanionPack): readonly ToolDefinition[] {
+  const built = toolsByCondition.get(pack.id);
+  if (built !== undefined) return built;
+  const tools = toolsFor(pack.modules.episodes);
+  toolsByCondition.set(pack.id, tools);
+  return tools;
+}
+
+function toolsFor(episodes: EpisodeSettings): readonly ToolDefinition[] {
+  const keys = (catalog: CatalogName, description: string): Schema => ({
+    type: 'array',
+    items: { type: 'string', enum: sorted(catalogKeys(episodes, catalog)) },
+    description,
+  });
+  return Object.freeze([
+    tool(
+      'get_episodes',
+      'Lists the person’s attacks that started in a window of their local dates, newest first: start and end, intensity (0–10), pain areas, symptoms, triggers, reliefs, what helped and what did not, and the doses taken during each. Without dates it covers the last 90 days. Cite result_ref for counts of these attacks; total is how many started in the window.',
+      {
+        from: text('First local date of the window, YYYY-MM-DD.', 'date'),
+        to: text('Last local date of the window, YYYY-MM-DD; today if left out.', 'date'),
+        limit: { type: 'integer', description: 'How many attacks to return, 1 to 20; 10 if left out.' },
+      },
+    ),
+    tool(
+      'get_insights',
+      'Patterns the app computed from the person’s own records: attacks per month, days without an attack, their most tagged triggers, time of day, day of the week, what helped in debriefed attacks, and sleep the night before. Each gives count out of of, window_days and a ref to cite; pattern says whether a time or weekday spread stands out from chance. needs lists the patterns that still need more records, with how many they need and have.',
+      { kind: choice(INSIGHT_KINDS, 'Only this kind of pattern; all kinds if left out.') },
+    ),
+    tool(
+      'get_cabinet',
+      'Lists the person’s active medications (name, kind, class, form, the dose text they saved themselves, and whether they set a minimum interval) and this calendar month’s overuse counts: days with an acute dose per class and for the classes combined, each against its limit, with a ref to cite.',
+    ),
+    tool(
+      'get_signals',
+      'Today’s signals, which the app computed from the person’s records, highest priority first: an attack that has gone on long, medicine days near or at the limit, a debrief due for yesterday’s attack, a night shorter than on the nights before their attacks, a pressure drop over the next 24 hours, and no check-in for a few days. Each gives its kind, local_date, evidence (the numbers behind it) and a ref; cite the ref with medicine days and with nights before an attack. A signal is a reminder, never a forecast of an attack.',
+    ),
+    tool(
+      'get_crisis_plan',
+      'What helped the person in attacks they debriefed: comfort measures and their own medications, best first, at most five, each with how many times it helped out of how many tries and a ref to cite.',
+    ),
+    tool(
+      'propose_episode',
+      `Makes a draft attack the person confirms in the app; nothing is saved. With episode_ref it updates, ends or debriefs that attack (the open one included); without it the draft is a new attack and needs started_at, and ended_at too while another attack is open. Include only what the person said. Times: ${TIME}`,
+      {
+        episode_ref: text('The ref of an attack from get_episodes or the second system block.'),
+        started_at: text('When the attack started.', 'date-time'),
+        ended_at: text('When the attack ended.', 'date-time'),
+        intensity: { type: 'integer', description: 'Pain from 0 (none) to 10 (worst).' },
+        pain_areas: keys('painAreas', 'Where it hurts.'),
+        symptoms: keys('symptoms', 'Symptoms they named.'),
+        triggers: keys('triggers', 'What they think set it off.'),
+        reliefs: keys('reliefs', 'What they tried during the attack.'),
+        helped: keys('reliefs', 'What they say helped (a debrief).'),
+        did_not_help: keys('reliefs', 'What they say did not help (a debrief).'),
+        doses: {
+          type: 'array',
+          description: 'Doses they took during this attack.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              medication_ref: text('The ref of the medication from get_cabinet or get_episodes.'),
+              taken_at: text('When they took it.', 'date-time'),
+            },
+            required: ['medication_ref', 'taken_at'],
           },
-          required: ['medication_ref', 'taken_at'],
         },
       },
-    },
-  ),
-  tool(
-    'propose_dose',
-    `Makes a draft dose the person confirms in the app; nothing is saved. Use it for a dose outside an attack report, or linked to an attack with episode_ref. Times: ${TIME}`,
-    {
-      medication_ref: text('The ref of the medication from get_cabinet or get_episodes.'),
-      taken_at: text('When they took it.', 'date-time'),
-      episode_ref: text('The ref of the attack it was taken for, if any.'),
-    },
-    ['medication_ref', 'taken_at'],
-  ),
-  tool(
-    'propose_checkin',
-    'Makes a draft daily check-in the person confirms in the app; nothing is saved. local_date is one of the last 7 days. Include only what the person said.',
-    {
-      local_date: text('The day it describes, YYYY-MM-DD.', 'date'),
-      sleep_band: choice(SLEEP_BANDS, 'Hours slept: under 5, 5–6, 6–7, 7–8 or over 8.'),
-      sleep_quality: choice(SLEEP_QUALITIES, 'How well they slept.'),
-      stress: choice(STRESS_LEVELS, 'Their stress that day.'),
-      low_water: flag('They drank little water.'),
-      extra_caffeine: flag('They had more caffeine than usual.'),
-      alcohol: flag('They drank alcohol.'),
-      skipped_meal: flag('They skipped a meal.'),
-      screen_heavy: flag('They spent long hours at screens.'),
-    },
-    ['local_date'],
-  ),
-  tool(
-    'save_note',
-    'Saves a short note, up to 200 characters, about how the person likes things, for later conversations. Never health details. They can see and delete every note; there are at most 20.',
-    { text: text('The note, in the person’s language.') },
-    ['text'],
-  ),
-  tool('forget_note', 'Deletes one of the person’s notes.', { note_ref: text('The ref of the note from the notes block or save_note.') }, ['note_ref']),
-]);
+    ),
+    tool(
+      'propose_dose',
+      `Makes a draft dose the person confirms in the app; nothing is saved. Use it for a dose outside an attack report, or linked to an attack with episode_ref. Times: ${TIME}`,
+      {
+        medication_ref: text('The ref of the medication from get_cabinet or get_episodes.'),
+        taken_at: text('When they took it.', 'date-time'),
+        episode_ref: text('The ref of the attack it was taken for, if any.'),
+      },
+      ['medication_ref', 'taken_at'],
+    ),
+    tool(
+      'propose_checkin',
+      'Makes a draft daily check-in the person confirms in the app; nothing is saved. local_date is one of the last 7 days. Include only what the person said.',
+      {
+        local_date: text('The day it describes, YYYY-MM-DD.', 'date'),
+        sleep_band: choice(SLEEP_BANDS, 'Hours slept: under 5, 5–6, 6–7, 7–8 or over 8.'),
+        sleep_quality: choice(SLEEP_QUALITIES, 'How well they slept.'),
+        stress: choice(STRESS_LEVELS, 'Their stress that day.'),
+        low_water: flag('They drank little water.'),
+        extra_caffeine: flag('They had more caffeine than usual.'),
+        alcohol: flag('They drank alcohol.'),
+        skipped_meal: flag('They skipped a meal.'),
+        screen_heavy: flag('They spent long hours at screens.'),
+      },
+      ['local_date'],
+    ),
+    tool(
+      'save_note',
+      'Saves a short note, up to 200 characters, about how the person likes things, for later conversations. Never health details. They can see and delete every note; there are at most 20.',
+      { text: text('The note, in the person’s language.') },
+      ['text'],
+    ),
+    tool('forget_note', 'Deletes one of the person’s notes.', { note_ref: text('The ref of the note from the notes block or save_note.') }, ['note_ref']),
+  ]);
+}
 
 // --- Running them -------------------------------------------------------------------------------
 

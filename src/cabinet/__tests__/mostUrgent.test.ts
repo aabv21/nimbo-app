@@ -1,12 +1,9 @@
-import { hasModules, overuseStatus, packFor } from '../../condition';
+import { overuseStatus } from '../../condition';
 import type { MedicationClass } from '../../condition';
+import { migraine as pack } from '../../test/conditionFixture';
 import { mostUrgent } from '../OveruseNotice';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
-
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'overuse', 'cabinet')) throw new Error('migraine declares the overuse guard');
-const pack = migraine;
 
 function days(count: number, from = 1): string[] {
   return Array.from({ length: count }, (_, index) => `2026-11-${String(from + index).padStart(2, '0')}`);

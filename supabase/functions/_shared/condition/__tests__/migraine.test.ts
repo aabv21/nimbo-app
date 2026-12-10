@@ -1,8 +1,6 @@
-import { catalogKeys, hasModules, packFor } from '../index.ts';
+import { catalogKeys, packFor, requireModules } from '../index.ts';
 
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'episodes', 'overuse', 'checkin', 'insights')) throw new Error('migraine declares the modules this test reads');
-const pack = migraine;
+const pack = requireModules(packFor('migraine'), 'episodes', 'overuse', 'checkin', 'insights');
 
 test('catalogs hold exactly these keys', () => {
   expect(catalogKeys(pack.modules.episodes, 'painAreas')).toEqual([

@@ -1,7 +1,6 @@
 // The six signal rules and the push decision: pure and synchronous, so the phone, the companion and the hourly
 // monitor compute the same rows and the caller owns every read (docs/architecture.md#signals-and-the-monitor).
-import { doseDaysForMonth, localDateIn } from './condition/doseDays.ts';
-import { overuseStatus } from './condition/overuse.ts';
+import { doseDaysForMonth, localDateIn, overuseStatus } from './condition/index.ts';
 import type { MedicationClass, SignalKind, SignalsPack, SleepBand } from './condition/types.ts';
 import { isRecord } from './guards.ts';
 import { addDays, daysBetween, recordDayOf } from './localDays.ts';

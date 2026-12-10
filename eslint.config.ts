@@ -42,8 +42,9 @@ export default defineConfig(
     },
   },
   {
-    // The provider reads a pack's modules by a module name from a fixed union.
-    files: ['src/condition/ConditionProvider.tsx'],
+    // The provider reads a pack's modules, and the manifest and its test read its rows, by a module name or a row's part
+    // from a fixed union.
+    files: ['src/condition/ConditionProvider.tsx', 'src/condition/modules.ts', 'src/condition/__tests__/modules.test.ts'],
     rules: { 'security/detect-object-injection': 'off' },
   },
   {
@@ -86,7 +87,7 @@ export default defineConfig(
   },
   {
     // The security, accessibility and motion scans read the repo's own files, from paths they list under src/ itself.
-    files: ['src/__tests__/{securityScan,a11yScan,motionScan}.test.ts'],
+    files: ['src/__tests__/{securityScan,a11yScan,motionScan,conditionScan}.test.ts'],
     rules: { 'security/detect-non-literal-fs-filename': 'off' },
   },
   {
@@ -120,7 +121,7 @@ export default defineConfig(
       'src/ui/__tests__/ThemeProvider.test.tsx',
       'src/__tests__/{boundary,ai-consent,consent-gate,smoke,profile}.test.tsx',
       'src/__tests__/{cabinet,crisis,checkin,history,episode,onboarding,today,today-stagger,sign-out,companion,memory}.test.tsx',
-      'src/__tests__/{export,delete-account}.test.tsx',
+      'src/__tests__/{export,delete-account,condition-fixture}.test.tsx',
       'src/account/__tests__/*.test.{ts,tsx}',
       'src/cabinet/__tests__/*.test.{ts,tsx}',
       'src/checkin/__tests__/*.test.{ts,tsx}',

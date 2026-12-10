@@ -1,7 +1,7 @@
 // The hourly monitor, called by the pg_cron job through pg_net with the Vault secret (docs/api.md#monitor): reads
 // Expo's receipts, then computes, stores and maybe pushes every target's signals. Logs carry only outcome words and counts.
 
-import { hasModules, localDateIn, packFor } from '../_shared/condition/index.ts';
+import { type ConditionPack, conditionInView, hasModules, localDateIn, MODULE_NEEDS, packsWith, type SignalsPack } from '../_shared/condition/index.ts';
 import type { MonitorSecretEnv, PushEnv, SupabaseEnv, WeatherEnv } from '../_shared/env.ts';
 import { isRecord, UUID } from '../_shared/guards.ts';
 import { fetchWithDeadline, reply, secretMatches } from '../_shared/http.ts';
@@ -43,7 +43,13 @@ export const MIN_MONITOR_SECRET_LENGTH = 32;
 export const WEATHER_CONCURRENCY = 4;
 
 export type MonitorEnv = SupabaseEnv & WeatherEnv & PushEnv & MonitorSecretEnv;
-export type MonitorDeps = { env: MonitorEnv; fetch: typeof fetch; now?: () => number };
+export type MonitorDeps = {
+  env: MonitorEnv;
+  fetch: typeof fetch;
+  now?: () => number;
+  /** Each user's condition; `conditionInView` unless a test puts another in view. */
+  resolvePack?: (userId: string) => ConditionPack;
+};
 
 type Target = {
   user_id: string;
@@ -76,9 +82,14 @@ type Claimed = { signal_id: string; token: string; language: string | null };
 const PAGE = 1000;
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin')) throw new Error('the monitor reads the signal rules');
-const pack = migraine;
+/** What `computeSignals` reads (`MODULE_NEEDS`): a condition without one of them gets no signal and no push. */
+const SIGNAL_MODULES = ['signals', ...MODULE_NEEDS.signals] as const;
+
+/** The forecast pool's oldest usable forecast: the largest age any condition with signals allows; null with none. */
+function forecastMaxAgeHours(): number | null {
+  const ages = packsWith(...SIGNAL_MODULES).map((pack) => pack.modules.signals.pressure.maxForecastAgeHours);
+  return ages.length === 0 ? null : Math.max(...ages);
+}
 
 const isNumberOrNull = (value: unknown): value is number | null => value === null || (typeof value === 'number' && Number.isFinite(value));
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -228,11 +239,12 @@ type Run = {
   deps: MonitorDeps;
   clock: () => number;
   start: number;
-  forecasts: ReturnType<typeof forecastPool>;
+  /** Null when no condition declares signals. */
+  forecasts: ReturnType<typeof forecastPool> | null;
   counts: Counts;
 };
 
-async function evaluate(target: Target, run: Run): Promise<void> {
+async function evaluate(target: Target, pack: SignalsPack, run: Run): Promise<void> {
   const { deps, clock, counts } = run;
   const now = new Date(clock());
   const timeZone = target.timezone;
@@ -249,7 +261,7 @@ async function evaluate(target: Target, run: Run): Promise<void> {
     pressure: null,
   };
   const pressure =
-    cell !== null && weatherApplies(user, now, pack)
+    cell !== null && run.forecasts !== null && weatherApplies(user, now, pack)
       ? await untilDeadline(run.forecasts.get(cell, true), run.start + FORECAST_WAIT_END_MS - clock(), null)
       : null;
 
@@ -341,24 +353,37 @@ export async function handleMonitor(request: Request, deps: MonitorDeps): Promis
     if (url.startsWith(`${deps.env.openMeteoUrl}/`)) counts.weather_fetches += 1;
     return deps.fetch(input, init);
   };
-  const maxAgeHours = pack.modules.signals.pressure.maxForecastAgeHours;
-  const forecasts = forecastPool((cell) => pressureFor(cell, maxAgeHours, { env: deps.env, fetch: weatherFetch, now: clock }));
+  const maxAgeHours = forecastMaxAgeHours();
+  const forecasts = maxAgeHours === null ? null : forecastPool((cell) => pressureFor(cell, maxAgeHours, { env: deps.env, fetch: weatherFetch, now: clock }));
   const run: Run = { deps, clock, start, forecasts, counts };
+
+  // Each user's condition, resolved once for the prefetch and the visit. One that cannot be resolved is null: that user
+  // counts as failed and is never served as another condition.
+  const resolvePack = deps.resolvePack ?? conditionInView;
+  const conditionOf = (target: Target): ConditionPack | null => {
+    try {
+      return resolvePack(target.user_id);
+    } catch {
+      return null;
+    }
+  };
 
   // `monitor_targets` is in user id order: starting one place further each hour keeps a budget cut from always
   // falling on the same users.
   // NOTE: one place an hour, so with n targets and a cut after k a user can wait n − k hours; upgrade: start after the last run's last evaluated user, once `skipped` is non-zero.
   const offset = targets.length === 0 ? 0 : Math.floor(start / HOUR_MS) % targets.length;
-  const visits = [...targets.slice(offset), ...targets.slice(0, offset)];
+  const visits = [...targets.slice(offset), ...targets.slice(0, offset)].map((target) => ({ target, pack: conditionOf(target) }));
 
   // The users who chose weather need their cell whatever their records say, so those lookups start now, in visit order.
   // NOTE: users a budget cut later skips are prefetched too (their forecasts are cached for the next run, at most one fetch a cell); upgrade: prefetch only the visits that fit, once `skipped` shows up.
-  for (const target of visits) {
+  for (const { target, pack } of visits) {
     const cell = cellOf(target);
-    if (cell !== null && target.known_triggers.includes('weather')) void forecasts.get(cell);
+    if (forecasts !== null && cell !== null && pack !== null && hasModules(pack, ...SIGNAL_MODULES) && target.known_triggers.includes('weather')) {
+      void forecasts.get(cell);
+    }
   }
 
-  for (const [index, target] of visits.entries()) {
+  for (const [index, { target, pack }] of visits.entries()) {
     if (clock() - start >= MONITOR_START_CUTOFF_MS) {
       counts.skipped += visits.length - index;
       break;
@@ -368,8 +393,15 @@ export async function handleMonitor(request: Request, deps: MonitorDeps): Promis
       counts.skipped += 1;
       continue;
     }
+    if (pack === null) {
+      counts.failed += 1;
+      continue;
+    }
+    // A condition without signals has nothing to compute, store or push. It counts only in `targets`: `skipped` is
+    // work a later run picks up, and a user here never has any.
+    if (!hasModules(pack, ...SIGNAL_MODULES)) continue;
     try {
-      await evaluate(target, run);
+      await evaluate(target, pack, run);
       counts.evaluated += 1;
     } catch {
       counts.failed += 1;

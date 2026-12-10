@@ -1,6 +1,7 @@
 // The mock Messages API's replies, its 2026-10-21 validation and what it records; it needs no local stack, only its own port.
 
 import { buildCompanionRequest, type PromptContext } from '../supabase/functions/_shared/companion/prompt.ts';
+import { MODULE_NEEDS, packFor, requireModules } from '../supabase/functions/_shared/condition/index.ts';
 import { companionCheckinReply, type MockAnthropic, startMockAnthropic } from './mockAnthropic';
 
 const url = 'http://127.0.0.1:54519/v1/messages';
@@ -61,7 +62,8 @@ test('a reply function answers from each call body', async () => {
 });
 
 test('the companion-checkin scenario proposes a check-in on the request day, then answers once the result is back', () => {
-  const context: PromptContext = { locale: 'en', mode: 'chat', now: Date.parse('2026-11-27T17:00:00.000Z'), timeZone: 'America/Bogota', localDate: '2026-11-27', notes: [], openEpisodeRef: null };
+  const pack = requireModules(packFor('migraine'), ...MODULE_NEEDS.companion, 'companion');
+  const context: PromptContext = { pack, locale: 'en', mode: 'chat', now: Date.parse('2026-11-27T17:00:00.000Z'), timeZone: 'America/Bogota', localDate: '2026-11-27', notes: [], openEpisodeRef: null };
   const first = [{ role: 'user', content: 'slept 5 hours, very stressed' }];
   const round = companionCheckinReply(buildCompanionRequest(context, first, { final: false }));
   expect(round).toMatchObject({

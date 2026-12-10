@@ -1,7 +1,7 @@
 /** @jest-environment node */
 // The ten tools over a fake PostgREST: what each reads, what it hands the model (refs, never ids), the
 // overuse as Today counts it, and the checks a proposal must pass before it becomes a draft.
-import { doseDaysForMonth, hasModules, MAX_AHEAD_MS, overuseStatus, packFor } from '../../condition/index.ts';
+import { doseDaysForMonth, MAX_AHEAD_MS, overuseStatus, packFor, requireModules } from '../../condition/index.ts';
 import { json } from '../../__tests__/fakeFetch.ts';
 import type { SupabaseEnv } from '../../env.ts';
 import type { RecordEpisode, RecordInputs } from '../../records.ts';
@@ -10,9 +10,7 @@ import { createRefs } from '../refs.ts';
 import { runTool, type ToolEnv, type ToolOutcome } from '../tools.ts';
 import { fakePostgrest, type Row, SUPABASE_URL, type Tables, USER_AUTH } from './fakePostgrest.ts';
 
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin', 'companion')) throw new Error('migraine declares every module');
-const pack = migraine;
+const pack = requireModules(packFor('migraine'), 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin', 'companion');
 const TZ = 'America/Bogota';
 // 12:00 in Bogotá on Friday 27 November 2026.
 const NOW = Date.parse('2026-11-27T17:00:00.000Z');

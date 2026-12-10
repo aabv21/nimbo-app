@@ -3,7 +3,7 @@
 
 import { pathToFileURL } from 'node:url';
 
-import { catalogKeys, hasModules, packFor } from '../supabase/functions/_shared/condition/index.ts';
+import { catalogKeys, packFor, requireModules } from '../supabase/functions/_shared/condition/index.ts';
 import type { CatalogName, EpisodeSettings } from '../supabase/functions/_shared/condition/index.ts';
 
 const CATALOGS: readonly CatalogName[] = ['painAreas', 'symptoms', 'triggers', 'reliefs'];
@@ -30,7 +30,6 @@ export function catalogKeysSql(settings: EpisodeSettings): string {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const migraine = packFor('migraine');
-  if (!hasModules(migraine, 'episodes')) throw new Error('migraine declares no episode catalogs');
+  const migraine = requireModules(packFor('migraine'), 'episodes');
   console.log(catalogKeysSql(migraine.modules.episodes));
 }

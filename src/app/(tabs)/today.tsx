@@ -11,6 +11,7 @@ import { aiActive, needsAiReconsent } from '../../account/consent';
 import { useAuth } from '../../auth/AuthProvider';
 import { CheckinCard } from '../../checkin/CheckinCard';
 import { isCheckinDone, useCheckin, useCheckinDates } from '../../checkin/checkinStore';
+import { useCondition, useModule } from '../../condition/ConditionProvider';
 import { useMinuteClock } from '../../crisis/useMinuteClock';
 import { startEpisode, useEpisodes, useOpenEpisode } from '../../episodes/episodeStore';
 import { useI18n } from '../../i18n';
@@ -54,6 +55,11 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const { profile } = useAuth();
+  const pack = useCondition();
+  // The status line, the attack's start, its cards and the companion note: without the episodes module, none of them.
+  const episodeSettings = useModule('episodes');
+  // Without the companion module there is no AI to reply to, open a debrief in, or turn on.
+  const companion = useModule('companion') !== null;
   const tabInset = useTabBarInset();
   const insets = useSafeAreaInsets();
   const motion = useMotion();
@@ -74,7 +80,7 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
   const anyCheckin = useCheckinDates(userId, EVER[0], EVER[1]).size > 0;
   const month = useMedicationMonth(userId, now, deviceTimeZone());
   const signals = useTodaySignals(userId, now, profile?.timezone ?? null);
-  const aiOn = aiActive(profile);
+  const aiOn = companion && aiActive(profile);
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
   const checkinRef = useRef<ComponentRef<typeof Text>>(null);
   const checkinY = useRef(0);
@@ -86,7 +92,7 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
         ? { kind: 'first' }
         : { kind: 'none', lastEnd: lastEnd(episodes) };
 
-  const note = companionNote({ openEpisode: open !== null, rows: signals.rows, hasRecords: status.kind !== 'first' });
+  const note = episodeSettings === null ? null : companionNote({ openEpisode: open !== null, rows: signals.rows, hasRecords: status.kind !== 'first' });
 
   const onSignalAction = (signal: Signal, kind: SignalActionKind): void => {
     if (kind === 'checkin') {
@@ -117,7 +123,7 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
     });
   };
 
-  const order = todaySections({ priority: profile?.priority ?? null, overuseLevel: month.level, checkinDone: isCheckinDone(checkin) });
+  const order = todaySections({ priority: profile?.priority ?? null, overuseLevel: month.level, checkinDone: isCheckinDone(checkin), pack });
   const renderSection = (section: TodaySection): React.JSX.Element => {
     switch (section) {
       case 'signals':
@@ -138,7 +144,7 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
   };
 
   const dock =
-    open === null ? (
+    episodeSettings === null ? null : open === null ? (
       <Button
         testID="today-start-attack"
         label={t('today.start')}
@@ -164,10 +170,12 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
     <DockedScreen above={tabInset} dock={dock} scrollRef={scrollRef}>
       <View style={styles.head}>
         <Text style={[styles.small, { color: color.textMuted }]}>{date}</Text>
-        <StatusLine status={status} now={now} />
+        {episodeSettings === null ? null : <StatusLine status={status} now={now} />}
       </View>
       <SyncNotice />
-      {open === null ? null : <OverQuestion key={open.id} userId={userId} episode={open} now={now} />}
+      {open === null || episodeSettings === null ? null : (
+        <OverQuestion key={open.id} userId={userId} episode={open} now={now} settings={episodeSettings} />
+      )}
       {note === null ? null : (
         <CompanionNoteCard
           state={note}
@@ -184,7 +192,7 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
           }
         />
       )}
-      {profile !== null && !aiOn ? (
+      {companion && profile !== null && !aiOn ? (
         <View style={[styles.card, styles.aiOff, { backgroundColor: color.surface, borderColor: color.border }]}>
           {/* On but awaiting an answer to a newer text: paused, with the way to answer it. */}
           {needsAiReconsent(profile) ? (
@@ -206,7 +214,7 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
           )}
         </View>
       ) : null}
-      {open === null ? null : <AttackCard userId={userId} episode={open} />}
+      {open === null || episodeSettings === null ? null : <AttackCard userId={userId} episode={open} />}
       {/* A new order snaps into place: no layout animation. */}
       {order.map((section) => (
         <View

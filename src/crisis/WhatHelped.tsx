@@ -9,8 +9,7 @@ import { useDoses } from '../cabinet/doseStore';
 import { useMedications } from '../cabinet/medicationStore';
 import type { Medication } from '../cabinet/medicationStore';
 import { crisisPlan } from '../condition';
-import type { PlanEntry } from '../condition';
-import { useModule } from '../condition/ConditionProvider';
+import type { EpisodeSettings, PlanEntry } from '../condition';
 import { updateEpisode, useEpisode, useEpisodes } from '../episodes/episodeStore';
 import { catalogLabelKey } from '../history/labels';
 import { useI18n } from '../i18n';
@@ -45,12 +44,11 @@ function DoingChip({ label, checked, onPress }: { label: string; checked: boolea
   );
 }
 
-export function WhatHelped({ episodeId }: { episodeId: string }): React.JSX.Element | null {
+export function WhatHelped({ episodeId, settings }: { episodeId: string; settings: EpisodeSettings }): React.JSX.Element | null {
   const { t } = useI18n();
   const { color } = useTheme();
   const { userId } = useAuth();
   const user = userId ?? '';
-  const settings = useModule('episodes');
   const episodes = useEpisodes(user);
   const episode = useEpisode(user, episodeId);
   const doses = useDoses(user);
@@ -72,7 +70,7 @@ export function WhatHelped({ episodeId }: { episodeId: string }): React.JSX.Elem
       .slice(0, PLAN_ROWS);
   }, [episodes, doses, medications, t, settings]);
 
-  if (rows.length === 0 || episode === null || settings === null) return null;
+  if (rows.length === 0 || episode === null) return null;
 
   // Code, not the model, writes this: a tap on the user's own record, so a press never throws past here.
   const toggleRelief = (key: string): void => {

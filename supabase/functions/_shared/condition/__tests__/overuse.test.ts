@@ -1,11 +1,9 @@
 /** @jest-environment node */
-import { hasModules, packFor } from '../index.ts';
+import { packFor, requireModules } from '../index.ts';
 import { overuseStatus } from '../overuse.ts';
 import type { OveruseEntry } from '../overuse.ts';
 
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'overuse', 'cabinet')) throw new Error('migraine declares the overuse guard');
-const pack = migraine;
+const pack = requireModules(packFor('migraine'), 'overuse', 'cabinet');
 
 function days(count: number, month = '2026-11', from = 1): string[] {
   return Array.from({ length: count }, (_, index) => `${month}-${String(from + index).padStart(2, '0')}`);

@@ -5,14 +5,10 @@ import { createClient } from '@supabase/supabase-js';
 
 import type { Client } from '../../auth/emailAuth';
 import { setCurrentUserId } from '../../auth/currentUser';
-import { hasModules, packFor } from '../../condition';
 import type { Database } from '../../lib/database.types';
 import { kvGet, kvRemove } from '../../lib/kv';
+import { migraine as pack } from '../../test/conditionFixture';
 import { fetchTodayPressure, freshPressure, readCachedPressure, removeCachedSignals } from '../signalRepository';
-
-const migraine = packFor('migraine');
-if (!hasModules(migraine, 'signals', 'insights', 'episodes', 'cabinet', 'overuse', 'checkin')) throw new Error('migraine declares the signals');
-const pack = migraine;
 
 const NOW = new Date('2026-11-27T17:00:00Z');
 const ROW = {

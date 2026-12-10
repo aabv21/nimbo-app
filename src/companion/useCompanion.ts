@@ -7,8 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { currentUserId } from '../auth/currentUser';
 import { localDateIn } from '../condition';
-import type { ConditionPack } from '../condition';
-import { useCondition, useModule } from '../condition/ConditionProvider';
+import type { ConditionPack, EpisodeSettings } from '../condition';
+import { useCondition } from '../condition/ConditionProvider';
 import { useI18n } from '../i18n';
 import { kvGet, kvSet } from '../lib/kv';
 import { deviceTimeZone } from '../lib/localDate';
@@ -100,14 +100,14 @@ export function replaceDraft(userId: string, messageId: number, draft: Draft): v
   });
 }
 
-export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): Companion {
+/** `settings`: the condition's episodes module, from the screen that opened the chat; Confirm writes drafts with it. */
+export function useCompanion(mode: Mode, settings: EpisodeSettings, options: { episodeId?: string } = {}): Companion {
   const { userId, refreshProfile } = useAuth();
   const { locale } = useI18n();
   const user = userId ?? '';
   const messages = useChat(user);
   const check = useRedFlagCheck();
   const pack = useCondition();
-  const settings = useModule('episodes');
   const network = Network.useNetworkState();
   const [typing, setTyping] = useState(false);
   const [down, setDown] = useState(false);
@@ -234,8 +234,6 @@ export function useCompanion(mode: Mode, options: { episodeId?: string } = {}): 
 
   const confirm = useCallback(
     (messageId: number, draftRef: string): 'ok' | 'invalid' => {
-      // The companion needs every module, so a condition without `episodes` has no drafts to confirm.
-      if (settings === null) return 'invalid';
       try {
         // The stamp and the records in one transaction: a kill or a RangeError leaves neither without the other.
         localDb().withTransactionSync(() => {

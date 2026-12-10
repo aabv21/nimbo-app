@@ -44,6 +44,7 @@ export {
   missingDependencies,
   packFor,
   packsWith,
+  requireModules,
   UnknownConditionError,
 } from './registry.ts';
 

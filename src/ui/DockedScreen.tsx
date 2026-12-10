@@ -10,7 +10,7 @@ import { useTheme } from './themeContext';
 
 interface DockedScreenProps {
   children: ReactNode;
-  /** The actions held at the bottom, outside the scroll, so they stay in the thumb zone at every text size. */
+  /** The actions held at the bottom, outside the scroll, so they stay in the thumb zone at every text size. Null leaves no dock area. */
   dock: ReactNode;
   /** How far above the screen's bottom edge the dock sits (the tab bar's room); omitted, it sits on the safe area. */
   above?: number;
@@ -23,27 +23,30 @@ export function DockedScreen({ children, dock, above, scrollRef }: DockedScreenP
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
   const bottom = above ?? 0;
+  const docked = dock !== null;
 
   return (
     <View style={styles.root}>
-      <Screen bottomInset={bottom + height} {...(scrollRef === undefined ? {} : { scrollRef })}>{children}</Screen>
-      <View
-        onLayout={(event) => {
-          setHeight(event.nativeEvent.layout.height);
-        }}
-        style={[
-          styles.dock,
-          {
-            bottom,
-            paddingBottom: above === undefined ? Math.max(insets.bottom, space[3]) : space[2],
-            paddingLeft: insets.left + space[3],
-            paddingRight: insets.right + space[3],
-            backgroundColor: color.bg,
-          },
-        ]}
-      >
-        {dock}
-      </View>
+      <Screen bottomInset={bottom + (docked ? height : 0)} {...(scrollRef === undefined ? {} : { scrollRef })}>{children}</Screen>
+      {docked ? (
+        <View
+          onLayout={(event) => {
+            setHeight(event.nativeEvent.layout.height);
+          }}
+          style={[
+            styles.dock,
+            {
+              bottom,
+              paddingBottom: above === undefined ? Math.max(insets.bottom, space[3]) : space[2],
+              paddingLeft: insets.left + space[3],
+              paddingRight: insets.right + space[3],
+              backgroundColor: color.bg,
+            },
+          ]}
+        >
+          {dock}
+        </View>
+      ) : null}
     </View>
   );
 }

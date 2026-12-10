@@ -9,11 +9,13 @@ import { logDose } from '../cabinet/doseStore';
 import { saveMedication } from '../cabinet/medicationStore';
 import { askNotificationPermission } from '../cabinet/reminders';
 import type { MedicationInput } from '../cabinet/medicationStore';
+import { ConditionProvider } from '../condition/ConditionProvider';
 import { translate } from '../i18n';
 import type { MessageKey, Params } from '../i18n';
 import { localDb } from '../lib/local/db';
 import { listOutbox } from '../lib/outbox/outbox';
 import { resetAuth } from '../test/authMock';
+import { episodesAndCabinet } from '../test/conditionFixture';
 import { clearLocalDb } from '../test/localDbTest';
 
 jest.mock('expo-sqlite', () => require('../test/sqliteNode'));
@@ -142,6 +144,23 @@ describe('the list', () => {
     await render(<Cabinet />);
     const left = daysLeftInMonth(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
     expect(screen.getByText(translate('en', left === 1 ? 'overuse.warn.body.one' : 'overuse.warn.body.other', { left }))).toBeTruthy();
+  });
+
+  test('under a condition without the overuse guard, the medications are listed with no day count or notice', async () => {
+    saveMedication('user-1', TRIPTAN_ID, TRIPTAN);
+    logTriptanDays(10);
+    await render(
+      <ConditionProvider pack={episodesAndCabinet}>
+        <Cabinet />
+      </ConditionProvider>,
+    );
+
+    expect(screen.getByText(t('cabinet.kind.acute'))).toBeTruthy();
+    expect(screen.getByText('Sumatriptan')).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('cabinet.add') })).toBeTruthy();
+    expect(screen.queryByText(t('today.med.days', { used: 10, limit: 10 }))).toBeNull();
+    expect(screen.queryByText(t('overuse.limit.title', { used: 10, limit: 10 }))).toBeNull();
+    expect(screen.queryByText(t('cabinet.limits.source'))).toBeNull();
   });
 
   test('another user’s medications are not listed', async () => {
