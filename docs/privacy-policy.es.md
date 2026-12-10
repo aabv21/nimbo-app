@@ -36,7 +36,7 @@ Nimbo es para personas adultas. Antes de crear una cuenta confirmas que tienes 1
 
 > **Tus registros de migraña son datos de salud, una categoría sensible de datos personales.** Eso incluye tus crisis, tus medicamentos y dosis, tus check-ins (sueño, estrés, agua, cafeína, alcohol, comidas, pantallas y período), tus desencadenantes y notas, las respuestas de la configuración inicial sobre tus desencadenantes y prioridades, las notas de Nimbo sobre ti y las señales calculadas a partir de tus registros.
 >
-> **Nimbo los guarda solo con tu consentimiento específico y expreso**, que das en la pantalla “Antes de empezar” al marcar “Acepto que Nimbo guarde mis registros de migraña, medicamentos y check-ins, que son datos de salud, en servidores en Estados Unidos, para mostrármelos y encontrar patrones.” Nimbo los usa solo para llevar tu diario, mostrártelo, calcular tus patrones y señales, avisarte del uso excesivo de medicamentos y recordarte tu medicamento preventivo.
+> **Nimbo los guarda solo con tu consentimiento específico y expreso**, que das en la pantalla “Antes de empezar” al marcar “Acepto que Nimbo guarde lo que registro sobre mi salud (episodios, medicamentos, hábitos y check-ins), que son datos de salud, en servidores en Estados Unidos, para mostrármelo y encontrar patrones.” Nimbo los usa solo para llevar tu diario, mostrártelo, calcular tus patrones y señales, avisarte del uso excesivo de medicamentos y recordarte tu medicamento preventivo.
 >
 > **El acompañante de IA es un segundo consentimiento, aparte**, en la pantalla “La IA de Nimbo y tus datos de salud”. Sin él, ninguno de tus datos va a un servicio de IA.
 >
