@@ -26,6 +26,10 @@ update a step's status and date when it changes.
   later, since a project's region cannot change and a second project would double every deploy. The health-data
   consent and the policy name the country. The terms text gained "on servers in the United States" under its
   first version, `2026-12-01`, without a new one: no hosted project or build had shown that version to anyone.
+- **The health-data consent names no condition (2026-12-10):** it says "what I record about my health (episodes,
+  medications, habits and check-ins)" instead of "my migraine records", because the app will serve more than one
+  condition. Edited under its first version, `2026-12-01`, for the same reason as above: the hosted project had no
+  account and no consent. After the first one, this edit would be a new version that everyone has to accept.
 
 ## Steps
 
