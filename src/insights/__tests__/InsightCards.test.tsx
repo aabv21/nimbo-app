@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '../../test/renderFollowed';
 import { Dimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 

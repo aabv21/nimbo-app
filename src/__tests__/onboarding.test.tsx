@@ -119,6 +119,18 @@ test('after the AI consent the user lands on the triggers step', async () => {
   await header('onb.triggers.title');
 });
 
+test.each([
+  ['triggers', 'onb.triggers.title', 2],
+  ['priority', 'onb.priority.title', 3],
+  ['medications', 'onb.meds.title', 4],
+  ['notifications', 'onb.notif.title', 5],
+  ['location', 'onb.loc.title', 6],
+] as const)('the %s step fills its bar of six, after the AI consent’s', async (step, title, now) => {
+  await renderRouter('./src/app', { initialUrl: `/welcome/${step}` });
+  await header(title);
+  expect(screen.getByRole('progressbar').props.accessibilityValue).toEqual({ min: 0, max: 6, now });
+});
+
 test('the chosen triggers are saved in the order picked', async () => {
   await renderRouter('./src/app', { initialUrl: '/' });
   await header('onb.triggers.title');

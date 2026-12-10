@@ -6,7 +6,7 @@ the red-flag paths, the companion and its guards, the overuse guard, the insight
 Today's companion note, the weather, push notifications, reminders, premium, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
 the owner's setup are drawn dashed.
 
-![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the app's ConditionProvider and monitor's per-user lookup read the condition registry, the shared code whose packFor fails on an unknown id; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
+![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the app's FollowedProvider (what the person follows) and monitor's per-user lookup read the condition registry, the shared code whose packFor fails on an unknown id; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
 
 System context: [interactive page](diagrams/system-context.html) · [source](diagrams/system-context.json)
 
@@ -58,7 +58,7 @@ or Portuguese. It is not a medical device and never diagnoses or prescribes.
 | `has_premium` | Postgres | Whether the caller has premium, from their own `entitlements` row ([Premium](#premium)). |
 | `keep_alive` | Postgres | A no-op the anon key may call. |
 | Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
-| `ConditionProvider` and the module manifest | Phone | The condition in view for every screen, and the table of the tabs, routes and Today sections each module brings (`src/condition/`). |
+| `FollowedProvider` and the module manifest | Phone | What the signed-in person follows, as one pack for every screen, and the table of the tabs, routes, Today sections and setup steps each module brings (`src/condition/`). |
 | `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
 | `push-claim`, `push-unregister` | Edge Functions | Reclaim a push token another account holds, by a code pushed to it; forget a token after a sign-out, with the device secret ([Push notifications](#push-notifications)). |
 | `export-data`, `delete-account` | Edge Functions | Answer everything the server keeps about the caller as one JSON file, read with their token (the service role only for `usage_counters` and the daily `export` unit); delete the caller's auth user, whose cascade removes every row of theirs ([`api.md`](api.md#export-data), [`database.md`](database.md#account-deletion-and-export)). |
@@ -98,13 +98,13 @@ hourly at minute 17. The columns, policies, grants and RPC contracts are in [`da
 
 ## Sign-in and the gate
 
-![Gate flow: on launch the stored session and cached profile feed nextRoute, which sends the app to the loading view (retry or sign out) when the profile is unknown, to the intro on a phone that never showed it and then to the sign-in group, to the boundary screen while the terms are unanswered or answered to an older text (three boxes, the health-data consent included; a returning user also sees an emergency call row), to the AI consent screen while it is unanswered, then through the setup steps, whose last step queues complete_onboarding in the outbox and stamps the profile on the phone, and to Today once everything is answered; on Today a newer AI text turns the AI off on the phone and registers /ai-consent until the user answers](diagrams/gate-flow.svg)
+![Gate flow: on launch the stored session and cached profile feed nextRoute, which sends the app to the loading view (retry or sign out) when the profile is unknown, to the intro on a phone that never showed it and then to the sign-in group, to the boundary screen while the terms are unanswered or answered to an older text (three boxes, the health-data consent included; a returning user also sees an emergency call row), to the AI consent screen while it is unanswered and something followed has the companion, then through the setup steps of the followed modules, whose last step queues complete_onboarding in the outbox and stamps the profile on the phone, and to Today once everything is answered; on Today a newer AI text turns the AI off on the phone and registers /ai-consent until the user answers](diagrams/gate-flow.svg)
 
 Gate flow: [interactive page](diagrams/gate-flow.html) · [source](diagrams/gate-flow.json)
 
-`nextRoute(auth, device)` in `src/auth/gate.ts` is a pure function of the auth status, the profile and
-whether this phone has shown the intro (`intro.seen` in the kv store, `src/onboarding/introSeen.ts`). It
-returns one of seven routes:
+`nextRoute(auth, device, pack)` in `src/auth/gate.ts` is a pure function of the auth status, the profile, whether this
+phone has shown the intro (`intro.seen` in the kv store, `src/onboarding/introSeen.ts`) and the pack of what the person
+follows. The first row that applies gives the route:
 
 | Account state | Route |
 |---|---|
@@ -112,16 +112,20 @@ returns one of seven routes:
 | Signed out on a phone that never showed the intro | `/intro` |
 | Signed out | `/sign-in` |
 | `adultConfirmedAt` or `boundaryAcceptedAt` is null, or `termsVersion` is null or older than `TERMS_VERSION` | `/welcome/boundary` |
-| `aiConsentAnsweredAt` is null, or before onboarding ends the AI is on and `aiConsentVersion` is null or older than `AI_CONSENT_VERSION` | `/welcome/ai-consent` |
-| `onboardingCompletedAt` is null (the setup steps) | `/welcome/triggers` |
-| Everything answered | `/today` |
+| `onboardingCompletedAt` is set | `/today` |
+| A followed condition has the companion, and `aiConsentAnsweredAt` is null, or the AI is on and `aiConsentVersion` is null or older than `AI_CONSENT_VERSION` | `/welcome/ai-consent` |
+| A followed module brings a setup step | `/welcome/<the first one>` |
+| Nothing left to ask | `/today`, where the root layout finishes onboarding |
 
-The five setup steps (triggers, priority, medications, notifications, location) are registered together
-under `/welcome/triggers`, with the cabinet form for the medications step; the last step calls
-`completeOnboarding`, which stamps the profile on the phone and queues `complete_onboarding` in the outbox, so the
-user moves to Today even offline (`app.md`, local store and outbox). A profile cached by a build from
-before the setup steps (both gates answered, no `onboardingCompletedAt`) runs them once; it never lands on
-the loading view.
+`nextRoute` takes the pack of what the person follows. The setup steps are the ones its modules bring, in the order
+`SETUP_ORDER` gives (triggers, priority, medications, notifications, location; migraine brings all five), registered
+together with the cabinet form for the medications step. The last one due calls `completeOnboarding`, which stamps the
+profile on the phone and queues `complete_onboarding` in the outbox, so the user moves to Today even offline (`app.md`,
+local store and outbox). When nothing followed brings a step, Today opens and the root layout does the same, unless
+the person follows only what this build does not know: then onboarding stays open for a build that does. The AI
+question belongs to onboarding: someone onboarded who has never answered it answers from Profile, and is never taken
+out of Today for it. A profile cached by a build from before the setup steps (both gates answered, no
+`onboardingCompletedAt`) runs them once; it never lands on the loading view.
 
 The root layout calls it and guards each screen with `Stack.Protected`. With expo-router 58 a guarded screen stays
 registered, but it renders a replace to the landing route in place of its own component, so a deep link to a screen
@@ -151,7 +155,7 @@ record an older one. The two kinds are asked again differently:
   AI off answers no new AI text: nothing is shared with the AI providers.
 
 The `companion` function answers `403 ai_off` while `ai_enabled` is off, and to every user of a condition without the
-companion ([The condition in view in the functions](#the-condition-in-view-in-the-functions)). It answers
+companion ([What is followed, in the functions](#what-is-followed-in-the-functions)). It answers
 `403 consent_required` while the stored AI consent version is behind the newest `ai` text in `consent_texts`. The app
 sends nothing to it while an AI re-consent is pending, so only an older build that never showed the newer text meets
 that answer.
@@ -166,7 +170,7 @@ Nimbo is built to serve more than one condition, though migraine is the only one
 assumes migraine: each asks which condition is in view and works from what that condition declares. This section names
 the parts, says where they live and the rules that hold them, and gives the steps to add a condition or a module.
 
-The system context diagram at the top of this page draws the condition registry between the app's `ConditionProvider`
+The system context diagram at the top of this page draws the condition registry between the app's `FollowedProvider`
 and `monitor` ([interactive page](diagrams/system-context.html) · [source](diagrams/system-context.json)). `companion`
 reads it the same way, as the diagram's card says; drawing that third line would cross the app's line to Postgres.
 
@@ -178,7 +182,7 @@ reads it the same way, as the diagram's card says; drawing that third line would
 | Pack | A condition's typed data, a `ConditionPack` (`types.ts` in the same folder): a core every condition has, plus the settings of each module the condition declares. |
 | Module | A feature a condition can declare or leave out: `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals` or `companion` (the type `ModuleName`). |
 | Shell | What every condition gets and none can switch off: sign-in, account and consent, Today and Profile, languages, themes, push delivery, sync, quotas, export, account deletion, and the safety path (red-flag matching, the urgent-care screen and the emergency call). |
-| Condition in view | The condition whose experience the app is showing, or that a function is serving for one user. |
+| Pack in view | The pack of what the person follows: a condition's own pack, or one composed from several. The app shows its screens from it, and a function serves one user from it. |
 
 ### The pack: a core and its modules
 
@@ -224,8 +228,10 @@ condition brings values of its own ([Adding a condition](#adding-a-condition) li
 |---|---|
 | `conditions` | The frozen registry, `{ migraine }`, on a null prototype, so an inherited name such as `toString` is not a condition. |
 | `packFor(id)` | The pack for an id, or a thrown `UnknownConditionError` that carries the `conditionId`. There is no default and no fallback. |
-| `CONDITION_IN_VIEW` | `'migraine'`: the condition both the phone and the functions serve until a user's own choice is read. |
-| `conditionInView(userId)` | The pack a function serves for one user; for now `packFor(CONDITION_IN_VIEW)` for everyone. |
+| `followedPack(ids)` | What a person gets for the ids in `profiles.following`: the registered pack itself for one, one composed pack for several, in the registry's order. An id this code does not know is left out; `null` when none is known, never a default. Composed packs are kept per set, so the same choice is the same object. |
+| `composePacks(packs)` | One pack with every module and every red flag of `packs`. Registered packs may not share a module or a red-flag key, and must agree on `dayStartHour` and `push`, of which the composed pack keeps the first's (`registry.test.ts`). |
+| `NOTHING_FOLLOWED` | A pack with no module and no red flag: what the phone shows with nothing it knows, so only the shell is left. |
+| `FOLLOWED_BEFORE_CHOICE` | `['migraine']`: what a profile cached before `following` existed follows. |
 | `hasModules`, `requireModules`, `packsWith` | The narrowing above; `packsWith(...names)` lists the registered packs that declare those modules. |
 | `MODULE_NEEDS`, `missingDependencies` | The module dependencies and the check over them. |
 
@@ -235,15 +241,18 @@ app imports all of it from `src/condition/`. `migraine.ts` is the one pack. `__t
 packs used only by tests and registered nowhere, `checkinOnly` and `episodesAndCabinet`
 ([The condition seam](testing.md#the-condition-seam)).
 
-An unknown condition is an error. `packFor` throws on an id the registry lacks, and nothing catches that to serve
-migraine instead: `companion` answers 503 and `monitor` counts that user as failed.
+An unknown condition is an error. `packFor` throws on an id the registry lacks, and `followedPack` gives `null` for a
+list with no id it knows; nothing turns either into migraine. `companion` answers 503, `monitor` counts that user as
+failed, and the phone shows the shell. An id from a newer app beside one this code knows costs the person nothing: it is
+left out.
 
-### The condition in view on the phone
+### What is followed, on the phone
 
-`src/condition/ConditionProvider.tsx` sits in the root layout's tree between `ThemeProvider` and `GatedStack`.
-`ConditionProvider` puts one pack in view: `packFor(CONDITION_IN_VIEW)`, unless a test passes a `pack` prop. It reads
-nothing from the profile and stores nothing. Its context's default is the same pack, so a screen that a test renders
-without the provider sees what the provider would give it. Two hooks read it:
+`FollowedProvider` (`src/condition/FollowedProvider.tsx`) sits in the root layout's tree between `ThemeProvider` and
+`GatedStack`. It reads `profile.following` and puts `followedPack` of it in view through `ConditionProvider`; signed
+out, or with nothing this build knows, it puts `NOTHING_FOLLOWED`. `ConditionProvider` (`ConditionProvider.tsx`) takes
+the pack as a prop, which is how a test puts a fixture in view. Its context has no default: a screen outside a provider
+throws instead of showing a condition nobody chose. Two hooks read it:
 
 - `useCondition()`: the pack in view.
 - `useModule(name)`: that module's settings, or `null` when the condition does not declare it. A component that gets
@@ -255,17 +264,17 @@ calls it passes the pack or the module's settings down.
 The module manifest, `MANIFEST` in `src/condition/modules.ts`, says which entry points each module brings. A route is a
 root screen's name, which is its first path segment:
 
-| Module | Tabs | Routes | Today sections |
-|---|---|---|---|
-| `episodes` | `history` | `crisis`, `episode` | none |
-| `cabinet` | none | `cabinet` | none |
-| `overuse` | none | none | `medication` |
-| `checkin` | none | `checkin` | `checkin` |
-| `insights` | none | none | none |
-| `signals` | none | none | `signals` |
-| `companion` | `companion` | `memory` | none |
+| Module | Tabs | Routes | Today sections | Setup steps |
+|---|---|---|---|---|
+| `episodes` | `history` | `crisis`, `episode` | none | `triggers`, `priority` |
+| `cabinet` | none | `cabinet` | none | `medications` |
+| `overuse` | none | none | `medication` | none |
+| `checkin` | none | `checkin` | `checkin` | none |
+| `insights` | none | none | none | none |
+| `signals` | none | none | `signals` | `notifications`, `location` |
+| `companion` | `companion` | `memory` | none | none |
 
-Three readers of the manifest decide what a condition shows, so the shell holds no `if` per module:
+Four readers of the manifest decide what a person sees, so the shell holds no `if` per module:
 
 - **Tabs.** `visibleTabs(profile, pack)` in `src/profile/tabs.ts` keeps the tabs that `tabsFor` leaves on: History needs
   `episodes`, and Companion needs `companion` as well as the AI being on. Today and Profile always show. A hidden tab has
@@ -277,6 +286,8 @@ Three readers of the manifest decide what a condition shows, so the shell holds 
   belong to no row, so no condition can switch them off. `src/__tests__/conditionScan.test.ts` fails on a
   `<Stack.Screen` registered beside the helper, and on a root route the helper does not register.
 - **Today.** `todaySections` in `src/today/todaySections.ts` lists a section only when `sectionsFor` leaves it on.
+- **Setup.** `setupSteps(pack)` keeps the steps of the modules the pack declares, in `SETUP_ORDER`. The gate opens the
+  first one, and `useSetupStep` gives each its progress, its next step and, on the last, the end of onboarding.
 
 Inside a screen, a block that belongs to a module checks that module itself. Without `episodes`, Today shows no status
 line, no Start an attack button, no attack card, no "is it over?" question and no companion note. Without `companion`,
@@ -286,29 +297,33 @@ of tomorrow's debrief and no line about logging without the AI. Without `overuse
 medications, with no day count, overuse notice or limits line. A link into a module's route from another tab (the
 Companion tab's attack button, Profile's cabinet row) asks `routeAllowed` first. A switched-off block renders nothing in
 its place; no empty state stands in for a module the condition leaves out.
-[`app.md`](app.md#condition-pack-and-the-condition-in-view-srccondition) lists each reader.
+[`app.md`](app.md#condition-pack-and-what-is-followed-srccondition) lists each reader.
 
-### The condition in view in the functions
+### What is followed, in the functions
 
-A handler resolves the pack where it starts serving a user and passes it down. `companion` and `monitor` both call
-`deps.resolvePack(userId)`, which is `conditionInView` unless a test puts another condition in view.
+A handler resolves the pack from a row it already reads, and passes it down. `companion` and `monitor` both call
+`deps.resolvePack(following)`, which is `followedPack` unless a test passes another, so resolving stays synchronous.
 
-- **`companion`** resolves once per request, right after it parses the body and before any profile read, quota unit or
-  model call. A condition that cannot be resolved answers `503 unavailable`, logged with the stage `condition` and never
-  the id. A condition without the companion, or without a module the companion needs, answers `403 ai_off`, which the
-  phone already reads as the AI being off. The tool list is built per condition id (`companionTools` in
+- **`companion`** resolves once per request, from the caller's profile, which it reads beside the newest AI text, the
+  premium read and the screening unit; nothing else is read and no model is called before it. Nothing known followed
+  answers `503 unavailable`, logged with the stage `condition` and never what is followed. Nothing followed with the
+  companion, or with a module the companion needs, answers `403 ai_off`, which the phone already reads as the AI being
+  off. The tool list is built per condition id (`companionTools` in
   `_shared/companion/tools.ts`) and reused, so migraine's cached prompt block keeps its bytes; the system prompt
   (`COMPANION_SYSTEM_PROMPT`) is still one text, written for migraine.
-- **`monitor`** resolves each user once, before the forecast lookups and the visit. A user whose condition cannot be
-  resolved counts as `failed`, and the run goes on. A user whose condition does not declare the signals and every module
+- **`monitor`** resolves each user once, from the `following` column `monitor_targets()` returns, before the forecast
+  lookups and the visit. A user with nothing known followed counts as `failed`, and the run goes on. A user whose
+  pack does not declare the signals and every module
   they read gets nothing computed, stored or pushed, and counts in `targets`, never as skipped or failed. The run-level settings come from the
   packs that declare the signals (`packsWith`): the forecast pool keeps the largest `maxForecastAgeHours` among them, and
   with none there is no pool and no forecast request.
 
 The statuses and counts are in [`api.md`](api.md#companion) and [`api.md`](api.md#monitor).
 
-Nothing reads a user's own condition yet, and there is no way to choose one. `profiles.condition` exists, accepts only
-`migraine` and stays out of the profile cache (`PROFILE_COLUMNS`).
+`profiles.following` holds what a person follows. It defaults to `{migraine}`, the database accepts only registered
+ids (`scripts/__tests__/schema-parity.test.ts` ties the list to the registry), and the client cannot write it yet: there
+is one condition, so there is nothing to choose. It travels in the profile cache (`PROFILE_COLUMNS`); a copy cached
+before it existed reads as `FOLLOWED_BEFORE_CHOICE`.
 
 ### Patterns
 
@@ -319,7 +334,7 @@ the fixture packs do.
 
 | Pattern | Where it lives | Rule |
 |---|---|---|
-| Strategy | The pack (`ConditionPack` in `types.ts`, `migraine.ts`). The condition in view picks it, and a module's settings are its parameters for one feature. | Shared code never asks "is this migraine?". It asks the pack for a module's settings and works from them. |
+| Strategy | The pack (`ConditionPack` in `types.ts`, `migraine.ts`). What the person follows picks it, and a module's settings are its parameters for one feature. | Shared code never asks "is this migraine?". It asks the pack for a module's settings and works from them. |
 | Registry | `conditions` in `registry.ts`, read through `packFor(id)`, which returns the frozen pack the registry already holds or throws `UnknownConditionError`; `MANIFEST` in `src/condition/modules.ts`. | A condition is an entry in `conditions`; a module is a row in `MANIFEST` plus the wiring [Adding a module](#adding-a-module) lists. In the app and the functions only the seam reads the registry (`conditionScan.test.ts`), and `packFor` fails closed on an unknown id. |
 | Factory | `companionTools(pack)` in `_shared/companion/tools.ts` builds a condition's tool list from its settings, once per condition id, and reuses it (`tools.condition.test.ts`). | The companion's tool list comes only from this function; `cachedBlock.test.ts` pins migraine's bytes. |
 | Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
@@ -367,22 +382,21 @@ migraine's, written for the one condition there is, and the second condition has
    `whyKey`. `src/i18n/__tests__/catalogs.test.ts` checks migraine's keys, so extend it to the new pack. Its red flags
    need keywords in all three languages, and positives of their own: the calibration fixtures in `calibration/` and
    `redFlags.test.ts` cover migraine's flags only.
-4. Its tabs, routes, Today sections and the blocks inside the screens follow from the modules it declares, and so do
-   the companion's tool list and the monitor's work. Tests put it in view with `<ConditionProvider pack={…}>` and
+4. Its tabs, routes, Today sections, setup steps and the blocks inside the screens follow from the modules it
+   declares, and so do the companion's tool list and the monitor's work. Tests put it in view with `<ConditionProvider pack={…}>` and
    `deps.resolvePack`, as the fixture packs do. `src/__tests__/conditionScan.test.ts` fails if a file outside the seam
-   reads the registry, which is how a screen or a handler would slip past the condition in view.
+   reads the registry, which is how a screen or a handler would slip past what the person follows.
 
 **What is still migraine's.** Most of these live outside the pack folder, and each has to change before a second
 condition reaches a user.
 
-- **Choosing it.** Every user is served `CONDITION_IN_VIEW`. Serving a second condition means reading the user's
-  `profiles.condition` in `conditionInView` and in `ConditionProvider`. `conditionInView` then becomes an asynchronous
-  profile read, so `deps.resolvePack` in `companion` and `monitor` returns a promise, and `companion`'s rule that the
-  condition is settled before any read has to be restated, since settling it becomes a read.
-- **The data.** `profiles.condition` and `episodes.condition` are `default 'migraine'` with a check that accepts only
-  `migraine`, and the local mirror's `episodes` table (`src/lib/local/db.ts`) has the same default. No RPC passes a
+- **Choosing it.** `profiles.following` is read everywhere, but nothing writes it: a second condition adds its id to
+  the column's check (and the parity test's expectation), grants the client the column, and adds the screen where a
+  person chooses. Composing two packs keeps the first one's `dayStartHour` and `push` limits (a `NOTE:` in
+  `composePacks`), and no two may declare the same module.
+- **The data.** `episodes.condition` is `default 'migraine'` with a check that accepts only `migraine`, and the local mirror's `episodes` table (`src/lib/local/db.ts`) has the same default. No RPC passes a
   condition (`log_episode` inserts an attack without one), so every row is stamped migraine. Any second condition needs
-  a migration that widens both checks, and the writes need to carry the condition in view. `catalog_keys(p_catalog)`,
+  a migration that widens that check, and the writes need to carry the condition. `catalog_keys(p_catalog)`,
   generated by `pnpm catalog:sql` from migraine's episode catalogs, takes no condition.
 - **The closed lists.** `RedFlagKey`, `SignalKind` and `MedicationClass` in `types.ts` are migraine's unions.
   `RED_FLAG_KEYS` in `supabase/functions/_shared/companion/contract.ts` is a hand-made copy of `RedFlagKey` outside the
@@ -400,8 +414,8 @@ condition reaches a user.
   person records about their health (episodes, medications, habits and check-ins). A condition that records anything
   else needs a new consent text version ([Consent versions](database.md#consent-versions)). The three privacy policies
   list the data migraine records, so any condition with data of its own changes them together.
-- **Onboarding.** The setup steps `welcome/triggers`, `welcome/priority` and `welcome/medications` are migraine's, shown
-  to every condition, and the AI consent step is asked whatever the condition declares.
+- **Onboarding.** Which steps are asked follows from the modules, but the words of `welcome/triggers`,
+  `welcome/priority` and `welcome/medications` speak of attacks and migraine.
 - **The scripts.** `scripts/calibrate.ts` and `scripts/catalog-sql.ts` call `packFor('migraine')`.
 
 Nothing else in the shell should have to change. If a shell file outside this list does, the shell has a leak to fix

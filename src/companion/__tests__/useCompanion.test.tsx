@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen } from '@testing-library/react-native';
+import { act, render, renderHook, screen } from '../../test/renderFollowed';
 
 import { kvRemove } from '../../lib/kv';
 import { localDb, purgeUser } from '../../lib/local/db';

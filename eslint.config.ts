@@ -34,12 +34,9 @@ export default defineConfig(
   },
   {
     // The registry indexes its null-prototype table by a condition id, and a pack's modules by a module name from a fixed
-    // union; `conditionInView` takes the user it will resolve for before it reads their choice.
+    // union.
     files: ['supabase/functions/_shared/condition/registry.ts'],
-    rules: {
-      'security/detect-object-injection': 'off',
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-    },
+    rules: { 'security/detect-object-injection': 'off' },
   },
   {
     // The provider reads a pack's modules, and the manifest and its test read its rows, by a module name or a row's part

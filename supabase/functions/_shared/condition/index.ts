@@ -36,12 +36,14 @@ export { overuseStatus } from './overuse.ts';
 export type { OveruseEntry, OveruseLevel, OveruseStatus } from './overuse.ts';
 export { matchRedFlags, matchRedFlagsAnyLocale, normalizeText } from './redFlags.ts';
 export {
-  CONDITION_IN_VIEW,
-  conditionInView,
+  composePacks,
   conditions,
+  FOLLOWED_BEFORE_CHOICE,
+  followedPack,
   hasModules,
   MODULE_NEEDS,
   missingDependencies,
+  NOTHING_FOLLOWED,
   packFor,
   packsWith,
   requireModules,

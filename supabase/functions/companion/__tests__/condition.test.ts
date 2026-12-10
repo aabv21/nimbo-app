@@ -1,10 +1,10 @@
 /** @jest-environment node */
-// `companion` per condition: one without the companion is refused before anything is read or spent, an unknown one is a
-// server error and never a migraine answer, and migraine is served as before.
+// `companion` by what the caller follows: nothing with the companion is refused before any provider hears the message,
+// nothing known is a server error and never a migraine answer, and migraine is served as before.
 import { json } from '../../_shared/__tests__/fakeFetch.ts';
 import { fakePostgrest, SUPABASE_URL } from '../../_shared/companion/__tests__/fakePostgrest.ts';
 import { companionTools } from '../../_shared/companion/tools.ts';
-import { MODULE_NEEDS, packFor, requireModules, UnknownConditionError } from '../../_shared/condition/index.ts';
+import { MODULE_NEEDS, packFor, requireModules } from '../../_shared/condition/index.ts';
 import { checkinOnly } from '../../_shared/condition/__tests__/fixtureCondition.ts';
 import { COMPANION_MODEL } from '../../_shared/models.ts';
 import { type CompanionDeps, handleCompanion } from '../handler.ts';
@@ -25,12 +25,12 @@ const SONNET = [
 ];
 
 /** The neighbouring handler tests' world, cut to one cabinet question: the calls it gets, by kind. */
-function world() {
+function world(following: readonly string[] = ['migraine']) {
   const quotaCalls: string[] = [];
   const sonnetBodies: Record<string, unknown>[] = [];
   const sonnet = [...SONNET];
   const tables = {
-    profiles: [{ user_id: USER_ID, timezone: 'America/Bogota', ai_enabled: true, ai_consent_version: '2026-12-01' }],
+    profiles: [{ user_id: USER_ID, timezone: 'America/Bogota', ai_enabled: true, ai_consent_version: '2026-12-01', following }],
     consent_texts: [{ kind: 'ai', version: '2026-12-01' }],
     episodes: [],
     medications: [
@@ -95,23 +95,30 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('a condition without the companion gets 403 ai_off and spends nothing', async () => {
-  const w = world();
-  w.deps.resolvePack = () => checkinOnly;
+/** Neither TypeSafe nor Anthropic got a request: the person's text went nowhere. */
+const providersCalled = (calls: readonly { url: URL }[]): string[] => calls.map((call) => call.url.host).filter((host) => host === 'typesafe.test' || host === 'anthropic.test');
+
+test('following nothing with the companion gets 403 ai_off and no model call', async () => {
+  const w = world([checkinOnly.id]);
+  w.deps.resolvePack = (following) => (following.includes(checkinOnly.id) ? checkinOnly : null);
   expect(await ask(w.deps)).toEqual({ status: 403, body: { error: 'ai_off' } });
-  // No profile read, no quota RPC, no model call.
-  expect(w.calls).toHaveLength(0);
+  // The screening unit is spent beside the profile read, as for any refused request.
+  expect(w.quotaCalls).toEqual(['screen']);
+  expect(providersCalled(w.calls)).toEqual([]);
 });
 
-test('an unknown condition is a server error, never a migraine answer', async () => {
-  const w = world();
-  w.deps.resolvePack = () => {
-    throw new UnknownConditionError('x');
-  };
+test.each([[['alzheimer']], [[]]])('following %j, nothing this code knows, is a server error, never a migraine answer', async (following) => {
+  const w = world(following);
   expect(await ask(w.deps)).toEqual({ status: 503, body: { error: 'unavailable' } });
-  expect(w.calls).toHaveLength(0);
-  // The outcome and the stage only: never the condition id the error carries.
+  // The screening unit is spent beside the profile read, as for any refused request.
+  expect(w.quotaCalls).toEqual(['screen']);
+  expect(providersCalled(w.calls)).toEqual([]);
+  // The outcome and the stage only: never what the person follows.
   expect(logged).toEqual([{ outcome: 'unavailable', stage: 'condition' }]);
+});
+
+test('an id from a newer app beside migraine does not cost the person the companion', async () => {
+  expect((await ask(world(['a_newer_condition', 'migraine']).deps)).status).toBe(200);
 });
 
 test('migraine is served as before', async () => {

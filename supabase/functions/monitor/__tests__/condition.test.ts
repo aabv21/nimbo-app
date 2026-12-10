@@ -1,9 +1,9 @@
 /** @jest-environment node */
-// The monitor per condition: a user whose condition declares no signals gets nothing, an unknown condition fails that
-// user alone, and a run with no condition that declares signals asks for no forecast.
+// The monitor per user's `following`: someone with nothing that declares signals gets nothing, a user with nothing known
+// fails alone, and a run with no signals to compute asks for no forecast.
 import { readCases } from '../../_shared/__tests__/cases.ts';
 import { type Call, fakeFetch, json } from '../../_shared/__tests__/fakeFetch.ts';
-import { type ConditionPack, packFor, UnknownConditionError } from '../../_shared/condition/index.ts';
+import { type ConditionPack, followedPack } from '../../_shared/condition/index.ts';
 import { checkinOnly } from '../../_shared/condition/__tests__/fixtureCondition.ts';
 import { handleMonitor, type MonitorEnv } from '../handler.ts';
 
@@ -30,7 +30,7 @@ const s01 = readCases<S01>('signals-cases.json').cases.find((entry) => entry.id.
 if (s01 === undefined) throw new Error('fixture S01 is missing');
 const S01_USER = s01.input.user;
 
-const target = (userId: string) => ({
+const target = (userId: string, following: string[]) => ({
   user_id: userId,
   timezone: 'America/Bogota',
   notify_start: '08:00:00',
@@ -41,6 +41,7 @@ const target = (userId: string) => ({
   coarse_lat: 4.6,
   coarse_lon: -74.1,
   known_triggers: ['weather'],
+  following,
 });
 const inputs = {
   timeZone: 'America/Bogota',
@@ -57,7 +58,7 @@ const forecast = { utc_offset_seconds: 0, hourly: { time: S01_USER.pressure.hour
 const bodyOf = (call: Call): Record<string, unknown> => JSON.parse(call.body ?? '{}') as Record<string, unknown>;
 
 /** The neighbouring handler tests' world, cut to two due users who both raise S01's pressure signal. */
-function world() {
+function world(following: Record<string, string[]>) {
   const { fetch, calls } = fakeFetch((call) => {
     const { host, pathname, searchParams } = call.url;
     if (host === 'meteo.test') return json(200, forecast);
@@ -68,7 +69,7 @@ function world() {
       case 'push_receipts_due':
         return json(200, []);
       case 'monitor_targets':
-        return json(200, searchParams.get('offset') === '0' ? [target(USER_A), target(USER_B)] : []);
+        return json(200, searchParams.get('offset') === '0' ? Object.entries(following).map(([userId, ids]) => target(userId, ids)) : []);
       case 'record_inputs':
         return json(200, inputs);
       case 'save_signals':
@@ -84,8 +85,11 @@ function world() {
   return { fetch, calls };
 }
 
-async function run(resolvePack: (userId: string) => ConditionPack) {
-  const { fetch, calls } = world();
+/** The registry, plus the fixture pack under its own id. */
+const resolvePack = (following: readonly string[]): ConditionPack | null => (following.includes(checkinOnly.id) ? checkinOnly : followedPack(following));
+
+async function run(a: string[], b: string[]) {
+  const { fetch, calls } = world({ [USER_A]: a, [USER_B]: b });
   const request = new Request('http://functions.test/monitor', { method: 'POST', headers: { 'x-webhook-secret': SECRET }, body: '{}' });
   const response = await handleMonitor(request, { env: ENV, fetch, now: () => NOW, resolvePack });
   return { status: response.status, body: (await response.json()) as Record<string, number>, calls };
@@ -110,7 +114,7 @@ afterEach(() => {
 });
 
 test('a user whose condition declares no signals gets no signal and no push', async () => {
-  const { status, body, calls } = await run((userId) => (userId === USER_A ? checkinOnly : packFor('migraine')));
+  const { status, body, calls } = await run([checkinOnly.id], ['migraine']);
   expect(status).toBe(200);
   // A appears in `targets` only: `skipped` stays the budget and zone count a later run picks up.
   expect(body).toEqual({ outcome: 'done', targets: 2, evaluated: 1, skipped: 0, failed: 0, signals: 1, pushed: 1, weather_fetches: 1, receipts_checked: 0, tokens_removed: 0 });
@@ -118,23 +122,25 @@ test('a user whose condition declares no signals gets no signal and no push', as
   expect(sends(calls)).toEqual([[{ to: 'ExponentPushToken[b]', title: 'You have a note from Nimbo', data: { url: '/today' }, channelId: 'signals', sound: 'default' }]]);
 });
 
-test('an unknown condition skips that user and serves the rest', async () => {
-  const { status, body, calls } = await run((userId) => {
-    if (userId === USER_A) throw new UnknownConditionError('alzheimer');
-    return packFor('migraine');
-  });
+test('a user with nothing this code knows fails alone and is never served as migraine', async () => {
+  const { status, body, calls } = await run(['alzheimer'], ['migraine']);
   expect(status).toBe(200);
   expect(body).toMatchObject({ targets: 2, evaluated: 1, skipped: 0, failed: 1, pushed: 1 });
   expect(usersOf(calls, 'record_inputs')).toEqual([USER_B]);
   expect(usersOf(calls, 'claim_signal_push')).toEqual([USER_B]);
   // The run's log line counts the failed user, with no user id and no condition id.
   expect(JSON.parse(logged.at(-1) ?? '{}')).toMatchObject({ outcome: 'done', failed: '1', evaluated: '1' });
-  for (const line of logged) expect(line).not.toMatch(/alzheimer|Unknown condition/);
+  for (const line of logged) expect(line).not.toMatch(/alzheimer/);
   for (const line of logged) expect(line).not.toMatch(UUID_ANYWHERE);
 });
 
-test('users whose conditions declare no signals fetch no weather while migraine stays registered', async () => {
-  const { body, calls } = await run(() => checkinOnly);
+test('an id from a newer app beside a known one does not cost the user their signals', async () => {
+  const { body } = await run(['a_newer_condition', 'migraine'], ['migraine']);
+  expect(body).toMatchObject({ targets: 2, evaluated: 2, failed: 0, pushed: 2 });
+});
+
+test('users with nothing that declares signals fetch no weather while migraine stays registered', async () => {
+  const { body, calls } = await run([checkinOnly.id], [checkinOnly.id]);
   expect(body).toEqual({ outcome: 'done', targets: 2, evaluated: 0, skipped: 0, failed: 0, signals: 0, pushed: 0, weather_fetches: 0, receipts_checked: 0, tokens_removed: 0 });
   expect(weatherCalls(calls)).toEqual([]);
   expect(usersOf(calls, 'record_inputs')).toEqual([]);

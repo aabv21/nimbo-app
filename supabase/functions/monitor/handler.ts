@@ -1,7 +1,7 @@
 // The hourly monitor, called by the pg_cron job through pg_net with the Vault secret (docs/api.md#monitor): reads
 // Expo's receipts, then computes, stores and maybe pushes every target's signals. Logs carry only outcome words and counts.
 
-import { type ConditionPack, conditionInView, hasModules, localDateIn, MODULE_NEEDS, packsWith, type SignalsPack } from '../_shared/condition/index.ts';
+import { type ConditionPack, followedPack, hasModules, localDateIn, MODULE_NEEDS, packsWith, type SignalsPack } from '../_shared/condition/index.ts';
 import type { MonitorSecretEnv, PushEnv, SupabaseEnv, WeatherEnv } from '../_shared/env.ts';
 import { isRecord, UUID } from '../_shared/guards.ts';
 import { fetchWithDeadline, reply, secretMatches } from '../_shared/http.ts';
@@ -47,8 +47,8 @@ export type MonitorDeps = {
   env: MonitorEnv;
   fetch: typeof fetch;
   now?: () => number;
-  /** Each user's condition; `conditionInView` unless a test puts another in view. */
-  resolvePack?: (userId: string) => ConditionPack;
+  /** The pack for what a user follows, null when none of it is known; `followedPack` unless a test says otherwise. */
+  resolvePack?: (following: readonly string[]) => ConditionPack | null;
 };
 
 type Target = {
@@ -62,6 +62,7 @@ type Target = {
   coarse_lat: number | null;
   coarse_lon: number | null;
   known_triggers: string[];
+  following: string[];
 };
 
 type Counts = {
@@ -107,7 +108,8 @@ function isTarget(row: unknown): row is Target {
     (row.language === null || typeof row.language === 'string') &&
     isNumberOrNull(row.coarse_lat) &&
     isNumberOrNull(row.coarse_lon) &&
-    isTexts(row.known_triggers)
+    isTexts(row.known_triggers) &&
+    isTexts(row.following)
   );
 }
 
@@ -357,22 +359,15 @@ export async function handleMonitor(request: Request, deps: MonitorDeps): Promis
   const forecasts = maxAgeHours === null ? null : forecastPool((cell) => pressureFor(cell, maxAgeHours, { env: deps.env, fetch: weatherFetch, now: clock }));
   const run: Run = { deps, clock, start, forecasts, counts };
 
-  // Each user's condition, resolved once for the prefetch and the visit. One that cannot be resolved is null: that user
-  // counts as failed and is never served as another condition.
-  const resolvePack = deps.resolvePack ?? conditionInView;
-  const conditionOf = (target: Target): ConditionPack | null => {
-    try {
-      return resolvePack(target.user_id);
-    } catch {
-      return null;
-    }
-  };
+  // What each user follows, resolved once for the prefetch and the visit. Null when none of it is known: that user counts
+  // as failed and is never served as another condition.
+  const resolvePack = deps.resolvePack ?? followedPack;
 
   // `monitor_targets` is in user id order: starting one place further each hour keeps a budget cut from always
   // falling on the same users.
   // NOTE: one place an hour, so with n targets and a cut after k a user can wait n − k hours; upgrade: start after the last run's last evaluated user, once `skipped` is non-zero.
   const offset = targets.length === 0 ? 0 : Math.floor(start / HOUR_MS) % targets.length;
-  const visits = [...targets.slice(offset), ...targets.slice(0, offset)].map((target) => ({ target, pack: conditionOf(target) }));
+  const visits = [...targets.slice(offset), ...targets.slice(0, offset)].map((target) => ({ target, pack: resolvePack(target.following) }));
 
   // The users who chose weather need their cell whatever their records say, so those lookups start now, in visit order.
   // NOTE: users a budget cut later skips are prefetched too (their forecasts are cached for the next run, at most one fetch a cell); upgrade: prefetch only the visits that fit, once `skipped` shows up.

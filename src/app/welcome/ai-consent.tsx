@@ -6,7 +6,9 @@ import { policyUrl } from '../../account/consent';
 import { useAuth } from '../../auth/AuthProvider';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
-import { SETUP_STEPS, StepProgress } from '../../onboarding/OnboardingStep';
+import { useCondition } from '../../condition/ConditionProvider';
+import { StepProgress } from '../../onboarding/OnboardingStep';
+import { setupTotal } from '../../onboarding/useSetupStep';
 import { setAiConsent } from '../../profile/profileRepository';
 import { Button } from '../../ui/Button';
 import { Notice } from '../../ui/Notice';
@@ -25,6 +27,7 @@ export default function AiConsent(): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const { profile, patchProfile } = useAuth();
+  const pack = useCondition();
   const [saving, setSaving] = useState<boolean | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   // Onboarded, the user came from the Companion tab's prompt (`/ai-consent`) to answer a newer text.
@@ -83,7 +86,7 @@ export default function AiConsent(): React.JSX.Element {
       }
     >
       {/* An onboarded user is here only to answer a newer text, not to start the setup steps. */}
-      <View style={styles.top}>{again ? null : <StepProgress done={1} total={SETUP_STEPS} />}</View>
+      <View style={styles.top}>{again ? null : <StepProgress done={1} total={setupTotal(pack)} />}</View>
       <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>{t('consent.title')}</Text>
       {/* A stored version means a newer text is being asked for, as on the boundary screen. */}
       {profile !== null && profile.aiConsentVersion !== null ? <Notice tone="info" announce={false} title={t('consent.updated')} /> : null}

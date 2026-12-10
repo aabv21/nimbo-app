@@ -25,6 +25,7 @@ export const READY_PROFILE: Profile = {
   knownTriggers: [],
   priority: null,
   trackPeriod: false,
+  following: ['migraine'],
 };
 
 let state: AuthContextValue;

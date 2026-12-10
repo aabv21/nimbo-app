@@ -38,8 +38,8 @@ const ROW = {
   track_period: true,
   terms_version: '2026-12-01',
   ai_consent_version: null,
+  following: ['migraine'],
   // Columns the app does not read; they must not leak into the cached profile.
-  condition: 'migraine',
   created_at: '2026-11-01T09:00:00Z',
 };
 
@@ -62,6 +62,7 @@ const PROFILE: Profile = {
   trackPeriod: true,
   termsVersion: '2026-12-01',
   aiConsentVersion: null,
+  following: ['migraine'],
 };
 
 type Outcome = { data: unknown; error: { code?: string; message: string } | null; status: number };
@@ -291,6 +292,20 @@ test('a profile cached by the previous build reads with the defaults, not as no 
   kvSet('profile.u1', JSON.stringify(wave1));
 
   expect(readCachedProfileSync('u1')).toEqual({ ...wave1, knownTriggers: [], priority: null, trackPeriod: false });
+});
+
+test('a profile cached before people could choose follows what there was', async () => {
+  const { kvSet } = await import('../../lib/kv');
+  const earlier: Record<string, unknown> = { ...PROFILE };
+  delete earlier['following'];
+  kvSet('profile.u1', JSON.stringify(earlier));
+  expect(readCachedProfileSync('u1')).toEqual({ ...PROFILE, following: ['migraine'] });
+
+  // A value that is there but is not a list is not a choice to guess at: the copy is dropped and the server's is read.
+  kvSet('profile.u1', JSON.stringify({ ...PROFILE, following: 'migraine' }));
+  expect(readCachedProfileSync('u1')).toBeNull();
+  kvSet('profile.u1', JSON.stringify({ ...PROFILE, following: [] }));
+  expect(readCachedProfileSync('u1')).toEqual({ ...PROFILE, following: [] });
 });
 
 test('a profile cached before consent versions existed reads with no version answered', async () => {

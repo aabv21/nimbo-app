@@ -121,7 +121,7 @@
       "col": 4,
       "type": "backend",
       "label": "Setup steps",
-      "sublabel": "triggers to location",
+      "sublabel": "of the followed modules",
       "width": 140
     },
     {
@@ -248,7 +248,8 @@
       "title": "Answers",
       "items": [
         "Each answer carries its text version and locale",
-        "Setup finishes offline: the stamp syncs later"
+        "Setup finishes offline: the stamp syncs later",
+        "No companion followed: no AI question"
       ]
     },
     {

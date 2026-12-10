@@ -1,23 +1,23 @@
-// The condition in view, handed down the tree: screens and hooks read the pack here and hold none of their own, so a
-// test can put another condition in view.
+// The pack in view, handed down the tree: screens and hooks read it here and hold none of their own. The app's is what
+// the person follows (`FollowedProvider.tsx`); a test passes another.
 import { createContext, useContext } from 'react';
 
-import { CONDITION_IN_VIEW, packFor } from './index';
 import type { ConditionModules, ConditionPack, ModuleName } from './index';
 
-// The context's default is the provider's own source, not a fallback: a screen rendered without the provider, as a
-// screen test does, sees the same pack the provider would give it.
-const ConditionContext = createContext<ConditionPack>(packFor(CONDITION_IN_VIEW));
+// No default: a screen outside a provider would otherwise show a condition nobody chose.
+const ConditionContext = createContext<ConditionPack | null>(null);
 
-export function ConditionProvider({ pack, children }: { pack?: ConditionPack; children: React.ReactNode }): React.JSX.Element {
-  return <ConditionContext.Provider value={pack ?? packFor(CONDITION_IN_VIEW)}>{children}</ConditionContext.Provider>;
+export function ConditionProvider({ pack, children }: { pack: ConditionPack; children: React.ReactNode }): React.JSX.Element {
+  return <ConditionContext.Provider value={pack}>{children}</ConditionContext.Provider>;
 }
 
 export function useCondition(): ConditionPack {
-  return useContext(ConditionContext);
+  const pack = useContext(ConditionContext);
+  if (pack === null) throw new Error('useCondition needs a ConditionProvider above it');
+  return pack;
 }
 
-/** That module's settings, or null when the condition in view does not declare it. */
+/** That module's settings, or null when nothing followed declares it. */
 export function useModule<K extends ModuleName>(name: K): NonNullable<ConditionModules[K]> | null {
   return useCondition().modules[name] ?? null;
 }

@@ -1,9 +1,9 @@
 // The conditions Nimbo knows. An unknown id is an error: no path falls back to a default condition.
 import { migraine } from './migraine.ts';
-import type { ConditionPack, ModuleName, PackWith } from './types.ts';
+import type { ConditionModules, ConditionPack, ModuleName, PackWith } from './types.ts';
 
-/** The condition both the phone and the functions serve until a user's own choice is read. */
-export const CONDITION_IN_VIEW = 'migraine';
+/** What a profile cached before `profiles.following` existed follows: the one condition there was. */
+export const FOLLOWED_BEFORE_CHOICE: readonly string[] = Object.freeze(['migraine']);
 
 // A null prototype, so an inherited name such as `toString` is not a condition.
 export const conditions: Readonly<Record<string, ConditionPack>> = Object.freeze(
@@ -25,9 +25,45 @@ export function packFor(id: string): ConditionPack {
   return pack;
 }
 
-/** The condition a function serves for one user. */
-export function conditionInView(_userId: string): ConditionPack {
-  return packFor(CONDITION_IN_VIEW);
+/** The pack of someone with no condition this code knows: no module and no red flag, so only the shell is left. */
+export const NOTHING_FOLLOWED: ConditionPack = Object.freeze({
+  id: 'nothing',
+  dayStartHour: 0,
+  redFlags: Object.freeze([]),
+  push: Object.freeze({ sameCauseHours: 0, perRunMax: 0 }),
+  modules: Object.freeze({}),
+});
+
+/**
+ * One pack with every module and every red flag of `packs`; registered packs share neither (`registry.test.ts`).
+ * NOTE: the day start and the push limits are the first pack's; give each module its own once a second pack needs other values.
+ */
+export function composePacks(packs: readonly ConditionPack[]): ConditionPack {
+  const [first, ...rest] = packs;
+  if (first === undefined) return NOTHING_FOLLOWED;
+  if (rest.length === 0) return first;
+  return Object.freeze({
+    ...first,
+    id: packs.map((pack) => pack.id).join('+'),
+    redFlags: Object.freeze(packs.flatMap((pack) => pack.redFlags)),
+    modules: Object.freeze(Object.assign({}, ...packs.map((pack) => pack.modules)) as ConditionModules),
+  });
+}
+
+// Kept per set, so the same choice is the same object: a hook's dependency and the companion's tool list stay stable.
+const composed = new Map<string, ConditionPack>();
+
+/**
+ * What a person gets for the ids in `profiles.following`, in the registry's order: the registered pack itself for one,
+ * a composed one for several. An id this code does not know is left out; null when none is known, never a default.
+ */
+export function followedPack(following: readonly string[]): ConditionPack | null {
+  const packs = Object.values(conditions).filter((pack) => following.includes(pack.id));
+  if (packs.length === 0) return null;
+  const key = packs.map((pack) => pack.id).join('+');
+  const pack = composed.get(key) ?? composePacks(packs);
+  composed.set(key, pack);
+  return pack;
 }
 
 export function hasModules<K extends ModuleName>(pack: ConditionPack, ...names: readonly K[]): pack is PackWith<K> {

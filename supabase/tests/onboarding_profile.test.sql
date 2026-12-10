@@ -1,10 +1,10 @@
 -- The profile changes of the tracking wave: the widened priority, track_period, the known_triggers
--- catalog check and the complete_onboarding RPC.
+-- catalog check, the complete_onboarding RPC and what a person follows.
 begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(13);
+select plan(18);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_app_meta_data, raw_user_meta_data)
 values
@@ -13,14 +13,23 @@ values
 set local role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', '11111111-1111-1111-1111-111111111111', 'role', 'authenticated')::text, true);
 
--- complete_onboarding waits for both gates.
-select throws_ok($$ select public.complete_onboarding() $$, '22023', null, 'complete_onboarding raises 22023 before any gate');
+-- A new profile follows migraine, the one condition there is.
+select is((select following from public.profiles), '{migraine}'::text[], 'a new profile follows migraine');
+
+-- complete_onboarding waits for the terms and something followed, not for the AI answer.
+select throws_ok($$ select public.complete_onboarding() $$, '22023', null, 'complete_onboarding raises 22023 before the terms');
 
 select public.accept_terms(true, true, true, '2026-12-01', 'en');
-select throws_ok($$ select public.complete_onboarding() $$, '22023', null, 'complete_onboarding raises 22023 before the AI answer');
+reset role;
+update public.profiles set following = '{}' where user_id = '11111111-1111-1111-1111-111111111111';
+set local role authenticated;
+select throws_ok($$ select public.complete_onboarding() $$, '22023', null, 'complete_onboarding raises 22023 while nothing is followed');
 
-select public.set_ai_consent(false, '2026-12-01', 'en');
-select lives_ok($$ select public.complete_onboarding() $$, 'complete_onboarding succeeds once both gates are set');
+reset role;
+update public.profiles set following = '{migraine}' where user_id = '11111111-1111-1111-1111-111111111111';
+set local role authenticated;
+select lives_ok($$ select public.complete_onboarding() $$, 'complete_onboarding succeeds with the terms and something followed, before any AI answer');
+select ok((select not ai_enabled and ai_consent_answered_at is null from public.profiles), 'without an AI answer the AI stays off');
 select ok((select onboarding_completed_at = now() from public.profiles), 'it stamps the server time');
 
 -- Without RLS here, so both statements name the user: a used local stack holds other profiles.
@@ -47,6 +56,11 @@ select is((select track_period from public.profiles), true, 'the update applied'
 
 reset role;
 select ok(not has_function_privilege('anon', 'public.complete_onboarding()', 'execute'), 'anon cannot execute complete_onboarding');
+
+-- following holds only ids the app knows, a known one at most once.
+select throws_ok($$ update public.profiles set following = '{alzheimer}' $$, '23514', null, 'an unknown condition raises 23514');
+select throws_ok($$ update public.profiles set following = '{migraine,migraine}' $$, '23514', null, 'more ids than there are conditions raises 23514');
+select lives_ok($$ update public.profiles set following = '{}' $$, 'following nothing is allowed until onboarding asks');
 
 select * from finish();
 

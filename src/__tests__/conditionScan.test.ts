@@ -27,21 +27,21 @@ const packImports = (path: string, text: string): string[] =>
     .filter((specifier) => specifier.includes('_shared/condition/') || (path.startsWith('supabase/') && !specifier.startsWith('src/')))
     .filter((specifier) => !/\/condition\/(index|types|registry)(\.ts)?$/.test(specifier));
 
-/** The files that put a condition in view: the phone's provider and its re-export, and the two handlers' `deps`. */
+/** The files that turn what a person follows into a pack: the phone's provider and its re-export, and the two handlers' `deps`. */
 const SEAM: ReadonlySet<string> = new Set([
-  'src/condition/ConditionProvider.tsx',
+  'src/condition/FollowedProvider.tsx',
   'src/condition/index.ts',
   'supabase/functions/companion/handler.ts',
   'supabase/functions/monitor/handler.ts',
 ]);
 
-/** The registry's ways to a pack. Anywhere else they would put a condition in view behind the seam's back. */
-const REGISTRY_READS = /\b(CONDITION_IN_VIEW|packFor|conditionInView|conditions|packsWith)\b/g;
+/** The registry's ways to a pack. Anywhere else they would serve a condition behind the seam's back. */
+const REGISTRY_READS = /\b(packFor|followedPack|composePacks|conditions|packsWith)\b/g;
 const registryReads = (path: string, text: string): string[] =>
   SEAM.has(path) ? [] : [...text.matchAll(REGISTRY_READS)].map((match) => `${String(lineOf(text, match.index))}: ${match[0]}`);
 
-/** Inside the seam, a lookup by a quoted id: the seam serves the condition in view, never one it names. */
-const NAMED = [/\bpackFor\(\s*['"`]/g, /\bconditions\.[a-z]/g, /\bconditions\[\s*['"`]/g];
+/** Inside the seam, a lookup by a quoted id: the seam serves what the person follows, never a condition it names. */
+const NAMED = [/\bpackFor\(\s*['"`]/g, /\bfollowedPack\(\s*\[\s*['"`]/g, /\bconditions\.[a-z]/g, /\bconditions\[\s*['"`]/g];
 const namings = (path: string, text: string): string[] =>
   SEAM.has(path) ? NAMED.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => `${String(lineOf(text, match.index))}: ${match[0]}`)) : [];
 
@@ -61,6 +61,12 @@ test('no file imports a condition pack directly', () => {
 
 test('only the seam reads the registry', () => {
   expect(hits(registryReads)).toEqual([]);
+});
+
+// What an old cached copy follows. Read anywhere else, it would turn an empty or unknown choice into migraine.
+test('only the profile cache falls back to what was followed before the choice', () => {
+  const readers = sources().filter(([, text]) => /\bFOLLOWED_BEFORE_CHOICE\b/.test(text)).map(([path]) => path);
+  expect(readers).toEqual(['src/profile/profileRepository.ts']);
 });
 
 test('the seam never asks for a condition by name', () => {
@@ -88,20 +94,22 @@ test('the scan catches a violation', () => {
   expect(packImports('supabase/functions/x/index.ts', "import { hasModules } from '../_shared/condition/index.ts';")).toEqual([]);
 
   const outside = 'src/redflags/x.ts';
-  expect(registryReads(outside, 'function f() {\n  const pack = packFor(CONDITION_IN_VIEW);\n}')).toEqual(['2: packFor', '2: CONDITION_IN_VIEW']);
+  expect(registryReads(outside, 'function f() {\n  const pack = followedPack(profile.following);\n}')).toEqual(['2: followedPack']);
   expect(registryReads(outside, 'const pack: ConditionPack = packFor(id);')).toHaveLength(1);
-  expect(registryReads(outside, 'let { modules } = conditionInView(userId);')).toHaveLength(1);
+  expect(registryReads(outside, 'let { modules } = composePacks(packs);')).toHaveLength(1);
   expect(registryReads(outside, "export const pack = requireModules(packFor(id), 'episodes');")).toHaveLength(1);
   expect(registryReads(outside, "import { conditions, packsWith } from '../condition';")).toHaveLength(2);
   expect(registryReads(outside, "const ok = preconditions.met && packForecast() && conditionsMet && useCondition() && hasModules(pack, 'episodes');")).toEqual([]);
-  expect(registryReads('src/condition/ConditionProvider.tsx', 'createContext(packFor(CONDITION_IN_VIEW));')).toEqual([]);
-  expect(registryReads('supabase/functions/monitor/handler.ts', 'const resolvePack = deps.resolvePack ?? conditionInView;')).toEqual([]);
+  expect(registryReads('src/condition/FollowedProvider.tsx', 'const pack = followedPack(profile?.following ?? []) ?? NOTHING_FOLLOWED;')).toEqual([]);
+  expect(registryReads('supabase/functions/monitor/handler.ts', 'const resolvePack = deps.resolvePack ?? followedPack;')).toEqual([]);
 
   const seam = 'supabase/functions/companion/handler.ts';
   expect(namings(seam, "const pack = packFor('migraine');")).toHaveLength(1);
   expect(namings(seam, 'const pack = packFor(`migraine`);')).toHaveLength(1);
   expect(namings(seam, 'const pack = conditions.migraine;')).toHaveLength(1);
   expect(namings(seam, "const pack = conditions['migraine'];")).toHaveLength(1);
-  expect(namings(seam, 'const pack = packFor(CONDITION_IN_VIEW);')).toEqual([]);
+  expect(namings(seam, "const pack = followedPack(['migraine']);")).toHaveLength(1);
+  expect(namings(seam, 'const pack = followedPack(profile.following ?? []);')).toEqual([]);
+  expect(namings(seam, 'const pack = followedPack([]);')).toEqual([]);
   expect(namings(seam, 'const ok = preconditions.met;')).toEqual([]);
 });

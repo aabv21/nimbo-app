@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '../test/renderFollowed';
 import { getLocales } from 'expo-localization';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';

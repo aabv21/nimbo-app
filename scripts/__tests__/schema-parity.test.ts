@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { packFor, requireModules } from '../../supabase/functions/_shared/condition/index.ts';
+import { conditions, packFor, requireModules } from '../../supabase/functions/_shared/condition/index.ts';
 import { DAILY_LIMITS } from '../../supabase/functions/_shared/quota.ts';
 import { Constants } from '../../src/lib/database.types.ts';
 
@@ -32,4 +32,16 @@ test('the signals kind check lists every signal kind the pack ranks', () => {
   const kinds = [...(checks.at(-1) ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1] ?? '');
 
   expect(sorted(kinds)).toEqual(sorted(pack.modules.signals.priority));
+});
+
+// The newest migration that sets `profiles_following_check` holds the ids a profile may follow.
+test('profiles.following accepts exactly the registered conditions, and no more ids than there are', () => {
+  const checks = readdirSync(MIGRATIONS_DIR)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .flatMap((name) => readFileSync(`${MIGRATIONS_DIR}${name}`, 'utf8').match(/profiles_following_check check \(following <@ array\[([^\]]*)\]::text\[\] and pg_catalog\.cardinality\(following\) <= (\d+)\)/g) ?? []);
+  const check = checks.at(-1) ?? '';
+  const ids = [...(check.match(/array\[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1] ?? '');
+  expect(sorted(ids)).toEqual(sorted(Object.keys(conditions)));
+  expect(Number(check.match(/<= (\d+)\)$/)?.[1])).toBe(Object.keys(conditions).length);
 });

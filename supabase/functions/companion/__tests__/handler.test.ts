@@ -135,7 +135,7 @@ function world(setup: World = {}) {
   const claudeStarts: number[] = [];
   const aborts: number[] = [];
   const sonnetQueue = [...(setup.sonnet ?? [])];
-  const profile = setup.profile === undefined ? { user_id: USER_ID, timezone: TZ, ai_enabled: true, ai_consent_version: '2026-12-01', email: EMAIL, coarse_lat: COARSE.lat, coarse_lon: COARSE.lon } : setup.profile;
+  const profile = setup.profile === undefined ? { user_id: USER_ID, timezone: TZ, ai_enabled: true, ai_consent_version: '2026-12-01', following: ['migraine'], email: EMAIL, coarse_lat: COARSE.lat, coarse_lon: COARSE.lon } : setup.profile;
   const tables = {
     profiles: profile === null ? [] : [profile],
     consent_texts: setup.consentTexts ?? [{ kind: 'terms', version: '2026-12-01' }, { kind: 'ai', version: '2026-12-01' }],
@@ -299,7 +299,7 @@ describe('refusals before any model', () => {
   });
 
   test('answers 403 consent_required with no model call when the stored AI version is older than the latest', async () => {
-    const w = world({ profile: { user_id: USER_ID, timezone: TZ, ai_enabled: true, ai_consent_version: '2026-11-01' } });
+    const w = world({ profile: { user_id: USER_ID, timezone: TZ, ai_enabled: true, ai_consent_version: '2026-11-01', following: ['migraine'] } });
     expect(await call(w, chat('hi'))).toEqual({ status: 403, body: { error: 'consent_required' } });
     expect(w.jevBodies).toHaveLength(0);
     expect(w.claudeBodies).toHaveLength(0);
@@ -308,7 +308,7 @@ describe('refusals before any model', () => {
   });
 
   test('answers 403 consent_required with no model call when the stored AI version is null with the AI on', async () => {
-    const w = world({ profile: { user_id: USER_ID, timezone: TZ, ai_enabled: true, ai_consent_version: null } });
+    const w = world({ profile: { user_id: USER_ID, timezone: TZ, ai_enabled: true, ai_consent_version: null, following: ['migraine'] } });
     expect(await call(w, chat('hi'))).toEqual({ status: 403, body: { error: 'consent_required' } });
     expect(w.jevBodies).toHaveLength(0);
     expect(w.claudeBodies).toHaveLength(0);
@@ -321,7 +321,7 @@ describe('refusals before any model', () => {
   });
 
   test('ai_off still wins for a user with the AI off', async () => {
-    const w = world({ profile: { user_id: USER_ID, timezone: TZ, ai_enabled: false, ai_consent_version: '2026-11-01' } });
+    const w = world({ profile: { user_id: USER_ID, timezone: TZ, ai_enabled: false, ai_consent_version: '2026-11-01', following: ['migraine'] } });
     expect(await call(w, chat('hi'))).toEqual({ status: 403, body: { error: 'ai_off' } });
     expect(w.claudeBodies).toHaveLength(0);
   });
@@ -335,7 +335,7 @@ describe('refusals before any model', () => {
   });
 
   test('a newer stored version passes', async () => {
-    const w = world({ profile: { user_id: USER_ID, timezone: TZ, ai_enabled: true, ai_consent_version: '2026-12-15' }, sonnet: [() => answer('Hello.')] });
+    const w = world({ profile: { user_id: USER_ID, timezone: TZ, ai_enabled: true, ai_consent_version: '2026-12-15', following: ['migraine'] }, sonnet: [() => answer('Hello.')] });
     expect((await call(w, chat('hi'))).status).toBe(200);
     expect(w.sonnetBodies()).toHaveLength(1);
   });
@@ -354,11 +354,11 @@ describe('refusals before any model', () => {
     expect(w.sonnetBodies()).toHaveLength(0);
   });
 
-  test('the profile is read with the caller token and only timezone, ai_enabled and ai_consent_version', async () => {
+  test('the profile is read with the caller token and only timezone, the AI consent and what is followed', async () => {
     const w = world({ sonnet: [() => answer('Hello.')] });
     await call(w, chat('hi'));
     const read = w.calls.find((entry) => entry.url.pathname === '/rest/v1/profiles');
-    expect(read?.url.searchParams.get('select')).toBe('timezone,ai_enabled,ai_consent_version');
+    expect(read?.url.searchParams.get('select')).toBe('timezone,ai_enabled,ai_consent_version,following');
     expect(read?.headers.get('authorization')).toBe(bearer(USER_ID));
     const texts = w.calls.find((entry) => entry.url.pathname === '/rest/v1/consent_texts');
     expect(Object.fromEntries(texts?.url.searchParams ?? [])).toEqual({ select: 'version', kind: 'eq.ai', order: 'version.desc', limit: '1' });
@@ -599,7 +599,7 @@ describe('the tool loop', () => {
     const block = (w.sonnetBodies()[0]?.system as { text: string }[])[1]?.text ?? '';
     expect(block).toContain("It is now 2026-11-27T12:00:00-05:00 (the person's local time).");
     expect(block).toContain('Today is Saturday, 2026-11-28');
-    const utc = world({ profile: { user_id: USER_ID, timezone: null, ai_enabled: true, ai_consent_version: '2026-12-01' }, sonnet: [() => answer('Hello.')] });
+    const utc = world({ profile: { user_id: USER_ID, timezone: null, ai_enabled: true, ai_consent_version: '2026-12-01', following: ['migraine'] }, sonnet: [() => answer('Hello.')] });
     await call(utc, chat('hi'));
     expect((utc.sonnetBodies()[0]?.system as { text: string }[])[1]?.text).toContain("It is now 2026-11-27T17:00:00+00:00 (the person's local time).");
   });

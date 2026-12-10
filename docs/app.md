@@ -10,10 +10,10 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 (components, hooks, helpers) stays outside `src/app/`.
 
 - `_layout.tsx`: loads the fonts, nests `AuthProvider`, `SyncProvider`, `I18nProvider`, `ThemeProvider` and
-  `ConditionProvider`, and guards the route groups with `Stack.Protected` from `nextRoute`; while the answer is `/loading` it
+  `FollowedProvider`, and guards the route groups with `Stack.Protected` from `nextRoute`; while the answer is `/loading` it
   shows a loading view instead (Try again and Sign out once signed in). Every root screen goes through one helper that
   also guards it with `routeAllowed`, so a screen the condition's modules do not open renders a replace to the landing
-  route instead of itself ([Condition pack and the condition in view](#condition-pack-and-the-condition-in-view-srccondition)). `index.tsx` forwards the landing route to the allowed screen.
+  route instead of itself ([Condition pack and what is followed](#condition-pack-and-what-is-followed-srccondition)). `index.tsx` forwards the landing route to the allowed screen.
 - `(auth)/`: `intro` (the three value screens a signed-out phone opens on once; every way out marks it seen),
   `sign-in`, `sign-up`, `confirm-email` (the 6-digit code, with resend) and `reset`.
 - `welcome/`: `boundary` (adult confirmation, the not-a-medical-device boundary and, apart under its own header, the
@@ -21,10 +21,10 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   terms changed when a version is already stored, and then also an emergency call row, since no other screen opens until
   the newer terms are accepted) and `ai-consent` (the processors, the US transfer, the policy's AI
   section; `set_ai_consent` with the version and language; the "updated" line when a version is already stored), each
-  registered only while it is the one due (the boundary also again for a newer terms text), then the five setup steps together:
+  registered only while it is the one due (the boundary also again for a newer terms text), then, together, the setup steps the followed modules bring (`setupSteps`; migraine brings the five below):
   `triggers` (pack trigger chips, `knownTriggers` in the order picked), `priority` (one of four, orders Today),
   `medications` (rows and Add, through the cabinet form), `notifications` (where a push travels, the lock-screen choice, the
-  permission, and the hours and daily cap shown read-only) and `location` (an optional rough area; both buttons finish onboarding through the outbox's `complete_onboarding`). No
+  permission, and the hours and daily cap shown read-only) and `location` (an optional rough area). `useSetupStep` (`src/onboarding/`) gives each one its progress and its way on; the last one due finishes onboarding through the outbox's `complete_onboarding`. No
   back gesture; a failed save keeps the user on the step with the error.
 - `(tabs)/`: `today`, `companion`, `history`, `profile` behind a headless tab shell with the floating
   bar. The tab list comes from `visibleTabs`, so Companion has no trigger when the AI is off or the condition does not
@@ -169,7 +169,7 @@ The chat stays on the phone and is not in the export.
 - `useLanguageSync.ts`: keeps `profile.language` on the language the phone shows, on mount and on resume, with one save
   in flight at a time; on a device with no stored language preference it first adopts the profile's language, once
   ([Design decisions](architecture.md#design-decisions)).
-- `tabs.ts`: `visibleTabs(profile, pack)`, the tabs for the AI answer and the condition in view: the AI off drops
+- `tabs.ts`: `visibleTabs(profile, pack)`, the tabs for the AI answer and the pack in view: the AI off drops
   Companion, then `tabsFor` drops each tab whose module the condition leaves out.
 - `NotificationSettings.tsx`: Profile → Notifications. While the permission isn't granted, "Allow notifications"
   (`registerPush`; once only Settings can change it, the button opens Settings) and, after a refusal, `notif.denied`;
@@ -336,13 +336,14 @@ transaction, shows the change at once, and the outbox sends it when it can.
   shows one muted line ("Saved on this phone, syncing · 2 records to upload"). With failures it shows a
   notice that asks for a tap on Try again (a failed operation is only sent again from there). Each state cross-fades at the theme's `base` duration.
 
-## Condition pack and the condition in view (`src/condition/`)
+## Condition pack and what is followed (`src/condition/`)
 
 How conditions, packs and modules fit together, and how to add one, is in
 [`architecture.md`](architecture.md#conditions-and-modules). This folder is the phone's side of it.
 
-- `index.ts` re-exports `supabase/functions/_shared/condition/`: the registry (`conditions`, `packFor`,
-  `CONDITION_IN_VIEW`, `UnknownConditionError`, `hasModules`, `requireModules`, `packsWith`, `MODULE_NEEDS`), the pack
+- `index.ts` re-exports `supabase/functions/_shared/condition/`: the registry (`conditions`, `packFor`, `followedPack`,
+  `composePacks`, `NOTHING_FOLLOWED`, `FOLLOWED_BEFORE_CHOICE`, `UnknownConditionError`, `hasModules`, `requireModules`,
+  `packsWith`, `MODULE_NEEDS`), the pack
   types (`ConditionPack`, each module's settings type, `PackWith`), `matchRedFlags`, `matchRedFlagsAnyLocale`,
   `normalizeText`, `emergencyNumber`, the dose-day maths `doseDaysForMonth`, `localDateIn` and `daysLeftInMonth`,
   `overuseStatus`, `catalogKeys` and `crisisPlan`. App code imports it from here, never from `supabase/` directly.
@@ -350,19 +351,21 @@ How conditions, packs and modules fit together, and how to add one, is in
   helped in out of those it was tried in (in `helped` or `didNotHelp`); per medication, its doses that helped out of those
   answered; only entries that helped at least once, ordered by ratio, then by how often they helped, then by key, each with
   the attacks behind it (`episodeIds`) as evidence.
-- `ConditionProvider.tsx`: `ConditionProvider`, mounted by the root layout between `ThemeProvider` and the gated stack,
-  puts the condition in view: `packFor(CONDITION_IN_VIEW)`, or the `pack` prop a test passes. It reads nothing from
-  the profile. `useCondition()` returns the pack in view, and `useModule(name)` that module's settings, or `null` when
-  the condition does not declare it.
+- `FollowedProvider.tsx`: `FollowedProvider`, mounted by the root layout between `ThemeProvider` and the gated stack,
+  puts `followedPack(profile.following)` in view, or `NOTHING_FOLLOWED` signed out or with nothing this build knows. It
+  is the phone's one way from an account to a pack.
+- `ConditionProvider.tsx`: `ConditionProvider`, which takes the pack as a prop (a test passes a fixture), and the hooks:
+  `useCondition()` returns the pack in view and throws outside a provider, and `useModule(name)` that module's settings,
+  or `null` when nothing followed declares it.
 - `modules.ts`: the module manifest, `MANIFEST`, one row per module with its tabs, its routes (a root screen's name, its
-  first path segment) and its Today sections, and the three functions that read it: `tabsFor(pack, tabs)`,
-  `routeAllowed(pack, firstSegment)` and `sectionsFor(pack, sections)`. Each drops what belongs to a module the pack
+  first path segment), its Today sections and its setup steps, and the functions that read it: `tabsFor(pack, tabs)`,
+  `routeAllowed(pack, firstSegment)`, `sectionsFor(pack, sections)` and `setupSteps(pack)`, which keeps `SETUP_ORDER`. Each drops what belongs to a module the pack
   leaves out; a tab, route or section that no row lists is shell and always stays (Today, Profile, urgent care, the
   account and setup screens).
 
 Stores, repositories and pure helpers never read the provider: the screen or hook that calls them passes the pack or
 the module's settings down (the episode store's writes, `applyDraft`, `filterEpisodes` and the history labels take
-`EpisodeSettings`). What reads the condition in view, and what it shows without the module:
+`EpisodeSettings`). What reads the pack in view, and what it shows without the module:
 
 | Reader | Module | Without it |
 |---|---|---|
@@ -379,7 +382,7 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | `InsightCards` (`src/insights/`) | `insights`, `episodes`, `checkin` | Nothing |
 | `crisis.tsx`, `episode/[id].tsx`, `episode/[id]/edit.tsx`, `(tabs)/history.tsx`, `cabinet/[id].tsx`, `DebriefCard` | the module whose settings they read | Nothing, or no chips in the debrief; the guard and the tab list keep the screens out of reach first |
 | `crisis.tsx`, `useTellMe` (`src/crisis/TellMe.tsx`) | `companion` | No "Tell me" in the dock, no promise of tomorrow's debrief on the ended view, no line about logging without the AI |
-| `welcome/triggers.tsx` | `episodes` | The setup step with no trigger chips: the setup steps are migraine's onboarding for every condition |
+| `welcome/triggers.tsx` | `episodes` | The step is not asked (`setupSteps`); opened anyway, it has no trigger chips |
 
 The rest of the readers use only the pack's core (`redFlags`), so the safety path works for every condition:
 `useRedFlagCheck` (`src/redflags/`), `urgent-care.tsx`, the composer's check of a dictated transcript
@@ -680,7 +683,7 @@ Medications and doses live in the local mirrors and reach the server through the
 - `today/todaySections.ts`: the section order. The priority sets the base (`fewer` and `triggers`: signals, check-in,
   medication; `overuse`: medication first; `logging` and none: signals, medication, check-in), a pending check-in moves up
   first, and medication above `ok` moves above everything. The new order snaps, with no layout animation. Last,
-  `sectionsFor` keeps only the sections of the modules the condition in view declares: signals with `signals`,
+  `sectionsFor` keeps only the sections of the modules the pack in view declares: signals with `signals`,
   medication with `overuse`, the check-in with `checkin`.
 - `today/StatusLine.tsx`: the status sentence (first day, an attack in progress with its running time, or no attack with when
   the last one ended), the open attack's card, and from 12 hours the "is it over?" question (`Not yet` waits for the next
@@ -805,5 +808,6 @@ keeps its props, so a test can call `onValueChange`), `episodeSeed.ts` makes att
 `dictation.ts` drives the mocked speech recognizer (its events, a heard transcript, a press that settles).
 `conditionFixture.ts` re-exports the fixture packs `checkinOnly` and `episodesAndCabinet` for
 `<ConditionProvider pack={…}>`, and exports `migraine` (the migraine pack narrowed to every module) and
-`migraineEpisodes` (its episode settings) for the helpers and store calls that take a pack or a module's settings
+`migraineEpisodes` (its episode settings) for the helpers and store calls that take a pack or a module's settings.
+`renderFollowed.tsx` is Testing Library with migraine in view, for a suite that renders below the provider
 ([`testing.md`](testing.md#the-condition-seam)).

@@ -98,7 +98,8 @@ describe('routes and deep links (scheme nimbo)', () => {
       [...text.matchAll(/router\.\w+\(`([^`]*)`\)/g)].flatMap((match) => [...(match[1] ?? '').matchAll(/\$\{([^}]*)\}/g)].map((part) => `${path}: ${part[1] ?? ''}`)),
     );
     expect(built.length).toBeGreaterThan(0);
-    expect(built.filter((entry) => !entry.endsWith(': id'))).toEqual([]);
+    // The setup's next step, one of the closed list in `SETUP_ORDER`.
+    expect(built.filter((entry) => !entry.endsWith(': id'))).toEqual(['src/onboarding/useSetupStep.ts: after']);
     const withQuery = sources(false).flatMap(([path, text]) => [...text.matchAll(/router\.\w+\('([^']*\?[^']*)'\)/g)].map((match) => `${path}: ${match[1] ?? ''}`));
     expect(withQuery).toEqual(['src/cabinet/OveruseNotice.tsx: /history?filter=doses']);
   });

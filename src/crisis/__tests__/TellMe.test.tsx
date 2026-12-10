@@ -1,6 +1,6 @@
 // "Tell me" in crisis mode, through the crisis screen: the red-flag check first, the companion when it can answer, and
 // the attack's notes when it can't.
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '../../test/renderFollowed';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { BackHandler } from 'react-native';

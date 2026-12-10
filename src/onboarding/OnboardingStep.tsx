@@ -10,10 +10,7 @@ import { TextLink } from '../ui/TextLink';
 import { controlHeight, fonts, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
 
-/** The AI consent is the first of the six; the five setup steps follow it. */
-export const SETUP_STEPS = 6;
-
-/** The onboarding progress bars; the AI consent screen shows them too, as the first of the six. */
+/** The onboarding progress bars (`useSetupStep`); the AI consent screen shows them too, as the first one. */
 export function StepProgress({ done, total }: { done: number; total: number }): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();

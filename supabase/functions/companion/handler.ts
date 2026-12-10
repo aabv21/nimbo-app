@@ -7,7 +7,7 @@ import { buildCompanionRequest, COMPANION_EFFORT, COMPANION_MAX_TOKENS, type Pro
 import { createRefs } from '../_shared/companion/refs.ts';
 import { runTool, type ToolEnv, type ToolOutcome } from '../_shared/companion/tools.ts';
 import { completeSentences, extractCitations, firstSentences, parseStep, sanitizeReply } from '../_shared/companion/turns.ts';
-import { type ConditionPack, conditionInView, hasModules, MODULE_NEEDS } from '../_shared/condition/index.ts';
+import { type ConditionPack, followedPack, hasModules, MODULE_NEEDS } from '../_shared/condition/index.ts';
 import type { ClaudeEnv, JevEnv, SupabaseEnv } from '../_shared/env.ts';
 import { bodyProblemReply, callerOf, readJsonCapped, reply } from '../_shared/http.ts';
 import { FALLBACK_BETA, runClaude } from '../_shared/models.ts';
@@ -60,8 +60,8 @@ export type CompanionDeps = {
    * both, because it is spent beside the premium read, before the tier is known.
    */
   limits?: { free: Limits; premium: Limits; screen: number };
-  /** The caller's condition; `conditionInView` unless a test puts another in view. */
-  resolvePack?: (userId: string) => ConditionPack;
+  /** The pack for what the caller follows, null when none of it is known; `followedPack` unless a test says otherwise. */
+  resolvePack?: (following: readonly string[]) => ConditionPack | null;
 };
 
 /** The phone's zone when the runtime knows it, else null: an unknown one is ignored, so older builds keep working. */
@@ -94,17 +94,6 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
   const input = parseCompanionRequest(body.value);
   if (input === null) return reply('invalid', 400, { error: 'invalid_input' });
 
-  // The condition before any read or unit: an unknown one is a server error, never another condition's answer, and
-  // one without the companion is refused as the AI being off.
-  let inView: ConditionPack;
-  try {
-    inView = (deps.resolvePack ?? conditionInView)(caller.userId);
-  } catch {
-    return reply('unavailable', 503, { error: 'unavailable' }, { stage: 'condition' });
-  }
-  if (!hasModules(inView, ...MODULE_NEEDS.companion, 'companion')) return reply('ai_off', 403, { error: 'ai_off' });
-  const pack = inView;
-
   const { env, fetch: fetchFn } = deps;
   const reader = { supabase: env, fetch: fetchFn, auth: caller.auth, timeoutMs: () => dbTimeout() };
   let profile: Awaited<ReturnType<typeof readProfile>>;
@@ -125,6 +114,11 @@ export async function handleCompanion(request: Request, deps: CompanionDeps): Pr
   }
   const screenWord = { screen_quota: screenAllowed ? 'ok' : 'out' };
   if (profile === null || !profile.aiEnabled) return reply('ai_off', 403, { error: 'ai_off' });
+  // Nothing followed that this code knows is a server error, never another condition's answer; nothing followed with
+  // the companion is refused as the AI being off.
+  const pack = (deps.resolvePack ?? followedPack)(profile.following);
+  if (pack === null) return reply('unavailable', 503, { error: 'unavailable' }, { stage: 'condition' });
+  if (!hasModules(pack, ...MODULE_NEEDS.companion, 'companion')) return reply('ai_off', 403, { error: 'ai_off' });
   // An older build that never showed the newer AI text must not reach the model (docs/architecture.md#the-consent-model).
   if (!consentCurrent(profile.aiConsentVersion, latestAi)) return reply('consent_required', 403, { error: 'consent_required' });
   // One zone for the whole request (prompt clock, tools, drafts): the phone's, so a stale profile zone cannot

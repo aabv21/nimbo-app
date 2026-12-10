@@ -50,6 +50,7 @@ const ROW = {
   track_period: false,
   terms_version: '2026-12-01',
   ai_consent_version: '2026-12-01',
+  following: ['migraine'],
 };
 const PROFILE = {
   language: null,
@@ -70,6 +71,7 @@ const PROFILE = {
   trackPeriod: false,
   termsVersion: '2026-12-01',
   aiConsentVersion: '2026-12-01',
+  following: ['migraine'],
 };
 
 function wrapper({ children }: { children: ReactNode }): React.JSX.Element {

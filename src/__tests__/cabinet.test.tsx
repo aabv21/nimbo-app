@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '../test/renderFollowed';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import Cabinet from '../app/cabinet';

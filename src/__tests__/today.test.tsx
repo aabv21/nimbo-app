@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '../test/renderFollowed';
 import { router } from 'expo-router';
 import { ScrollView } from 'react-native';
 import type { TestInstance } from 'test-renderer';

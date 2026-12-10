@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '../test/renderFollowed';
 import { BackHandler, StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
