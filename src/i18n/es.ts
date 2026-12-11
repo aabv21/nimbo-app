@@ -866,4 +866,12 @@ export const es: Record<keyof typeof en, string> = {
   'family.no': 'No',
   'family.unsure': 'No lo sé',
   'family.clear': 'Borrar mi respuesta',
+  'profile.area.title': 'Zona aproximada',
+  'profile.area.sub': 'Para el aviso de presión atmosférica. Nimbo guarda una zona aproximada, de unos 10 km, y nunca tu ubicación exacta.',
+  'profile.area.use': 'Usar mi zona ahora',
+  'profile.area.saved': 'Tu zona aproximada quedó guardada.',
+  'profile.area.unread': 'Nimbo no pudo leer tu ubicación. Revisa el permiso de ubicación en los ajustes de tu teléfono.',
+  'profile.area.erase': 'Borrar mi zona',
+  'profile.area.erased': 'Tu zona aproximada quedó borrada.',
+  'profile.area.failed': 'No se pudo guardar. Inténtalo de nuevo.',
 };

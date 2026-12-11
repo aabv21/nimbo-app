@@ -25,10 +25,12 @@ appId: com.aabv21.nimbo
 - waitForAnimationToEnd
 - tapOn:
     id: "follow-migraine"
+# Centred, so the tab bar that floats over the bottom of the screen never takes the tap.
 - scrollUntilVisible:
     element:
       id: "profile-follow-off-confirm"
     direction: DOWN
+    centerElement: true
     timeout: 15000
 - tapOn:
     id: "profile-follow-off-confirm"

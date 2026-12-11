@@ -289,6 +289,8 @@ describe('rows that follow a module', () => {
     expect(screen.queryByTestId('profile-cabinet')).not.toBeOnTheScreen();
     expect(aiSwitch()).toBeNull();
     expect(screen.queryByRole('button', { name: t('profile.memory') })).not.toBeOnTheScreen();
+    // The area is the pressure warning's: nothing asks for a location here.
+    expect(screen.queryByTestId('profile-area-use')).not.toBeOnTheScreen();
     // The data rights and the account are everyone's.
     expect(screen.getByRole('button', { name: t('profile.export') })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: t('profile.delete') })).toBeOnTheScreen();
@@ -301,5 +303,7 @@ describe('rows that follow a module', () => {
     expect(screen.getByText('notification-settings')).toBeOnTheScreen();
     expect(screen.getByTestId('profile-cabinet')).toBeOnTheScreen();
     expect(aiSwitch()).not.toBeNull();
+    expect(screen.getByTestId('profile-area-use')).toBeOnTheScreen();
+    expect(screen.getByTestId('profile-area-erase')).toBeOnTheScreen();
   });
 });

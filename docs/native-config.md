@@ -9,8 +9,8 @@ Nimbo uses the network, notifications for preventive reminders, an optional appr
 the microphone with speech recognition for dictation. There is no camera or contacts access. A later wave that adds a
 permission must list it here with the reason and the plugin that adds it.
 
-- **Approximate location (`expo-location`):** asked once, on the last onboarding step and only when the user taps
-  "Allow approximate area"; never at launch. The app reads one lowest-accuracy fix, rounds it to one decimal (about
+- **Approximate location (`expo-location`):** asked on the last onboarding step, only when the user taps
+  "Allow approximate area", and afterwards only on "Use my area now" in Profile; never at launch. The app reads one lowest-accuracy fix, rounds it to one decimal (about
   11 km) on the phone and saves only that ([`app.md`](app.md#onboarding-and-today-srconboarding-srctoday-srcapptabstodaytsx)).
   The plugin options keep it coarse on both platforms:
   - iOS: `locationWhenInUsePermission` is the only usage string ("Nimbo uses your approximate area, never your exact
