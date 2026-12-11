@@ -67,6 +67,7 @@ Nimbo collects only what each feature needs. For each kind of data, here is what
 - **Usage counts.** How many companion messages, safety checks, dictated messages and data exports you used each day, to apply the daily limits.
 - **Consent records.** Which version of this policy and of the AI text you accepted or declined, when and in which language, to prove your consent as the law requires.
 - **Premium status.** Whether you have premium access, through a purchase or a grant from the owner, and until when.
+- **The check that you are a person.** When you create an account, sign in with a password or ask for a code by email, Cloudflare Turnstile checks that the request comes from a person and not a program. Usually you see nothing; sometimes it asks you to tap a box. Cloudflare receives your IP address and technical details of your phone’s browser component. It never receives your email, your password or anything you record. Nimbo keeps none of it. Required for those steps; signing in with Google or Apple does not use it.
 
 The phone also schedules your preventive medication reminders itself. A reminder shows “You have a note from Nimbo” unless you turn on lock-screen details, and nothing about it reaches a server.
 
@@ -79,7 +80,7 @@ Nimbo relies on these legal bases:
 - **Your specific consent** (LGPD art. 11 I): your health data and its storage in the United States, and separately the AI companion and its transfer abroad.
 - **Your consent** (art. 7 I): your approximate area and notifications.
 - **Providing the service you ask for** (art. 7 V): your account, sign-in and its emails, your settings and your premium status.
-- **Legitimate interest in a safe service** (art. 7 IX): push ownership checks, notification receipts, usage counts and sign-in security logs.
+- **Legitimate interest in a safe service** (art. 7 IX): push ownership checks, notification receipts, usage counts, sign-in security logs and the check that you are a person.
 - **A legal duty** (art. 7 II and art. 8 §2): consent records, which prove your consent.
 
 <a id="ai"></a>
@@ -126,6 +127,7 @@ These services process data for Nimbo, each only for the purpose below and under
 | Google (Firebase Cloud Messaging) and Apple (push service) | The same notification, from Expo | Delivering it to an Android phone or an iPhone | United States | Under their own terms |
 | Google (speech recognizer, Android) | Audio while you hold the mic, when the offline language pack is missing | Turning your voice into text | Google’s servers | Under Google’s terms |
 | Google and Apple (sign-in) | Your sign-in identity, if you use them | Signing you in | United States | Under their own terms |
+| Cloudflare (Turnstile) | When you create an account, sign in with a password or ask for a code: your IP address and technical signals of your phone’s browser component, such as its user agent. Never your email, your password or your records | Checking that a person, not a program, is making the request | Cloudflare’s network, which spans many countries | Under Cloudflare’s [Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/). Cloudflare says it does not use these signals to identify, profile or target anyone, and also uses them to improve its bot detection |
 | Brevo | Your email address and the confirmation or reset code | Sending your account’s emails | As its terms state | Its sending logs for {{EMAIL_LOG_RETENTION}} |
 
 When you correct or delete data, Nimbo asks the recipients that keep a copy to do the same, unless that is impossible. No sale, no ads, no analytics: no one else receives your data.
@@ -137,6 +139,7 @@ Your account and records are stored in the United States, so they leave your cou
 
 - **United States:** Supabase (everything stored on the server), Anthropic and TypeSafe (with the AI on), Expo and Google’s and Apple’s push services (with notifications on), and Google’s speech recognizer (dictation on Android without the offline pack).
 - **Switzerland:** Open-Meteo, which receives only a cell about 11 km across and nothing that identifies you.
+- **Cloudflare’s network:** the check that you are a person runs on Cloudflare’s servers, which may be in your country or another.
 - The email provider processes your email address where its terms state.
 
 You consent to these transfers specifically, knowing they are international: on the “Before you start” screen (your records are stored “on servers in the United States”), on the AI screen (“Anthropic and TypeSafe process this data in the United States”) and on the notifications step. Where a provider offers contractual safeguards, they apply too; ask by email for a copy where one exists.

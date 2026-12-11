@@ -606,3 +606,55 @@ describe('signInWithGoogle', () => {
     warn.mockRestore();
   });
 });
+
+// The calls Supabase guards with a captcha carry a fresh token, and a check that fails sends nothing.
+describe('the captcha', () => {
+  const solved = (token: string) => jest.fn(() => Promise.resolve({ ok: true as const, token }));
+  const failed = jest.fn(() => Promise.resolve({ ok: false as const }));
+
+  test('sign-up carries the token beside the locale', async () => {
+    const client = fakeClient();
+    await signUpWithEmail('new@example.com', 'hunter22', 'es', asClient(client), solved('tok-1'));
+    expect(client.auth.signUp).toHaveBeenCalledWith({ email: 'new@example.com', password: 'hunter22', options: { data: { locale: 'es' }, captchaToken: 'tok-1' } });
+  });
+
+  test('password sign-in, a code resent and a reset asked for each carry their own token', async () => {
+    const client = fakeClient();
+    await signInWithEmail('user@example.com', 'hunter22', asClient(client), solved('tok-2'));
+    expect(client.auth.signInWithPassword).toHaveBeenCalledWith({ email: 'user@example.com', password: 'hunter22', options: { captchaToken: 'tok-2' } });
+    await resendSignUpCode('user@example.com', asClient(client), solved('tok-3'));
+    expect(client.auth.resend).toHaveBeenCalledWith({ type: 'signup', email: 'user@example.com', options: { captchaToken: 'tok-3' } });
+    await requestPasswordReset('user@example.com', asClient(client), solved('tok-4'));
+    expect(client.auth.resetPasswordForEmail).toHaveBeenCalledWith('user@example.com', { captchaToken: 'tok-4' });
+  });
+
+  test('a failed check sends nothing and says so', async () => {
+    const client = fakeClient();
+    expect(await signUpWithEmail('new@example.com', 'hunter22', 'en', asClient(client), failed)).toEqual({ ok: false, error: 'auth.error.captcha' });
+    expect(await signInWithEmail('user@example.com', 'hunter22', asClient(client), failed)).toEqual({ ok: false, error: 'auth.error.captcha' });
+    expect(await resendSignUpCode('user@example.com', asClient(client), failed)).toEqual({ ok: false, error: 'auth.error.captcha' });
+    expect(await requestPasswordReset('user@example.com', asClient(client), failed)).toEqual({ ok: false, error: 'auth.error.captcha' });
+    for (const call of [client.auth.signUp, client.auth.signInWithPassword, client.auth.resend, client.auth.resetPasswordForEmail]) expect(call).not.toHaveBeenCalled();
+  });
+
+  test('each call asks for its own check: a token is spent by the call that carries it', async () => {
+    const client = fakeClient();
+    const solver = solved('tok');
+    await signInWithEmail('user@example.com', 'hunter22', asClient(client), solver);
+    await signInWithEmail('user@example.com', 'hunter22', asClient(client), solver);
+    expect(solver).toHaveBeenCalledTimes(2);
+  });
+
+  test('the server refusing the token reads as the same message', async () => {
+    const client = fakeClient();
+    client.auth.signInWithPassword.mockResolvedValue({ data: {}, error: new AuthError('captcha protection: request disallowed', 400, 'captcha_failed') });
+    expect(await signInWithEmail('user@example.com', 'hunter22', asClient(client), solved('spent'))).toEqual({ ok: false, error: 'auth.error.captcha' });
+  });
+
+  // Entering the 6-digit code is not guarded by Supabase, so it asks for no check.
+  test('confirming a code asks for none', async () => {
+    const client = fakeClient();
+    await confirmSignUp('new@example.com', '123456', asClient(client));
+    expect(client.auth.verifyOtp).toHaveBeenCalledWith({ email: 'new@example.com', token: '123456', type: 'signup' });
+  });
+});

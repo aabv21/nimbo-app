@@ -157,6 +157,14 @@
         200,
         52
       ]
+    },
+    {
+      "id": "turnstile",
+      "type": "external",
+      "label": "Cloudflare",
+      "sublabel": "Turnstile bot check",
+      "row": 0,
+      "col": 1
     }
   ],
   "boundaries": [
@@ -293,6 +301,22 @@
       "from": "monitor",
       "to": "registry",
       "label": "pack per user"
+    },
+    {
+      "id": "app-turnstile",
+      "from": "app",
+      "to": "turnstile",
+      "label": "bot check",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "id": "auth-turnstile",
+      "from": "auth",
+      "to": "turnstile",
+      "label": "verifies token",
+      "variant": "dashed"
     }
   ],
   "cards": [
@@ -319,7 +343,8 @@
       "title": "Owner setup",
       "items": [
         "Dashed lines wait on the owner; Open-Meteo free is for testing",
-        "Push needs EAS and Firebase; a push stays neutral"
+        "Push needs EAS and Firebase; a push stays neutral",
+        "The bot check needs the site key, then Auth's captcha switch"
       ]
     }
   ]

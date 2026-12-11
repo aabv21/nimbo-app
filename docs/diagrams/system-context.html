@@ -5159,8 +5159,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="0" data-composition-frame-label="Supabase project (local stack today)" x="580" y="50" width="270" height="546" rx="12" class="c-region" stroke-width="1"/>
 
         <!-- Connection paths (before components for correct z-order) -->
-        <path data-edge-from="app" data-edge-to="idp" data-edge-label="native sign-in" data-edge-key="0" data-edge-id="app-idp" data-composition-points="188,224;188,182;150,182;150,140" d="M 188 224 L 188 190 Q 188 182 180 182 L 158 182 Q 150 182 150 174 L 150 140" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="app" data-edge-to="auth" data-edge-label="sign-in, code" data-edge-key="1" data-edge-id="app-auth" data-composition-points="202,224;202,200;586,200;586,110;610,110" d="M 202 224 L 202 208 Q 202 200 210 200 L 578 200 Q 586 200 586 192 L 586 118 Q 586 110 594 110 L 610 110" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="app" data-edge-to="idp" data-edge-label="native sign-in" data-edge-key="0" data-edge-id="app-idp" data-composition-points="181,224;181,182;150,182;150,140" d="M 181 224 L 181 190 Q 181 182 173 182 L 158 182 Q 150 182 150 174 L 150 140" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="app" data-edge-to="auth" data-edge-label="sign-in, code" data-edge-key="1" data-edge-id="app-auth" data-composition-points="209,224;209,200;586,200;586,117;610,117" d="M 209 224 L 209 208 Q 209 200 217 200 L 578 200 Q 586 200 586 192 L 586 125 Q 586 117 594 117 L 610 117" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="app" data-edge-to="fns" data-edge-label="requests + user JWT" data-edge-key="2" data-edge-id="app-fns" data-composition-points="300,242;610,242" d="M 300 242 L 610 242" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="app" data-edge-to="pg" data-edge-label="REST + user JWT" data-edge-key="3" data-edge-id="app-pg" data-composition-points="300,256;455,256;455,400;610,400" d="M 300 256 L 447 256 Q 455 256 455 264 L 455 392 Q 455 400 463 400 L 610 400" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="auth" data-edge-to="smtp" data-edge-label="email codes" data-edge-key="4" data-edge-id="auth-smtp" data-composition-points="730,110;870,110" d="M 730 110 L 870 110" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
@@ -5175,6 +5175,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path data-edge-from="app" data-edge-to="pages" data-edge-label="opens in browser" data-edge-key="13" data-edge-id="app-pages" data-composition-points="195,288;195,368" d="M 195 288 L 195 368" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="app" data-edge-to="registry" data-edge-label="FollowedProvider" data-edge-key="14" data-edge-id="app-registry" data-composition-points="300,270;350,270;350,460" d="M 300 270 L 342 270 Q 350 270 350 278 L 350 460" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="monitor" data-edge-to="registry" data-edge-label="pack per user" data-edge-key="15" data-edge-id="monitor-registry" data-composition-points="610,537;530,537;530,486;450,486" d="M 610 537 L 538 537 Q 530 537 530 529 L 530 494 Q 530 486 522 486 L 450 486" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="app" data-edge-to="turnstile" data-edge-label="bot check" data-edge-key="16" data-edge-id="app-turnstile" data-composition-points="195,224;195,200;326,200;326,110;350,110" d="M 195 224 L 195 208 Q 195 200 203 200 L 318 200 Q 326 200 326 192 L 326 118 Q 326 110 334 110 L 350 110" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="auth" data-edge-to="turnstile" data-edge-label="verifies token" data-edge-key="17" data-edge-id="auth-turnstile" data-composition-points="610,103;470,103" d="M 610 103 L 470 103" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
 
         <!-- Components -->
         <g id="node-idp" data-node-id="idp" data-node-label="Apple · Google" tabindex="0" role="button" aria-label="Focus Apple · Google, sign-in ID tokens, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="sign-in ID tokens" data-node-context="Architecture component">
@@ -5344,14 +5346,26 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="context" x="350" y="500" class="t-muted" font-size="9" text-anchor="middle">packFor · unknown id fails</text>
         </g>
 
+        <g id="node-turnstile" data-node-id="turnstile" data-node-label="Cloudflare" tabindex="0" role="button" aria-label="Focus Cloudflare, Turnstile bot check, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="Turnstile bot check" data-node-context="Architecture component">
+          <title>Cloudflare · Turnstile bot check · Architecture component</title>
+          <rect x="350" y="80" width="120" height="60" rx="6" class="c-mask"/>
+          <rect x="350" y="80" width="120" height="60" rx="6" class="c-external" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(356 86) scale(0.6875)">
+            <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
+            <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="410" y="108" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Cloudflare</text>
+        <text data-detail="context" x="410" y="124" class="t-muted" font-size="9" text-anchor="middle">Turnstile bot check</text>
+        </g>
+
         <!-- Connection labels -->
         <g data-detail="context" data-edge-from="app" data-edge-to="idp" data-edge-label="native sign-in" data-edge-key="0" data-edge-id="app-idp">
-          <rect x="130.4" y="162" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="169" y="172" class="t-muted" font-size="8" text-anchor="middle">native sign-in</text>
+          <rect x="126.9" y="162" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="165.5" y="172" class="t-muted" font-size="8" text-anchor="middle">native sign-in</text>
         </g>
         <g data-detail="context" data-edge-from="app" data-edge-to="auth" data-edge-label="sign-in, code" data-edge-key="1" data-edge-id="app-auth">
-          <rect x="357.8" y="180" width="72.4" height="14" rx="3" class="c-mask"/>
-          <text x="394" y="190" class="t-backend" font-size="8" text-anchor="middle">sign-in, code</text>
+          <rect x="361.3" y="180" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="397.5" y="190" class="t-backend" font-size="8" text-anchor="middle">sign-in, code</text>
         </g>
         <g data-detail="context" data-edge-from="app" data-edge-to="fns" data-edge-label="requests + user JWT" data-edge-key="2" data-edge-id="app-fns">
           <rect x="404.4" y="222" width="101.2" height="14" rx="3" class="c-mask"/>
@@ -5408,6 +5422,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <g data-detail="context" data-edge-from="monitor" data-edge-to="registry" data-edge-label="pack per user" data-edge-key="15" data-edge-id="monitor-registry">
           <rect x="493.8" y="491.5" width="72.4" height="14" rx="3" class="c-mask"/>
           <text x="530" y="501.5" class="t-muted" font-size="8" text-anchor="middle">pack per user</text>
+        </g>
+        <g data-detail="context" data-edge-from="app" data-edge-to="turnstile" data-edge-label="bot check" data-edge-key="16" data-edge-id="app-turnstile">
+          <rect x="233.9" y="180" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
+          <text x="260.5" y="190" class="t-messagebus" font-size="8" text-anchor="middle">bot check</text>
+        </g>
+        <g data-detail="context" data-edge-from="auth" data-edge-to="turnstile" data-edge-label="verifies token" data-edge-key="17" data-edge-id="auth-turnstile">
+          <rect x="501.4" y="83" width="77.2" height="14" rx="3" class="c-mask"/>
+          <text x="540" y="93" class="t-messagebus" font-size="8" text-anchor="middle">verifies token</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
@@ -5658,6 +5680,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>&bull; Dashed lines wait on the owner; Open-Meteo free is for testing</li>
           <li>&bull; Push needs EAS and Firebase; a push stays neutral</li>
+          <li>&bull; The bot check needs the site key, then Auth&#39;s captcha switch</li>
         </ul>
       </div>
     </div>

@@ -72,6 +72,9 @@ export const en = {
   'auth.error.emailInvalid': 'Enter a valid email address.',
   'auth.error.rateLimited': 'Too many attempts. Wait a moment and try again.',
   'auth.error.cancelled': 'Sign-in was cancelled.',
+  'auth.error.captcha': 'Nimbo could not check that this is a person. Check your connection and try again.',
+  'captcha.title': 'One quick check',
+  'captcha.body': 'Confirm you are a person to continue.',
 
   'boundary.title': 'Before you start',
   'boundary.records': 'Nimbo records what you take. It never tells you what to take or how much.',

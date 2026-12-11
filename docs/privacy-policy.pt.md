@@ -67,6 +67,7 @@ O Nimbo coleta só o que cada função precisa. Para cada tipo de dado, o que é
 - **Contagens de uso.** Quantas mensagens ao acompanhante, verificações de segurança, mensagens ditadas e exportações de dados você usou por dia, para aplicar os limites diários.
 - **Registros de consentimento.** Qual versão desta política e do texto da IA você aceitou ou recusou, quando e em qual idioma, para comprovar o seu consentimento, como a lei exige.
 - **Status premium.** Se você tem acesso premium, por uma compra ou uma concessão do controlador, e até quando.
+- **A verificação de que você é uma pessoa.** Quando você cria uma conta, entra com senha ou pede um código por e-mail, o Cloudflare Turnstile verifica se o pedido vem de uma pessoa e não de um programa. Normalmente você não vê nada; às vezes ele pede para tocar em uma caixa. A Cloudflare recebe seu endereço IP e detalhes técnicos do componente de navegador do seu celular. Nunca recebe seu e-mail, sua senha nem nada do que você registra. O Nimbo não guarda nada disso. É obrigatória para esses passos; entrar com Google ou Apple não a usa.
 
 O próprio celular agenda os lembretes do seu remédio preventivo. Um lembrete mostra “Você tem uma nota do Nimbo”, a menos que você ative os detalhes na tela bloqueada, e nada dele chega a um servidor.
 
@@ -79,7 +80,7 @@ O Nimbo trata seus dados com base nestas hipóteses legais da LGPD:
 - **Seu consentimento específico e destacado** (art. 11, I): seus dados de saúde e o armazenamento deles nos Estados Unidos e, separadamente, o acompanhante de IA e a transferência internacional.
 - **Seu consentimento** (art. 7º, I): sua região aproximada e os avisos.
 - **Execução de contrato, ou seja, prestar o serviço que você pede** (art. 7º, V): sua conta, o login e os e-mails da conta, suas configurações e seu status premium.
-- **Legítimo interesse em um serviço seguro** (art. 7º, IX): as verificações de posse do token, os recibos de avisos, as contagens de uso e os registros de segurança do login.
+- **Legítimo interesse em um serviço seguro** (art. 7º, IX): as verificações de posse do token, os recibos de avisos, as contagens de uso, os registros de segurança do login e a verificação de que você é uma pessoa.
 - **Cumprimento de obrigação legal** (art. 7º, II, e art. 8º, §2º): os registros de consentimento, que comprovam o seu consentimento.
 
 <a id="ai"></a>
@@ -126,6 +127,7 @@ Estes serviços tratam dados em nome do Nimbo, cada um só para a finalidade ind
 | Google (Firebase Cloud Messaging) e Apple (serviço de notificações) | O mesmo aviso, a partir da Expo | Entregar o aviso a um celular Android ou a um iPhone | Estados Unidos | Conforme os próprios termos |
 | Google (reconhecedor de voz, Android) | O áudio enquanto você segura o microfone, quando falta o pacote off-line do idioma | Transformar sua voz em texto | Servidores do Google | Conforme os termos do Google |
 | Google e Apple (login) | Sua identidade de login, se você os usar | Fazer seu login | Estados Unidos | Conforme os próprios termos |
+| Cloudflare (Turnstile) | Quando você cria uma conta, entra com senha ou pede um código: seu endereço IP e sinais técnicos do componente de navegador do seu celular, como o agente de usuário. Nunca seu e-mail, sua senha nem seus registros | Verificar se quem faz o pedido é uma pessoa e não um programa | A rede da Cloudflare, presente em muitos países | Conforme o [adendo de privacidade do Turnstile](https://www.cloudflare.com/turnstile-privacy-policy/) da Cloudflare. A Cloudflare afirma que não usa esses sinais para identificar, traçar perfil ou direcionar ninguém, e que também os usa para melhorar sua detecção de bots |
 | Brevo | Seu e-mail e o código de confirmação ou de redefinição | Enviar os e-mails da sua conta | Onde os termos dele indicarem | Os registros de envio por {{EMAIL_LOG_RETENTION}} |
 
 Quando você corrige ou apaga dados, o Nimbo pede aos destinatários que guardam uma cópia que façam o mesmo, a menos que isso seja impossível. Sem venda, sem anúncios, sem análise de uso: ninguém mais recebe seus dados.
@@ -137,6 +139,7 @@ Sua conta e seus registros ficam nos Estados Unidos, ou seja, fora do Brasil. Es
 
 - **Estados Unidos:** Supabase (tudo o que fica guardado no servidor), Anthropic e TypeSafe (com a IA ligada), Expo e os serviços de notificação do Google e da Apple (com os avisos ligados), e o reconhecedor de voz do Google (ditado no Android sem o pacote off-line).
 - **Suíça:** Open-Meteo, que recebe só uma célula de uns 11 km de lado e nada que identifique você.
+- **A rede da Cloudflare:** a verificação de que você é uma pessoa roda em servidores da Cloudflare, que podem estar no seu país ou em outro.
 - O provedor de e-mail trata seu e-mail onde os termos dele indicarem.
 
 Você consente com essas transferências de forma específica e destacada, sabendo que são internacionais: na tela “Antes de começar” (seus registros ficam “em servidores nos Estados Unidos”), na tela da IA (“A Anthropic e a TypeSafe processam esses dados nos Estados Unidos”) e na etapa dos avisos. Quando um provedor oferece garantias contratuais, elas também se aplicam; peça uma cópia por e-mail quando existir.

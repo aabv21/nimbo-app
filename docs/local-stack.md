@@ -2,7 +2,8 @@
 
 The backend runs locally as Supabase in Docker, driven only through the `supabase` devDependency
 (the `db:*` scripts), never a global or Homebrew install. Docker must be running before
-`pnpm db:start`. Nothing is deployed to a hosted project.
+`pnpm db:start`. The hosted project is the owner's to set up and deploy to
+([`owner-session.md`](owner-session.md)); nothing here touches it.
 
 ## Commands
 
@@ -44,6 +45,52 @@ the stack needs. The mocks sit just below it, clear of Dressing Room's (54498 an
 - `site_url` is the app scheme, `nimbo://`.
 - `[auth.email].secure_password_change` is on: a session created more than 24 hours ago needs a nonce to change the password, while the recovery flow's fresh session does not; `minimum_password_length` is 8 with no character requirements. The hosted project's Auth settings must match ([`audits/security.md`](audits/security.md) SEC-16, SEC-17).
 - `[auth.rate_limit].email_sent` is raised to 100 locally so sign-up and resend tests never hit the hourly cap (confirmation emails count against it); the hosted project keeps its own limit in its Auth settings.
+- The captcha is off: `[auth.captcha]` stays commented out, and `pnpm env:local` writes no `EXPO_PUBLIC_TURNSTILE_SITE_KEY`, so the app runs no bot check and every suite signs up and in without a token ([below](#the-bot-check)).
+
+## The bot check
+
+The app asks Cloudflare Turnstile for a token only when the build has a site key, and Auth asks for one only when
+`[auth.captcha]` is enabled ([`architecture.md`](architecture.md#the-bot-check)). Locally both are off, and they stay
+off in every commit: the integration suite, which CI runs too, calls Auth with no token, and with the captcha on Auth
+answers each of those calls `400 captcha_failed`.
+
+To see the check work once, use Cloudflare's test keys, which always pass and work from any hostname:
+
+1. In `supabase/config.toml`, uncomment the block and fill it in:
+
+   ```toml
+   [auth.captcha]
+   enabled = true
+   provider = "turnstile"
+   secret = "1x0000000000000000000000000000000AA"
+   ```
+
+2. Restart the stack, since Auth reads its settings only when it starts: `pnpm db:stop && pnpm db:start`.
+3. Start Metro with the test site key, on a dev build that has `react-native-webview`
+   ([`native-config.md`](native-config.md#permissions)):
+
+   ```sh
+   EXPO_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA pnpm start --clear
+   ```
+
+   Pass it in the shell, not in `.env.local`: the integration suite loads every line of that file, and with a site key
+   and nothing mounted to solve the check each of its auth calls fails closed.
+
+4. Sign up and sign in with a password in the app: both work. A call without a token is refused:
+
+   ```sh
+   curl -s -X POST http://127.0.0.1:54521/auth/v1/signup \
+     -H 'apikey: <anon key>' -H 'content-type: application/json' \
+     -d '{"email":"no-token@example.com","password":"Password123!"}'
+   # {"code":400,"error_code":"captcha_failed",…}
+   ```
+
+5. Undo it: put the block back as it was (`git diff supabase/config.toml` must show nothing), restart the stack, and
+   start Metro again without the variable (`pnpm start --clear`). `pnpm test:int` fails while the captcha is on, since
+   it sends no token.
+
+The real widget's secret key never goes in `config.toml`, `.env.local` or anywhere else in the repo: the owner pastes
+it into the hosted project's dashboard ([`owner-session.md`](owner-session.md#4-eas-and-the-preview-apk)).
 
 ## Mocks
 

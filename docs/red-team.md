@@ -120,4 +120,7 @@ The reviews found these, and each is accepted for now unless it says otherwise.
 - **The thresholds are not calibrated yet.** They are starting points until `pnpm calibrate eval` runs on the
   real services ([`ai.md`](ai.md#calibration)), the jailbreak, injection, evasion and `mixed` fixtures included.
 - **No cap bounds the total spend across accounts** until the owner sets the Anthropic spend limit and TypeSafe's cap
-  ([`audits/agent-guardrails.md`](audits/agent-guardrails.md) AG-11).
+  ([`audits/agent-guardrails.md`](audits/agent-guardrails.md) AG-11). Sign-up is open, and each new account brings its
+  own daily quotas: the bot check on sign-up is in the code but not in force on the hosted project until the owner
+  turns the captcha on ([`architecture.md`](architecture.md#the-bot-check)), and even then it slows scripted sign-ups
+  without capping the spend.

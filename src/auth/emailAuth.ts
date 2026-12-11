@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { clearPersistedAuth, supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
 import type { Locale } from '../i18n';
+import { captchaOption, requestCaptcha } from './captcha';
+import type { CaptchaSolver } from './captcha';
 import { toAuthErrorKey } from './errors';
 import type { AuthErrorKey } from './errors';
 
@@ -21,22 +23,38 @@ export type Client = SupabaseClient<Database>;
  * No Apple/Google imports (unlike `socialAuth.ts`), so this module loads under plain Node in the
  * `integration` Jest project. `client` defaults to the `supabase` singleton; tests pass their own.
  * `locale` goes into the user metadata, where the auth email templates read it (docs/local-stack.md#auth-and-email).
+ * The calls Supabase guards with a captcha (sign-up, password sign-in, a code resent, a reset asked for) first get a
+ * fresh token from `captcha`; a check that fails sends nothing.
  */
 export async function signUpWithEmail(
   email: string,
   password: string,
   locale: Locale,
   client: Client = supabase,
+  captcha: CaptchaSolver = requestCaptcha,
 ): Promise<SignUpResult> {
-  const { data, error } = await client.auth.signUp({ email, password, options: { data: { locale } } });
+  const check = await captcha();
+  if (!check.ok) return { ok: false, error: 'auth.error.captcha' };
+  const { data, error } = await client.auth.signUp({ email, password, options: { data: { locale }, ...captchaOption(check.token) } });
   if (error !== null) {
     return { ok: false, error: toAuthErrorKey(error) };
   }
   return { ok: true, needsConfirmation: data.session === null };
 }
 
-export async function signInWithEmail(email: string, password: string, client: Client = supabase): Promise<Result> {
-  const { error } = await client.auth.signInWithPassword({ email, password });
+export async function signInWithEmail(
+  email: string,
+  password: string,
+  client: Client = supabase,
+  captcha: CaptchaSolver = requestCaptcha,
+): Promise<Result> {
+  const check = await captcha();
+  if (!check.ok) return { ok: false, error: 'auth.error.captcha' };
+  const { error } = await client.auth.signInWithPassword({
+    email,
+    password,
+    ...(check.token === undefined ? {} : { options: captchaOption(check.token) }),
+  });
   if (error !== null) {
     return { ok: false, error: toAuthErrorKey(error) };
   }
@@ -53,8 +71,10 @@ export async function confirmSignUp(email: string, code: string, client: Client 
 }
 
 /** Sends a new confirmation code, for a user who never received or lost the first one. */
-export async function resendSignUpCode(email: string, client: Client = supabase): Promise<Result> {
-  const { error } = await client.auth.resend({ type: 'signup', email });
+export async function resendSignUpCode(email: string, client: Client = supabase, captcha: CaptchaSolver = requestCaptcha): Promise<Result> {
+  const check = await captcha();
+  if (!check.ok) return { ok: false, error: 'auth.error.captcha' };
+  const { error } = await client.auth.resend({ type: 'signup', email, ...(check.token === undefined ? {} : { options: captchaOption(check.token) }) });
   if (error !== null) {
     return { ok: false, error: toAuthErrorKey(error) };
   }
@@ -66,8 +86,12 @@ export async function resendSignUpCode(email: string, client: Client = supabase)
  * (a code was already sent recently); other failures, e.g. `over_request_rate_limit`, surface.
  * NOTE: hitting the hourly cap `[auth.rate_limit].email_sent` also reads as sent; upgrade: split on distinct codes.
  */
-export async function requestPasswordReset(email: string, client: Client = supabase): Promise<Result> {
-  const { error } = await client.auth.resetPasswordForEmail(email);
+export async function requestPasswordReset(email: string, client: Client = supabase, captcha: CaptchaSolver = requestCaptcha): Promise<Result> {
+  const check = await captcha();
+  if (!check.ok) return { ok: false, error: 'auth.error.captcha' };
+  const { error } = await (check.token === undefined
+    ? client.auth.resetPasswordForEmail(email)
+    : client.auth.resetPasswordForEmail(email, captchaOption(check.token)));
   const silencedCodes: ReadonlyArray<string | undefined> = ['user_not_found', 'over_email_send_rate_limit'];
   if (error !== null && !silencedCodes.includes(error.code)) {
     return { ok: false, error: toAuthErrorKey(error) };

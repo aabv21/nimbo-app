@@ -15,4 +15,4 @@ Report it privately with GitHub's private vulnerability reporting: the **Report 
 
 ## Scope
 
-The app, the database migrations and policies and the configuration in this repository. Vulnerabilities in the services it integrates with (Supabase, Apple, Google, Expo, Anthropic, TypeSafe, Open-Meteo, Brevo) belong to their own disclosure programs.
+The app, the database migrations and policies and the configuration in this repository. Vulnerabilities in the services it integrates with (Supabase, Apple, Google, Expo, Anthropic, TypeSafe, Open-Meteo, Brevo, Cloudflare) belong to their own disclosure programs.

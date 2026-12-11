@@ -1,5 +1,7 @@
 // Confirming it's the user before a deletion, with the password or an emailed code, on a second client that never
 // touches the stored session: docs/app.md#account-deletion-on-the-phone.
+import { captchaOption, requestCaptcha } from './captcha';
+import type { CaptchaSolver } from './captcha';
 import { createVerifyClient } from '../lib/supabase';
 import type { Client, Result } from './emailAuth';
 import { toAuthErrorKey } from './errors';
@@ -22,9 +24,21 @@ function verifiedFor(userId: string, session: VerifiedSession | null): VerifyRes
   return { ok: true, session: { access_token: session.access_token, user: { id: session.user.id } } };
 }
 
-export async function verifyPassword(userId: string, email: string, password: string, client: Client = createVerifyClient()): Promise<VerifyResult> {
+export async function verifyPassword(
+  userId: string,
+  email: string,
+  password: string,
+  client: Client = createVerifyClient(),
+  captcha: CaptchaSolver = requestCaptcha,
+): Promise<VerifyResult> {
   try {
-    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    const check = await captcha();
+    if (!check.ok) return { ok: false, error: 'auth.error.captcha' };
+    const { data, error } = await client.auth.signInWithPassword({
+      email,
+      password,
+      ...(check.token === undefined ? {} : { options: captchaOption(check.token) }),
+    });
     if (error !== null) return { ok: false, error: toAuthErrorKey(error) };
     return verifiedFor(userId, data.session);
   } catch (error) {
@@ -33,9 +47,11 @@ export async function verifyPassword(userId: string, email: string, password: st
 }
 
 /** `shouldCreateUser: false`, so an email with no account never becomes one. */
-export async function sendVerifyCode(email: string, client: Client = createVerifyClient()): Promise<Result> {
+export async function sendVerifyCode(email: string, client: Client = createVerifyClient(), captcha: CaptchaSolver = requestCaptcha): Promise<Result> {
   try {
-    const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    const check = await captcha();
+    if (!check.ok) return { ok: false, error: 'auth.error.captcha' };
+    const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: false, ...captchaOption(check.token) } });
     return error === null ? { ok: true } : { ok: false, error: toAuthErrorKey(error) };
   } catch (error) {
     return { ok: false, error: toAuthErrorKey(error) };

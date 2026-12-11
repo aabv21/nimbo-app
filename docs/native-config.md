@@ -6,7 +6,8 @@ create or edit them by hand. Native behavior lives in `app.json` and its config 
 ## Permissions
 
 Nimbo uses the network, notifications for preventive reminders, an optional approximate location for weather, and
-the microphone with speech recognition for dictation. There is no camera or contacts access. A later wave that adds a
+the microphone with speech recognition for dictation. There is no camera or contacts access, and the WebView of the bot
+check adds no permission. A later wave that adds a
 permission must list it here with the reason and the plugin that adds it.
 
 - **Approximate location (`expo-location`):** asked on the last onboarding step, only when the user taps
@@ -88,6 +89,10 @@ permission must list it here with the reason and the plugin that adds it.
   permission: the app writes only inside its own sandbox, and the user picks the target. `expo-sharing`'s config plugin
   is left out of `app.json` on purpose: it only enables receiving shares (an iOS Share Extension, Android intent
   filters), and Nimbo only sends a file. Both are native modules, so a dev build made before them must be rebuilt.
+- **WebView (`react-native-webview`):** shows Cloudflare's Turnstile widget for the bot check before the guarded
+  sign-in calls, only while a call waits for its token ([`architecture.md`](architecture.md#the-bot-check)). It adds no
+  permission and has no config plugin, so `app.json` does not change. It is a native module, so a dev build made before
+  it must be rebuilt (`pnpm android` or `pnpm ios`).
 - **Content:** a reminder's title is "Nimbo" and its body the neutral line, unless the user turned on the lock-screen
   detail in Profile; its `data` carries nothing. A signal push's title is "You have a note from Nimbo" with no body,
   unless the same opt-in is on; its `data` is only `{ url: '/today' }`, and a tap opens Today.
@@ -112,7 +117,8 @@ permission must list it here with the reason and the plugin that adds it.
   - `expo-location`, with the coarse-only options above, for the onboarding location step.
   - `expo-speech-recognition`, with the microphone and speech-recognition usage strings above, for dictation.
 - **Native modules without a plugin:** `react-native-keyboard-controller`, for keyboard handling on an edge-to-edge
-  Android ([`app.md`](app.md)); like any native module it needs a rebuild after an update.
+  Android ([`app.md`](app.md)), and `react-native-webview`, for the bot check's widget
+  ([`app.md`](app.md#auth-srcauth)); like any native module each needs a rebuild after an update.
 - **Android permissions:** `blockedPermissions` removes `ACCESS_FINE_LOCATION`.
 - **Experiments:** `typedRoutes` and `reactCompiler`.
 - **Android:** a monochrome adaptive icon, `predictiveBackGestureEnabled: false`, and
@@ -162,8 +168,8 @@ The export file is written to the cache directory, which iOS never backs up.
 | `preview` | An Android release APK, internal distribution, EAS environment `preview` | Closed testing and the mid-range Android check, installed from the EAS link |
 | `production` | Store builds (an Android App Bundle), `autoIncrement` on, EAS environment `production` | The Play Console; `eas submit` sends it to the closed-testing track (`alpha`) |
 
-The `EXPO_PUBLIC_*` values (the Supabase URL, the anon key, the Google OAuth client ids) live in each EAS environment,
-not in the file. Builds are made only from merged code, in the owner session
+The `EXPO_PUBLIC_*` values (the Supabase URL, the anon key, the Google OAuth client ids and the Turnstile site key) live
+in each EAS environment, not in the file. Builds are made only from merged code, in the owner session
 ([`owner-session.md`](owner-session.md#4-eas-and-the-preview-apk)).
 
 ## Changing native config

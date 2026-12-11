@@ -106,3 +106,25 @@ describe('verifyCode', () => {
     expect(await verifyCode('user-1', 'a@example.com', '123456', client)).toEqual({ ok: false, error: 'auth.error.unknown' });
   });
 });
+
+// Deleting an account signs in again or asks for a code: both are calls Supabase guards with a captcha.
+describe('the captcha', () => {
+  const solved = jest.fn(() => Promise.resolve({ ok: true as const, token: 'tok' }));
+  const failed = jest.fn(() => Promise.resolve({ ok: false as const }));
+
+  test('the password check and the code request carry the token', async () => {
+    const { client, auth } = fakeClient();
+    await verifyPassword('user-1', 'a@example.com', 'secret', client, solved);
+    expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: 'a@example.com', password: 'secret', options: { captchaToken: 'tok' } });
+    await sendVerifyCode('a@example.com', client, solved);
+    expect(auth.signInWithOtp).toHaveBeenCalledWith({ email: 'a@example.com', options: { shouldCreateUser: false, captchaToken: 'tok' } });
+  });
+
+  test('a failed check sends nothing', async () => {
+    const { client, auth } = fakeClient();
+    expect(await verifyPassword('user-1', 'a@example.com', 'secret', client, failed)).toEqual({ ok: false, error: 'auth.error.captcha' });
+    expect(await sendVerifyCode('a@example.com', client, failed)).toEqual({ ok: false, error: 'auth.error.captcha' });
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+  });
+});

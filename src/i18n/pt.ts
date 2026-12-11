@@ -74,6 +74,9 @@ export const pt: Record<keyof typeof en, string> = {
   'auth.error.emailInvalid': 'Digite um e-mail válido.',
   'auth.error.rateLimited': 'Muitas tentativas. Aguarde um momento e tente de novo.',
   'auth.error.cancelled': 'O login foi cancelado.',
+  'auth.error.captcha': 'O Nimbo não conseguiu confirmar que você é uma pessoa. Confira sua conexão e tente de novo.',
+  'captcha.title': 'Uma verificação rápida',
+  'captcha.body': 'Confirme que você é uma pessoa para continuar.',
 
   'boundary.title': 'Antes de começar',
   'boundary.records': 'O Nimbo anota o que você toma. Nunca diz o que tomar nem quanto.',
