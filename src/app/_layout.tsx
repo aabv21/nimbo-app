@@ -14,6 +14,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { needsAiReconsent } from '../account/consent';
 import { AuthProvider, useAuth } from '../auth/AuthProvider';
+import { CaptchaHost } from '../auth/CaptchaHost';
 import { authErrorMessage } from '../auth/errors';
 import { nextRoute } from '../auth/gate';
 import { useSignOut } from '../auth/useSignOut';
@@ -239,6 +240,8 @@ export default function RootLayout(): React.JSX.Element | null {
               <FollowedProvider>
                 <GatedStack />
               </FollowedProvider>
+              {/* After the screens, so the card of a check that needs a tap is drawn over them. */}
+              <CaptchaHost />
             </ThemeProvider>
           </I18nProvider>
         </SyncProvider>

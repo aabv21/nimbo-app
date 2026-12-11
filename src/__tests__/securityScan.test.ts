@@ -23,13 +23,15 @@ test('no file under src/, tests included, names the service-role key', () => {
   expect(hits.map(([path]) => path)).toEqual([]);
 });
 
-test('the app reads only the public EXPO_PUBLIC_* values: the Supabase URL, the anon key and the Google client ids', () => {
+test('the app reads only the public EXPO_PUBLIC_* values: the Supabase URL, the anon key, the Google client ids and the captcha site key', () => {
   const names = new Set(sources(false).flatMap(([, text]) => [...text.matchAll(/process\.env\.(\w*[A-Z0-9])\b/g)].map((match) => match[1] ?? '')));
   expect([...names].sort()).toEqual([
     'EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID',
     'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID',
     'EXPO_PUBLIC_SUPABASE_ANON_KEY',
     'EXPO_PUBLIC_SUPABASE_URL',
+    // The Turnstile site key is public by design; its secret lives only in the Supabase dashboard.
+    'EXPO_PUBLIC_TURNSTILE_SITE_KEY',
   ]);
 });
 

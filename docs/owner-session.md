@@ -44,6 +44,7 @@ planning documents). Public contact for every sender and form: `hello.aabv21@gma
 | TypeSafe | A key named `nimbo` for Jev (`jev-latest`); then a billing cap if the TypeSafe dashboard offers one. If it offers none, record that in [`audits/agent-guardrails.md`](audits/agent-guardrails.md) AG-11 and check the usage by hand each month instead | The key exists; the cap is set, or AG-11 records that none exists | Pending |
 | Expo / EAS | The existing Expo account; nothing new until [§4](#4-eas-and-the-preview-apk) | `pnpm dlx eas-cli@27 whoami` names it | Pending |
 | Firebase | Project `Nimbo` with an Android app `com.aabv21.nimbo`; `google-services.json` downloaded; an FCM V1 service-account key kept outside the repo | Both files exist on the owner's machine | Pending |
+| Cloudflare | A free account and a Turnstile widget in **Managed** mode whose only hostname is `aabv21.github.io` (the policy site's host, which the bot check's page uses as its address); the free plan has unlimited challenges, up to 20 widgets and 10 hostnames per widget | The widget exists with that hostname and shows its site key; the secret key is copied nowhere but the Supabase dashboard ([4.9](#4-eas-and-the-preview-apk)) | Pending |
 | Open-Meteo | Nothing now: the free API serves development and closed testing. The commercial plan comes before the public listing ([§10](#10-before-the-public-listing-not-v100)) | Nothing to check now | Pending (later) |
 | Apple Developer | Optional; iOS is parked. Unlocks Sign in with Apple on a device, TestFlight and APNs | Nothing until iOS unparks | Pending (parked) |
 
@@ -131,13 +132,21 @@ Once PRs #1–#5 are merged into `develop`, from an up-to-date `develop` checkou
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
 | 4.1 | `pnpm dlx eas-cli@27 login`, then `pnpm dlx eas-cli@27 init` in the repo; keep only `owner` and `extra.eas.projectId` from what it writes to `app.json`, in a pull request | `app.json` has both keys and nothing else new | Pending |
-| 4.2 | EAS environment variables, plaintext (they are public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` for `preview` and `production` (`pnpm dlx eas-cli@27 env:set --name … --value … --visibility plaintext --environment preview --environment production`); the `development` environment gets the local stack's values from `.env.local` | `pnpm dlx eas-cli@27 env:list --environment preview` shows the four | Pending |
+| 4.2 | EAS environment variables, plaintext (they are public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `EXPO_PUBLIC_TURNSTILE_SITE_KEY` (the Turnstile widget's site key, never its secret key) for `preview` and `production` (`pnpm dlx eas-cli@27 env:set --name … --value … --visibility plaintext --environment preview --environment production`); the `development` environment gets the local stack's values from `.env.local` and no site key, since the local stack has the captcha off | `pnpm dlx eas-cli@27 env:list --environment preview` shows the five | Pending |
 | 4.3 | `pnpm dlx eas-cli@27 build -p android --profile preview` from merged `develop` | The build finishes and the APK installs from its link | Pending |
 | 4.4 | `pnpm dlx eas-cli@27 credentials` → Android → the SHA-1; create the Google **Android** OAuth client (`com.aabv21.nimbo` with that SHA-1) and add its id in Supabase (3.10) | Google sign-in on the APK does not answer `DEVELOPER_ERROR` | Pending |
 | 4.5 | A pull request adds `google-services.json` at the repo root and `"googleServicesFile": "./google-services.json"` under `android` in `app.json`, together; `pnpm expo prebuild --clean` passes on it | The PR merges with CI green | Pending |
 | 4.6 | Upload the FCM V1 key: `pnpm dlx eas-cli@27 credentials` → Android → `preview` and `production` → Google Service Account → FCM V1 → upload; then delete the downloaded key | expo.dev shows the key for both | Pending |
 | 4.7 | Optional, recommended before the public listing: Expo's enhanced push security, then the function secret `EXPO_ACCESS_TOKEN` (from an empty directory) | A signal push still arrives | Pending |
 | 4.8 | Rebuild the preview APK (4.3) with Firebase in place | Profile's notification switch no longer says "not available" | Pending |
+| 4.9 | **Only after** a build with the site key (4.2) is the one installed, and it signs up and signs in with a password (so the widget answers): Supabase dashboard → Authentication settings → Bot and Abuse Protection → turn on "Enable CAPTCHA protection", provider Turnstile, and paste the widget's secret key there and nowhere else | Saved; the bot check's live check passes ([§5](#auth-and-email)) | Pending |
+
+**The order of 4.9 is what keeps people from being locked out.** Once the protection is on, Auth answers
+`400 captcha_failed` to every sign-up and password sign-in that carries no token, which is every build made without
+`EXPO_PUBLIC_TURNSTILE_SITE_KEY`. So the build that sends the token goes out first, and the switch comes last. To back
+out, turn the switch off again: that is the state the build with the site key went out in
+([`owner-runbook.md`](owner-runbook.md#decisions-on-record)). 4.9 can also wait: closed testing works with the switch
+off, and [§10](#10-before-the-public-listing-not-v100) holds it as a requirement before the public listing.
 
 ## 5. Live checks
 
@@ -152,6 +161,7 @@ APK against the hosted project unless the line says otherwise.
 | Google sign-in on the APK; Apple sign-in once the Apple account exists | Both reach the consent screens | Pending |
 | A session older than 24 hours changes the password | Supabase asks for the emailed nonce | Pending |
 | The hosted Auth rate limits (sign-up, sign-in, OTP, refresh) | Each limit is set and a burst past it is refused | Pending |
+| The bot check, once 4.9 is done: on the build with the site key, an email sign-up, a password sign-in, a resent code and a password reset; then a sign-up with no token, `curl -s -X POST https://<ref>.supabase.co/auth/v1/signup -H 'apikey: <anon key>' -H 'content-type: application/json' -d '{"email":"<a test address>","password":"<a password>"}'` | The four work on the build, with no card or with one tap on it; the `curl` is answered 400 with `captcha_failed` and Auth lists no new user for that address; Google sign-in still works, since it asks for no check | Pending |
 | `verify_jwt` on the deployed functions: an expired, a wrong-key and a signed-out JWT against each of the four | The gateway or the function answers 401, never 200 | Pending |
 | The gateway's CORS answer for `/functions/v1/*` | No `access-control-allow-origin` for an unknown origin beyond Supabase's own default | Pending |
 
@@ -250,7 +260,8 @@ With both keys in this shell only (`read -s` then `export`), never in `.env.loca
 ## 7. Maestro
 
 On the local stack, with the mocks serving ([`testing.md`](testing.md#end-to-end-flows-maestro)). The dev build must be
-rebuilt first, since `expo-file-system` and `expo-sharing` are native.
+rebuilt first, since `expo-file-system`, `expo-sharing` and `react-native-webview` are native. The flows run with the
+captcha off, as the local stack is ([`local-stack.md`](local-stack.md#the-bot-check)).
 
 | Step | Command | Pass when | Status |
 |---|---|---|---|
@@ -290,7 +301,8 @@ options → "Profile HWUI rendering" (or read `adb shell dumpsys gfxinfo com.aab
 |---|---|---|
 | A Brazilian data-protection lawyer reviews the Portuguese policy (legal bases, art. 20, art. 33 VIII, the encarregado) and whether Mexico needs the postal address (Q12) | Changes merged in all three files | Pending |
 | Open-Meteo's commercial API Standard plan, then `OPEN_METEO_URL=https://customer-api.open-meteo.com` and `OPEN_METEO_API_KEY` as function secrets and a redeploy of `monitor`, or a provider switch | A forecast call with the key answers 200 | Pending |
-| A captcha on sign-up and an overall spend budget for the AI beyond the per-user quotas | Both in place | Pending |
+| The captcha on sign-up turned on in the hosted project: its code is in place, and what is left is the owner's, the Cloudflare widget ([§1](#accounts)), the site key in EAS (4.2) and the switch ([4.9](#4-eas-and-the-preview-apk)) | The bot check's live check passes ([§5](#auth-and-email)) | Pending |
+| An overall spend budget for the AI beyond the per-user quotas | In place | Pending |
 | The password minimum decision (SEC-17) | Decided and, if raised, changed in the hosted setting, `config.toml` and the three catalogs | Pending |
 | The emergency number for each launch country, and the notification texts review | As in [`owner-runbook.md`](owner-runbook.md#steps) | Pending |
 | Embed the fonts with the `expo-font` config plugin ([`audits/react-native-performance.md`](audits/react-native-performance.md) RNP-10): add the plugin with the six faces to `app.json`, `pnpm expo prebuild --clean`, rebuild, and compare cold start to Today before and after on the mid-range phone ([§8](#8-the-mid-range-android-check)) | Cold start is no slower, and the fonts render without the runtime load; RNP-10 updated | Pending |

@@ -13,7 +13,7 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   `FollowedProvider`, and guards the route groups with `Stack.Protected` from `nextRoute`; while the answer is `/loading` it
   shows a loading view instead (Try again and Sign out once signed in). Every root screen goes through one helper that
   also guards it with `routeAllowed`, so a screen the condition's modules do not open renders a replace to the landing
-  route instead of itself ([Condition pack and what is followed](#condition-pack-and-what-is-followed-srccondition)). It mounts `ReminderSync` only while something followed has the cabinet and `PushSync` only while something followed has the signals. `index.tsx` forwards the landing route to the allowed screen.
+  route instead of itself ([Condition pack and what is followed](#condition-pack-and-what-is-followed-srccondition)). It mounts `ReminderSync` only while something followed has the cabinet and `PushSync` only while something followed has the signals, and `CaptchaHost` after the screens, so the card of a bot check that needs a tap is drawn over them ([Auth](#auth-srcauth)). `index.tsx` forwards the landing route to the allowed screen.
 - `(auth)/`: `intro` (the three value screens a signed-out phone opens on once; every way out marks it seen),
   `sign-in`, `sign-up`, `confirm-email` (the 6-digit code, with resend) and `reset`.
 - `welcome/`: `boundary` (adult confirmation, the not-a-medical-device boundary and, apart under its own header, the
@@ -160,11 +160,40 @@ The chat stays on the phone and is not in the export.
 - `gate.ts`: `nextRoute`, the pure gate, re-consent and the choice of what to follow included.
 - `authService.ts` re-exports the whole auth surface; `emailAuth.ts` (sign up, sign in, code confirm,
   resend, reset, sign out, and `signOutLocally` for after a deletion) has no native imports so the integration tests can load it;
-  `socialAuth.ts` (Apple and Google ID-token sign-in, with `nonce.ts`) is the native part.
+  `socialAuth.ts` (Apple and Google ID-token sign-in, with `nonce.ts`) is the native part. The four calls hosted Auth
+  guards with a captcha, `signUpWithEmail`, `signInWithEmail`, `resendSignUpCode` and `requestPasswordReset`, first get a
+  token from their `captcha` parameter (`requestCaptcha` unless a test passes its own) and answer `auth.error.captcha`
+  without sending anything when the check fails. Confirming a code, the new password after a reset, sign-out and the
+  ID-token sign-in ask for none ([The bot check](architecture.md#the-bot-check)).
+- `captcha.ts`: the app's side of the bot check, with no React and no native import, so `emailAuth.ts` still loads under
+  plain Node. `captchaSiteKey()` is the only reader of `EXPO_PUBLIC_TURNSTILE_SITE_KEY` (public, not a secret); unset or
+  blank, the check is off, as on the local stack. `requestCaptcha()` answers `{ ok: true, token }` with a fresh token from
+  the mounted host (`setCaptchaHost`), `{ ok: true, token: undefined }` when the check is off, and `{ ok: false }` with a
+  site key and no host, or a host that throws: a guarded call never goes out without its token. `captchaOption(token)` is
+  the `captchaToken` option, or nothing at all when the check is off, so the request is the one sent before the check
+  existed.
+- `captchaPage.ts`: the HTML page the check's WebView shows, Cloudflare's Turnstile widget and nothing else. The widget is
+  rendered explicitly with `appearance: 'interaction-only'` (out of sight unless Cloudflare asks for a tap) and with no
+  retry and no refresh, so one request gets one answer; the site key, theme and language are embedded as JSON with `<`
+  escaped. The page reports `token`, `interactive`, `passive` or `failed` (error, expired, timeout, unsupported, or the
+  script not loading) through `postMessage` and receives nothing the person typed. `parseCaptchaMessage` accepts only
+  those shapes, with a token of at most 2048 characters, and `captchaNavigationAllowed` lets the page load only itself,
+  blank frames and `https://challenges.cloudflare.com/`.
+- `CaptchaHost.tsx`: mounted once in the root layout. With a site key it registers itself as the host, and a
+  `react-native-webview` exists only while a call waits, a new page for every check since a token is spent by the call
+  that carries it. Until Cloudflare asks for a tap it is invisible, takes no touch and is hidden from the screen reader;
+  then a card shows the widget under "One quick check", with Cancel. The check fails on Cancel, on Android's back button
+  while the card shows, on a page that reports a failure or fails to load, after 30 seconds (`CAPTCHA_TIMEOUT_MS`) with
+  nothing on screen (while the card shows, Turnstile's own timeout ends it), and when the host unmounts; a second check
+  while one waits fails at once, since the buttons that ask are disabled while they wait. The page's base URL is the
+  policy site's (`POLICY_BASE_URL`), so the widget runs on the hostname `aabv21.github.io`, which the Turnstile widget
+  must list. A top-frame navigation goes through `captchaNavigationAllowed`; Cloudflare's own inner frames load freely.
 - `reverify.ts`: confirming it's the user before a deletion, on a second client (`createVerifyClient`):
   `canVerifyInPlace`, `verifyPassword`, `sendVerifyCode` and `verifyCode`, each answering a session only for the same
-  user id ([Account deletion on the phone](#account-deletion-on-the-phone)).
-- `errors.ts` maps Supabase auth errors to message keys; `validation.ts` checks input before a
+  user id ([Account deletion on the phone](#account-deletion-on-the-phone)). `verifyPassword` and `sendVerifyCode` get a
+  captcha token first, like the calls in `emailAuth.ts`; `verifyCode` needs none.
+- `errors.ts` maps Supabase auth errors to message keys, `auth.error.captcha` for the server's `captcha_failed` included
+  (a token spent, expired, or missing from a build without the check); `validation.ts` checks input before a
   request; `useSignOut.ts` signs out even when offline; `SocialButtons.tsx` is the provider buttons: Google
   only when the build has its client ids, Apple only on iPhone.
 

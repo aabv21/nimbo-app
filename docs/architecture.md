@@ -1,12 +1,12 @@
 # How Nimbo works
 
-This page covers where Nimbo runs, what each part does, how the app decides which screen to show,
+This page covers where Nimbo runs, what each part does, how the app decides which screen to show, the bot check before sign-in,
 the conditions and their modules (and how to add one), how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
 the red-flag paths, the companion and its guards, the overuse guard, the insights, the habits and the evidence page, the signals and the hourly monitor,
 Today's companion note, the weather, push notifications, reminders, premium, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
 the owner's setup are drawn dashed.
 
-![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the app's FollowedProvider (what the person follows) and monitor's per-user lookup read the condition registry, the shared code whose packFor fails on an unknown id; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
+![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, to Cloudflare Turnstile for the bot check before a sign-in call that Auth guards with a captcha (dashed, like Auth verifying that token with Cloudflare: both wait on the owner's setup), and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the app's FollowedProvider (what the person follows) and monitor's per-user lookup read the condition registry, the shared code whose packFor fails on an unknown id; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
 
 System context: [interactive page](diagrams/system-context.html) · [source](diagrams/system-context.json)
 
@@ -25,8 +25,9 @@ not a medical device and never diagnoses or prescribes.
   Android. It keeps the session and the last profile in an on-device key-value store, and the user's
   health records in a local SQLite database, so it opens and logs offline.
 - **One Supabase project.** Auth, Postgres 17 with row-level security, and the `companion` Edge Function.
-  Today only the local stack in Docker exists (`pnpm db:start`, [`local-stack.md`](local-stack.md)); no
-  hosted project is set up yet ([`owner-runbook.md`](owner-runbook.md)). The phone holds only the project
+  Development and the tests run against the local stack in Docker (`pnpm db:start`,
+  [`local-stack.md`](local-stack.md)); the hosted project exists and has no user yet, and the owner's steps finish its
+  setup ([`owner-runbook.md`](owner-runbook.md)). The phone holds only the project
   URL and the anon key, both public by design; every request carries the user's session token.
 - **The model providers.** Anthropic (Claude Sonnet 5.5 converses, Claude Haiku 5.5 is the fallback
   classifier) and TypeSafe (Jev screens every message and reply), called only from the `companion`
@@ -38,6 +39,10 @@ not a medical device and never diagnoses or prescribes.
   ([Push notifications](#push-notifications)). Locally it is a mock on the host.
 - **The email provider.** Brevo's SMTP sends Auth's confirmation and reset codes on the hosted project (the owner sets it
   up, [`owner-session.md`](owner-session.md#3-after-the-merges-the-supabase-project)); locally Mailpit catches them.
+- **The bot check.** Cloudflare Turnstile tells a person from a script before the auth calls that hosted Supabase Auth
+  guards with a captcha: the phone gets a token from Cloudflare's widget and Auth verifies it
+  ([The bot check](#the-bot-check)). It is off on the local stack and in any build without a site key, and the hosted
+  project asks for no token until the owner turns the protection on.
 - **The policy site.** The privacy policy in English, Spanish and Portuguese is published on GitHub Pages from a public
   repository of its own (`POLICY_BASE_URL` in `src/account/consent.ts`); the app opens it in the browser.
 - **The keep-alive.** `.github/workflows/keepalive.yml` calls `keep_alive()` once a day with the anon key, so a free
@@ -69,6 +74,8 @@ not a medical device and never diagnoses or prescribes.
 | Open-Meteo, Expo push | External | The pressure forecast and the push relay to FCM and APNs, called only by `monitor` (and `push-claim` for its code push). |
 | Anthropic, TypeSafe | External | Claude Sonnet 5.5 and Haiku 5.5, and Jev, called only by `companion` with the function's secrets ([`ai.md`](ai.md)). |
 | Brevo SMTP, GitHub Pages | External | Auth's email codes on the hosted project; the published privacy policy. Both are owner setup ([`owner-session.md`](owner-session.md)). |
+| `CaptchaHost` | Phone | Mounted over the screens; shows Cloudflare's widget in a WebView only while an auth call waits for its token, unseen unless a tap is needed ([The bot check](#the-bot-check)). |
+| Cloudflare Turnstile | External | Issues the token a guarded auth call carries, to the widget on the phone, and answers Auth when it verifies that token with the widget's secret key. Owner setup, not turned on yet ([`owner-session.md`](owner-session.md#4-eas-and-the-preview-apk)). |
 | Keep-alive workflow | GitHub Actions | `keepalive.yml`: a daily `POST /rest/v1/rpc/keep_alive` with the anon key, from the repository variables. |
 
 ## Data model
@@ -179,6 +186,39 @@ that answer.
 The sign-up path: sign up, then the code screen (`confirm-email`). Signing in with an unconfirmed
 address leads to the same screen, which then says no code is on its way yet and leads with sending one. A password reset uses the `reset` screen
 with its own code.
+
+### The bot check
+
+Hosted Supabase Auth can guard its public endpoints with a captcha (it supports hCaptcha and Cloudflare Turnstile):
+with the protection on, a guarded call that carries no token from the provider is answered `400 captcha_failed`. Nimbo
+uses Turnstile. The check is in the code and waits on the owner's setup: a build without a site key runs none, and the
+hosted project does not ask for a token yet.
+
+- **Which calls ask for it.** Sign-up, password sign-in, a sign-up code resent and a password reset asked for
+  (`src/auth/emailAuth.ts`), and the delete screen's password check and emailed code (`src/auth/reverify.ts`). Each
+  calls `requestCaptcha()` itself, inside the auth function and never in a screen, and sends nothing when the check
+  fails; the screen then shows `auth.error.captcha`, the message the server's own `captcha_failed` also maps to. A
+  token is valid for 300 seconds and for one call, so every call asks for a fresh one.
+- **Which calls ask for none.** Entering a 6-digit code (`verifyOtp`), Apple and Google sign-in (`signInWithIdToken`)
+  and the session's token refresh: Supabase does not guard them.
+- **How it is solved.** `CaptchaHost`, mounted once in the root layout over the screens, shows Cloudflare's widget in a
+  WebView that exists only while a call waits. The widget is rendered `interaction-only`, so most checks pass with
+  nothing on screen; only when Cloudflare asks for a tap does a small card appear, with Cancel. The page gets the site
+  key, the theme and the language, never what the person typed, and may load only itself and Cloudflare's challenge. A
+  check that neither answers nor asks for a tap within 30 seconds fails, so no button waits for ever
+  ([`app.md`](app.md#auth-srcauth)).
+- **Off without a site key.** `EXPO_PUBLIC_TURNSTILE_SITE_KEY` is the widget's public key. While it is unset, as on the
+  local stack and in the test suites, `requestCaptcha()` answers at once with no token and each request is the one sent
+  before the check existed. With a site key and no host mounted it fails closed: a guarded call never goes out without
+  its token.
+- **The hostname.** The page's base URL is the policy site's (`POLICY_BASE_URL`), so the widget runs on
+  `aabv21.github.io`, the hostname the Turnstile widget lists.
+- **What Cloudflare receives.** The IP address and technical signals of the phone's WebView, never the email, the
+  password or a record; the privacy policy names Cloudflare as a processor for this
+  ([`privacy-policy.md`](privacy-policy.md)).
+- **The order it is turned on in.** The build that sends the token ships first, and only then does the owner turn the
+  protection on in the hosted project. The other way round, every build without the site key is refused on sign-up and
+  password sign-in ([`owner-runbook.md`](owner-runbook.md#decisions-on-record)).
 
 ## Conditions and modules
 
@@ -412,7 +452,7 @@ the fixture packs do.
 | Registry | `conditions` in `registry.ts`, read through `packFor(id)`, which returns the frozen pack the registry already holds or throws `UnknownConditionError`; `MANIFEST` in `src/condition/modules.ts`. | A condition is an entry in `conditions`; a module is a row in `MANIFEST` plus the wiring [Adding a module](#adding-a-module) lists. In the app and the functions only the seam reads the registry (`conditionScan.test.ts`), and `packFor` fails closed on an unknown id. |
 | Factory | `companionTools(pack)` in `_shared/companion/tools.ts` builds a condition's tool list from its settings, once per condition id, and reuses it (`tools.condition.test.ts`). | The companion's tool list comes only from this function; `cachedBlock.test.ts` pins migraine's bytes. |
 | Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`, `habitStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
-| Adapter | One module per outside service's transport: `_shared/weather.ts` (Open-Meteo), `_shared/models.ts` (the HTTP calls to Anthropic and TypeSafe), `_shared/push.ts` (Expo push) and, on the phone, `src/lib/supabase.ts` (the Supabase client). | Every request to Open-Meteo, Expo push, Anthropic or TypeSafe is sent by its adapter, and the phone reaches Supabase only through its client. Three things fall short of "one file knows the provider": the functions have no Supabase adapter, the model provider's request and reply shapes are spread wider than `models.ts`, and `monitor` matches the weather provider's address (Known limits, below). |
+| Adapter | One module per outside service's transport: `_shared/weather.ts` (Open-Meteo), `_shared/models.ts` (the HTTP calls to Anthropic and TypeSafe), `_shared/push.ts` (Expo push) and, on the phone, `src/lib/supabase.ts` (the Supabase client) and `src/auth/captcha.ts` with its host and page (Cloudflare Turnstile). | Every request to Open-Meteo, Expo push, Anthropic or TypeSafe is sent by its adapter, the phone reaches Supabase only through its client, and it reaches Turnstile only through the captcha host's page. Three things fall short of "one file knows the provider": the functions have no Supabase adapter, the model provider's request and reply shapes are spread wider than `models.ts`, and `monitor` matches the weather provider's address (Known limits, below). |
 | Dependency injection | Each handler takes a `deps` object (`env`, `fetch`, `now` where it reads the clock, and `resolvePack` in `companion` and `monitor`); a component takes the pack from `ConditionProvider`. | No handler or component binds a pack of its own. That is what lets the fixture packs and the offline tests run. |
 | Guard | The account-state gate (`nextRoute`), the route guard (`routeAllowed` in the root layout), `visibleTabs` and `todaySections`. `tabsFor`, `routeAllowed` and `sectionsFor` are the manifest's filters these call. | Whether an entry point is reachable is decided in one place per kind: routes in the root layout, tabs in `visibleTabs`, Today's sections in `todaySections`. |
 
@@ -1113,9 +1153,17 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
 - **Coarse location only.** The phone rounds a fix to one decimal before saving it, the columns hold
   nothing finer, and the app never reads the area back (`PROFILE_COLUMNS` leaves it out). The forecast
   request carries that cell and nothing else ([Weather](#weather)).
-- **No secrets in the bundle.** `EXPO_PUBLIC_*` holds only the Supabase URL, the anon key and the
-  Google OAuth client ids. The service-role key is read by `integration/helpers.ts` and scripts
-  only, never under `src/`.
+- **No secrets in the bundle.** `EXPO_PUBLIC_*` holds only the Supabase URL, the anon key, the
+  Google OAuth client ids and the Turnstile site key, which is public by design. The service-role key is read by
+  `integration/helpers.ts` and scripts only, never under `src/`, and the Turnstile secret key exists only in the
+  hosted project's Auth settings.
+- **A bot check on sign-up and the other guarded auth calls.** Sign-up is open, and every limit on what an account can
+  spend is per account, so scripted sign-ups are the way around them. Beside Auth's own rate limits, the app gets a
+  Cloudflare Turnstile token before sign-up, password sign-in, a code resent or emailed and a reset asked for, and a
+  failed check sends nothing ([The bot check](#the-bot-check)). The control is in the code and not in force yet: Auth
+  refuses a call without a token only once the owner turns the protection on in the hosted project, after the build
+  that carries the site key is out ([`owner-session.md`](owner-session.md#4-eas-and-the-preview-apk)). Until then a
+  script can still call the sign-up endpoint directly.
 - **AI behind the server.** The Anthropic and TypeSafe keys are function secrets; the phone holds none.
   `companion` reads only the caller's rows with the caller's token, sends providers no name, email, id or
   location, and screens every message and reply ([`red-team.md`](red-team.md)).
@@ -1279,6 +1327,14 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   the sandbox protects it; an encrypted adapter is the recorded upgrade ([`audits/security.md`](audits/security.md)).
 - **The policy is published apart, with placeholders.** `pnpm policy:check` fails while any owner placeholder is left,
   so nothing is published half-filled.
+- **Turnstile for the bot check, in a WebView.** Someone in a migraine attack should not have to solve an image puzzle:
+  Turnstile usually passes with nothing on screen and at most asks for one tap. Its free plan has no limit on
+  challenges, and Supabase Auth verifies its tokens itself. It adds no captcha SDK, only `react-native-webview`, the
+  WebView Expo supports, with no config plugin and no permission ([The bot check](#the-bot-check)).
+- **The captcha token is asked for inside the auth functions.** A token is spent by the call that carries it, so the
+  function that makes the call asks for it: no screen can forget the check or reuse a token, and a failed check stops
+  the call before anything is sent. The solver is a parameter with `requestCaptcha` as its default, so the tests pass
+  their own.
 - **Commits by milestone.** Each wave's branch history has one commit per milestone, each reviewed
   before it is kept, so the history reads as the build order.
 

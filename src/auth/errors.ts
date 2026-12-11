@@ -11,6 +11,7 @@ export type AuthErrorKey =
   | 'auth.error.rateLimited'
   | 'auth.error.network'
   | 'auth.error.cancelled'
+  | 'auth.error.captcha'
   | 'auth.error.unknown';
 
 /** The catalog message an error shows; the exhaustive switch fails typecheck for an error with no text in en, es and pt. */
@@ -32,6 +33,8 @@ export function authErrorMessage(error: AuthErrorKey): MessageKey {
       return 'error.network';
     case 'auth.error.cancelled':
       return 'auth.error.cancelled';
+    case 'auth.error.captcha':
+      return 'auth.error.captcha';
     case 'auth.error.unknown':
       return 'error.generic';
   }
@@ -47,6 +50,8 @@ const CODE_TO_KEY: Readonly<Record<string, AuthErrorKey>> = {
   invalid_otp: 'auth.error.invalidCode',
   over_email_send_rate_limit: 'auth.error.rateLimited',
   over_request_rate_limit: 'auth.error.rateLimited',
+  // The server refused the token (spent, expired, or sent by a build without the check).
+  captcha_failed: 'auth.error.captcha',
 };
 
 /** The native-module codes surfaced when a user cancels an Apple or Google sign-in sheet. */

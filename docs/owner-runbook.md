@@ -30,6 +30,14 @@ update a step's status and date when it changes.
   medications, habits and check-ins)" instead of "my migraine records", because the app will serve more than one
   condition. Edited under its first version, `2026-12-01`, for the same reason as above: the hosted project had no
   account and no consent. After the first one, this edit would be a new version that everyone has to accept.
+- **The build with the bot check ships before the captcha is turned on (2026-12-11):** hosted Auth, once its
+  "Enable CAPTCHA protection" switch is on, answers `400 captcha_failed` to every sign-up and password sign-in without
+  a token, and only a build made with `EXPO_PUBLIC_TURNSTILE_SITE_KEY` sends one. So the order is fixed: the Cloudflare
+  widget, the site key in EAS, the build, that build installed and signing in, and only then the switch with the
+  widget's secret key. Turned on earlier, the switch locks every build without the site key out of sign-up and
+  password sign-in. The secret key is pasted into the Supabase dashboard and nowhere else: never the chat, the repo, a
+  commit or `.env.local` ([`owner-session.md`](owner-session.md#4-eas-and-the-preview-apk),
+  [`architecture.md`](architecture.md#the-bot-check)).
 
 ## Steps
 
@@ -61,6 +69,9 @@ update a step's status and date when it changes.
 | Include `signals` in `export-data` | Done | `export-data` exports every `signals` row of the user (kind, cause key, local date, evidence, computed and pushed times) as `signals` ([`api.md`](api.md#export-data)). |
 | Paste the localized confirmation, recovery and magic link email templates and subjects into the hosted project | Pending ([`owner-session.md`](owner-session.md#3-after-the-merges-the-supabase-project)) | Copy `supabase/templates/confirmation.html`, `recovery.html` and `magic_link.html` and the three `subject` lines from `supabase/config.toml` as they are (the `magic_link` one without the surrounding `'''`): each branches on `.Data.locale` (English, Spanish, Portuguese) and prints the 6-digit `{{ .Token }}` the app asks for; the magic link one is the code that confirms it's the user before a deletion. Then sign up once per language and check the email and subject arrive in it ([`local-stack.md`](local-stack.md#auth-and-email)). |
 | Set up Brevo's SMTP and the hosted Auth settings | Pending: the Auth settings are in place (2026-12-03); the SMTP and the email rate limit are not | Brevo's SMTP as Auth's sender (`hello.aabv21@gmail.com`), confirmations on, OTP length 6, Site URL `nimbo://`, the email rate limit ([`owner-session.md`](owner-session.md#3-after-the-merges-the-supabase-project)). |
+| Create the Cloudflare account and the Turnstile widget | Pending | A free account, then a widget in Managed mode with the hostname `aabv21.github.io`: the bot check's page uses the policy site's address (`POLICY_BASE_URL`), so that is the hostname Cloudflare sees. The free plan has unlimited challenges, up to 20 widgets and 10 hostnames per widget. The site key is public; the secret key goes only into the Supabase dashboard ([`owner-session.md`](owner-session.md#accounts)). |
+| Set the Turnstile site key in EAS | Pending | `EXPO_PUBLIC_TURNSTILE_SITE_KEY`, plaintext, for `preview` and `production`, before the build; a build without it runs no bot check and sends no token ([`owner-session.md`](owner-session.md#4-eas-and-the-preview-apk)). |
+| Turn on captcha protection in the hosted project | Pending (after the build with the site key is installed) | Authentication settings → Bot and Abuse Protection → "Enable CAPTCHA protection", provider Turnstile, with the widget's secret key. Never before the build that sends the token is out (the decision above). Then the live check: sign-up and password sign-in work on that build, and a `curl` sign-up with no token is refused ([`owner-session.md`](owner-session.md#auth-and-email)). The code is in place and inactive until this step. |
 | Deploy `export-data` and `delete-account` | Done, 2026-12-03 | Only after the merge, with the other functions ([`owner-session.md`](owner-session.md#3-after-the-merges-the-supabase-project)); they need no secret of their own. |
 | Have a Brazilian data-protection lawyer review the policy | Pending (before the public store listing) | The Portuguese text first: the legal bases, art. 20, art. 33 VIII, the encarregado, and Mexico's postal-address point ([`owner-session.md`](owner-session.md#10-before-the-public-listing-not-v100)). |
 | Fill in the Play Console forms | Pending | The privacy policy URL, the Health apps declaration, Data safety, the account-deletion URL (`<policy>#delete-your-account`), the "not a medical device" line and the closed-testing countries ([`owner-session.md`](owner-session.md#9-play-console)). |

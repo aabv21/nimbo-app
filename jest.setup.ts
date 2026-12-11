@@ -132,6 +132,8 @@ jest.mock('expo-sqlite/kv-store', () => {
 
 // The file system and the share sheet are native: an in-memory cache directory whose files a suite can list, and a
 // share sheet that is available and settles at once.
+// The native WebView has no module under Jest; the captcha host's own suite replaces this with one it can drive.
+jest.mock('react-native-webview', () => ({ WebView: () => null }));
 jest.mock('expo-file-system', () => require('./src/test/fileSystemMock'));
 jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn(() => Promise.resolve(true)),

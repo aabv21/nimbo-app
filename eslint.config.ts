@@ -136,6 +136,7 @@ export default defineConfig(
       'src/profile/__tests__/{useTimezoneSync,useLanguageSync,useProfileChange,profileRepository}.test.ts',
       'src/profile/__tests__/NotificationSettings.test.tsx',
       'src/auth/__tests__/AuthProvider.test.tsx',
+      'src/auth/__tests__/CaptchaHost.test.tsx',
       'src/lib/{local,outbox,sync}/__tests__/*.test.{ts,tsx}',
       'src/insights/__tests__/*.test.{ts,tsx}',
       'src/signals/__tests__/useTodaySignals.test.ts',
