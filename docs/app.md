@@ -201,6 +201,11 @@ The chat stays on the phone and is not in the export.
   reminders go when the root layout unmounts `ReminderSync`. A failed withdrawal changes nothing
   (`profile.follow.off.failed`), and a failed write leaves the condition on, with the AI already off when it was
   withdrawn (`profile.follow.off.partial`). The records are kept.
+- `AreaSetting.tsx`: the approximate area again, in Profile's notification section and only with the signals
+  followed. "Use my area now" reads one coarse fix (`captureCoarseLocation`) and saves it; "Erase my area" writes none
+  without asking for the location. The area is never read back, so the notice says what was just done, and with no
+  permission or no fix nothing is written. It is the only way to give the area after setup, and so after a condition
+  that used it was turned off and on.
 - `FamilyHistory.tsx`: Profile's "About me". One optional question per followed condition that has a `familyKey`
   (`family.q.<key>`), answered yes, no or "I don't know" and saved through Profile's own `useProfileChange`, with
   "Clear my answer" once answered. It renders nothing when no followed condition asks, and Profile then shows no

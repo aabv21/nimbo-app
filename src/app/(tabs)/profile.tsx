@@ -21,6 +21,7 @@ import type { RequestErrorKind } from '../../lib/requestResult';
 import { useSyncState } from '../../lib/sync/SyncProvider';
 import { useOncePerFocus } from '../../lib/useOncePerFocus';
 import { useAgentNotes } from '../../memory/useAgentNotes';
+import { AreaSetting } from '../../profile/AreaSetting';
 import { FamilyHistory } from '../../profile/FamilyHistory';
 import { FollowSetting } from '../../profile/FollowSetting';
 import { NotificationSettings } from '../../profile/NotificationSettings';
@@ -394,6 +395,8 @@ export default function Profile(): React.JSX.Element | null {
       {userId === null || !notifies ? null : (
         <Section title={t('profile.sec.notif')}>
           <NotificationSettings key={userId} userId={userId} />
+          {/* The area is the pressure warning's, so it shows only with the warnings followed. */}
+          {hasModules(pack, 'signals') ? <AreaSetting /> : null}
         </Section>
       )}
 

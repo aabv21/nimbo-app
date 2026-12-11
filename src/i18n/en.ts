@@ -865,4 +865,12 @@ export const en = {
   'family.no': 'No',
   'family.unsure': 'I don’t know',
   'family.clear': 'Clear my answer',
+  'profile.area.title': 'Approximate area',
+  'profile.area.sub': 'For the air pressure notice. Nimbo keeps a rough area, about 10 km wide, and never your exact location.',
+  'profile.area.use': 'Use my area now',
+  'profile.area.saved': 'Your approximate area was saved.',
+  'profile.area.unread': 'Nimbo could not read your location. Check the location permission in your phone’s settings.',
+  'profile.area.erase': 'Erase my area',
+  'profile.area.erased': 'Your approximate area was erased.',
+  'profile.area.failed': 'That could not be saved. Try again.',
 } as const;

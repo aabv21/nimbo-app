@@ -866,4 +866,12 @@ export const pt: Record<keyof typeof en, string> = {
   'family.no': 'Não',
   'family.unsure': 'Não sei',
   'family.clear': 'Apagar minha resposta',
+  'profile.area.title': 'Região aproximada',
+  'profile.area.sub': 'Para o aviso de pressão atmosférica. O Nimbo guarda uma região aproximada, de uns 10 km, e nunca sua localização exata.',
+  'profile.area.use': 'Usar minha região agora',
+  'profile.area.saved': 'Sua região aproximada foi salva.',
+  'profile.area.unread': 'O Nimbo não conseguiu ler sua localização. Confira a permissão de localização nos ajustes do seu celular.',
+  'profile.area.erase': 'Apagar minha região',
+  'profile.area.erased': 'Sua região aproximada foi apagada.',
+  'profile.area.failed': 'Não foi possível salvar. Tente de novo.',
 };
