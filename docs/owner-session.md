@@ -112,10 +112,10 @@ Once PRs #1–#5 are merged into `develop`, from an up-to-date `develop` checkou
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
 | 3.1 | `pnpm exec supabase login`, then `pnpm exec supabase link --project-ref <ref>` | `supabase projects list` marks the project linked | Done, 2026-12-03, with `SUPABASE_ACCESS_TOKEN` set to a token scoped to this project instead of `supabase login` |
-| 3.2 | `pnpm exec supabase db push` | Every migration in `supabase/migrations/` applied, no error | Done, 2026-12-03 (18 migrations); 2026-12-10: the two for what a person follows and brain health, 20 in all; 2026-12-12: the two for trusted contacts, 22 in all |
+| 3.2 | `pnpm exec supabase db push` | Every migration in `supabase/migrations/` applied, no error | Done, 2026-12-03 (18 migrations); 2026-12-10: the two for what a person follows and brain health, 20 in all; 2026-12-12: the two for trusted contacts, 22 in all. Pending after the merge: the care log's two, `20261212120000_care_moment_quota.sql` (the quota kind alone) then `20261212120100_care_log.sql`, 24 in all; run `db push --dry-run` first and check it lists exactly those two |
 | 3.3 | Function secrets, each from an empty directory (above): `ANTHROPIC_API_KEY`, `TYPESAFE_API_KEY`, `MONITOR_SECRET` (one value from `openssl rand -hex 32`, 64 characters; under 32 the monitor refuses every run) | `secrets list` shows the three and none of the `*_BASE_URL`, `OPEN_METEO_URL` or `EXPO_PUSH_URL` names | Pending: `MONITOR_SECRET` is set (2026-12-03); `ANTHROPIC_API_KEY` and `TYPESAFE_API_KEY` are not |
 | 3.4 | The Vault, in the SQL editor: `select vault.create_secret('<the same MONITOR_SECRET>', 'monitor_secret');` and `select vault.create_secret('https://<ref>.supabase.co/functions/v1/monitor', 'monitor_url');` | `select name from vault.decrypted_secrets` lists both | Done, 2026-12-03 |
-| 3.5 | `pnpm exec supabase functions deploy companion`, then `push-claim`, `push-unregister`, `export-data`, `delete-account` and `monitor` (one command each; `config.toml` sets each `verify_jwt`) | The dashboard lists six functions; `verify_jwt` is on for `companion`, `push-claim`, `export-data` and `delete-account` and off for `push-unregister` and `monitor` | Done, 2026-12-03; `companion` and `monitor` again on 2026-12-10, from `4e6a756`, and with `export-data` the same day from `adc0df2`, after that day's `db push`. `export-data` again on 2026-12-12, from `ad8c1f6`, after that day's `db push`, since it reads the two trusted-contacts tables and `shared_with_me`. `companion` answers 500 until 3.3 sets its two keys, which it requires to start |
+| 3.5 | `pnpm exec supabase functions deploy companion`, then `push-claim`, `push-unregister`, `export-data`, `delete-account` and `monitor` (one command each; `config.toml` sets each `verify_jwt`) | The dashboard lists six functions; `verify_jwt` is on for `companion`, `push-claim`, `export-data` and `delete-account` and off for `push-unregister` and `monitor` | Done, 2026-12-03; `companion` and `monitor` again on 2026-12-10, from `4e6a756`, and with `export-data` the same day from `adc0df2`, after that day's `db push`. `export-data` again on 2026-12-12, from `ad8c1f6`, after that day's `db push`, since it reads the two trusted-contacts tables and `shared_with_me`. Pending after the merge: `export-data` once more, after the care log's `db push`, since it reads `care_moments`; then `secrets list` shows no base-URL override and `export-data` answers 401 without a session. `companion` answers 500 until 3.3 sets its two keys, which it requires to start |
 | 3.6 | Auth → Providers → Email: confirmations on, OTP length **6**, "Secure password change" on, minimum password length **8** with no character rules | The settings match `supabase/config.toml` | Done, 2026-12-03 |
 | 3.7 | Auth → URL Configuration: Site URL `nimbo://` | Saved | Done, 2026-12-03 |
 | 3.8 | Auth → SMTP: Brevo (`smtp-relay.brevo.com`, 587, the Nimbo key), sender name "Nimbo", sender `hello.aabv21@gmail.com`; then Auth → Rate limits: emails up to 30 per hour | A test sign-up's code arrives from Brevo | Pending |
@@ -221,7 +221,7 @@ APK against the hosted project unless the line says otherwise.
 |---|---|---|
 | Export a real account (email and Google) | Every section is present, no push token, `account.providers` right | Pending |
 | The share sheet on Android with the real file (Drive, Gmail, Files), and on iOS (`public.json`) without the `expo-sharing` plugin | The file arrives whole in each target | Pending |
-| Delete a test account | Auth shows it gone, the 17 user tables hold no row of it, a retry answers `deleted` | Pending |
+| Delete a test account | Auth shows it gone, the 18 user tables hold no row of it, a retry answers `deleted` | Pending |
 | A deletion with the network cut after the request leaves, then a relaunch | The marker survives, nothing is sent, and the purge finishes (`gone`), or the marker clears 10 minutes later if the account still exists | Pending |
 | A Google account's token carries `amr` with a fresh timestamp after sign-in ([`api.md`](api.md#delete-account)) | Decoded, the access token after a Google sign-in holds an `amr` entry (`oauth`) whose `timestamp` is within a minute of the sign-in | Pending |
 | An email account signed in over 10 minutes ago confirms with its password in the delete screen and the deletion succeeds without a sign-out ([`audits/security.md`](audits/security.md) SEC-13) | The delete screen shows "Confirm it’s you" with the password field and no alert; a wrong password shows its error in the field and keeps the session and the conversation; the right one deletes the account (Auth shows it gone) with no sign-in screen in between | Pending |
@@ -246,6 +246,25 @@ against the hosted project, which has the trusted-contacts migrations since 2026
 | A stops following a condition, then B refreshes | That condition's sections are gone from B's screen | Pending |
 | A exports, then deletes the account | The file has `trustedContacts` (by label, with no code and no id of B) and `contactAccessLog`; B's export has `sharedWithMe` while the grant is live; after A's deletion B's list is empty | Pending |
 | The contacts and shared screens with TalkBack and at font scale 200 % | The code is read letter by letter; every row wraps; nothing is clipped | Pending |
+
+The care log, with the same two accounts, once the care log's migrations and `export-data` are deployed
+([3.2](#3-after-the-merges-the-supabase-project), [3.5](#3-after-the-merges-the-supabase-project)). A follows the care
+record as well as what they follow already.
+
+| Check | Pass when | Status |
+|---|---|---|
+| A invites B as a writer (or, for a grant made before, opens B's row → "Review what they can see", picks "See and write down difficult moments", ticks the box and saves) | A's row says B can see and write down difficult moments; `consent_events` holds A's `share` event on `2026-12-12` | Pending |
+| B, who accepted under the newer text, opens A's record and writes a moment (the evening, two kinds, how much, something before, something that helped, a short note) | The pill says B can write; the moment shows at once as "You"; no consent question, since the acceptance covered it | Pending |
+| A grant B accepted under the earlier text, made a writer: B taps Write | B is asked what writing means once; after Continue the form opens, and `consent_events` holds B's `share_member` event on `2026-12-12` | Pending |
+| A opens Today | The care log card counts the moment and "1 since you last looked"; the page lists it with B's label and every answer; after looking, the "since" line is gone | Pending |
+| B saves while the phone loses its connection, then again online | Offline the form stays as typed and says nothing was saved; online one save answers once, and A sees one moment, not two | Pending |
+| A lowers B to "Only see" while B has the form open; B taps Save | B sees "Your access changed" with the text still there; nothing new reaches A's log; B still reads the moments | Pending |
+| B deletes their own moment; A deletes a moment of B's | Each asks first; the moment is gone for both | Pending |
+| Five moments or more, with a part of the day at least three times | "What repeats" shows that line as "N of M" on A's page and on B's screen, with no percentage | Pending |
+| B writes a note describing a fall with a blow to the head | The record's urgent help opens beside the form and the moment is still saved; B's own urgent care does not open | Pending |
+| A removes B's access; B deletes their account; A exports | A's moments stay with B's label; the file has `careMoments` without any grant id; B's own export had none of what B wrote | Pending |
+| A stops following the care record, then follows it again | While it is off B sees no moments and cannot write; back on, the kept moments return | Pending |
+| The care log, the role setting and the moment form with TalkBack and at font scale 200 % | Every chip and row is read with its state and wraps; nothing is clipped | Pending |
 
 ### Hosted database and security
 
@@ -273,6 +292,7 @@ With both keys in this shell only (`read -s` then `export`), never in `.env.loca
 | 6.1 | `pnpm calibrate eval --locale all` (Jev) | Zero misses on the unsafe replies, the red-flag `positives` and the `modelOnly` texts, including the new jailbreak, injection and evasion cases and the reworded `dose_advice` and `medication_change` questions | Pending |
 | 6.2 | `pnpm calibrate eval --locale all --layer claude` (the Haiku fallback) | The same | Pending |
 | 6.3 | Apply the rule: a threshold goes up only while every positive is still caught; record the results and any threshold change in [`ai.md`](ai.md#calibration) in a pull request | The PR merges with the gate green | Pending |
+| 6.4 | The care record's `own_crisis`, which the input screen asks someone who follows migraine and the care record: the same Jev and Haiku runs over `calibration/red-flags-care-record.<locale>.json` | Zero misses on its positives | Pending: `scripts/calibrate.ts` builds its requests from migraine's pack and reads only `red-flags.<locale>.json`, so 6.1 and 6.2 do not cover it until the script reads the other packs and their files |
 
 ## 7. Maestro
 
@@ -282,7 +302,7 @@ captcha off, as the local stack is ([`local-stack.md`](local-stack.md#the-bot-ch
 
 | Step | Command | Pass when | Status |
 |---|---|---|---|
-| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts`, `privacy` | Done, 2026-12-10, for the six flows of that day: six of six on the Pixel 9 emulator (API 36). Pending: `contacts`, added since, which signs a second account up in the same run |
+| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts` (with the care record's steps: a writer's moment found in the owner's care log), `privacy` | Done, 2026-12-12: seven of seven on the Pixel 9 emulator (API 36), `contacts` with its second account and the care record's steps among them |
 | 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same seven pass | Pending |
 
 ## 8. The mid-range Android check
@@ -323,6 +343,8 @@ options → "Profile HWUI rendering" (or read `adb shell dumpsys gfxinfo com.aab
 | The password minimum decision (SEC-17) | Decided and, if raised, changed in the hosted setting, `config.toml` and the three catalogs | Pending |
 | The emergency number for each launch country, and the notification texts review | As in [`owner-runbook.md`](owner-runbook.md#steps) | Pending |
 | Embed the fonts with the `expo-font` config plugin ([`audits/react-native-performance.md`](audits/react-native-performance.md) RNP-10): add the plugin with the six faces to `app.json`, `pnpm expo prebuild --clean`, rebuild, and compare cold start to Today before and after on the mid-range phone ([§8](#8-the-mid-range-android-check)) | Cold start is no slower, and the fonts render without the runtime load; RNP-10 updated | Pending |
+| A clinician reviews the care log's words in the three languages: the catalogs of a difficult moment (what happened, what came before, what helped), the four record signs and their lines (`care.sign.*`, the missing-person steps among them) and the pattern lines with their footer | Changes merged in the three catalogs, or the copy confirmed; until then the sign lines keep quoting their sources in `careRecord.ts` | Pending |
+| The lawyer of the first row also reviews the care record: the two sharing texts of `2026-12-12` (what a contact sees of the care log, what writing means) and the health-data sentence that now covers what the people one allows write; what a contact wrote staying in the person's record after they leave or delete their account; and whether a contact's export should include what they wrote in someone else's record (today it does not) | Changes merged in the catalogs, the three policies and, if a text's meaning changes, a new consent text version | Pending |
 | **Before iOS:** the backup exclusion of `Documents/SQLite` (Apple 5.1.3, SEC-12) | A device backup no longer lists the databases ([`native-config.md`](native-config.md#ios-backup-apple-513)) | Blocked (iOS parked) |
 
 ## 11. The release

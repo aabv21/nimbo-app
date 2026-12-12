@@ -1,5 +1,6 @@
 // The conditions Nimbo knows. An unknown id is an error: no path falls back to a default condition.
 import { brainHealth } from './brainHealth.ts';
+import { careRecord } from './careRecord.ts';
 import { migraine } from './migraine.ts';
 import type { ConditionModules, ConditionPack, ModuleName, PackWith, RedFlagKey } from './types.ts';
 
@@ -8,7 +9,7 @@ export const FOLLOWED_BEFORE_CHOICE: readonly string[] = Object.freeze(['migrain
 
 // A null prototype, so an inherited name such as `toString` is not a condition.
 export const conditions: Readonly<Record<string, ConditionPack>> = Object.freeze(
-  Object.assign(Object.create(null) as Record<string, ConditionPack>, { migraine, brain_health: brainHealth }),
+  Object.assign(Object.create(null) as Record<string, ConditionPack>, { migraine, brain_health: brainHealth, care_record: careRecord }),
 );
 
 /** The registered ids, in the registry's order: what a person can choose from. */
@@ -103,6 +104,7 @@ export const MODULE_NEEDS = Object.freeze({
   cabinet: Object.freeze([] as const),
   checkin: Object.freeze([] as const),
   habits: Object.freeze([] as const),
+  carelog: Object.freeze([] as const),
   overuse: Object.freeze(['cabinet'] as const),
   insights: Object.freeze(['episodes', 'checkin'] as const),
   // `computeSignals` runs every rule together, and reads the insights' window as its history.

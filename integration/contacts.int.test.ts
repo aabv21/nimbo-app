@@ -2,7 +2,9 @@
 // summary, see the look on the owner's side, and lose access the moment it is removed.
 
 import { signInWithEmail } from '../src/auth/emailAuth';
-import { acceptInvite, endContact, fetchContacts, fetchSharedRecord, fetchSharedWithMe, inviteContact } from '../src/contacts/contactsRepository';
+import { fetchCareLog } from '../src/care/careLogRepository';
+import { acceptInvite, acceptWriting, endContact, fetchContacts, fetchSharedRecord, fetchSharedWithMe, inviteContact, logMoment, removeMoment, setContactRole } from '../src/contacts/contactsRepository';
+import type { MomentDraft } from '../src/contacts/contactsRepository';
 import { anonClient, createUser, deleteUser, loadIntegrationEnv, serviceClient, uniqueEmail } from './helpers';
 
 loadIntegrationEnv();
@@ -37,7 +39,7 @@ test('an owner shares their record with a contact, sees them look, and removes t
   expect((await owner.client.rpc('save_habit_day', { p_local_date: today, p_fields: { activity_minutes: 30, social: true, alcohol: true } })).error).toBeNull();
 
   // Invite: the code comes back once, and the owner's list shows it pending.
-  const invited = await inviteContact('My daughter', 'Mum', 'es', owner.client);
+  const invited = await inviteContact('My daughter', 'Mum', 'viewer', 'es', owner.client);
   if (!invited.ok) throw new Error(`invite failed: ${invited.kind}`);
   expect(invited.value.code).toMatch(/^[ABCDEFGHJKMNPQRSTVWXYZ23456789]{8}$/);
   const pending = await fetchContacts(owner.client);
@@ -101,7 +103,7 @@ test('a stranger cannot end a grant, and a contact who leaves loses access witho
   const owner = await onboarded('contacts-owner2', ['brain_health']);
   const contact = await onboarded('contacts-member2', ['migraine']);
   const stranger = await onboarded('contacts-stranger', ['migraine']);
-  const invited = await inviteContact('A friend', 'Sam', 'en', owner.client);
+  const invited = await inviteContact('A friend', 'Sam', 'viewer', 'en', owner.client);
   if (!invited.ok) throw new Error(`invite failed: ${invited.kind}`);
   expect(await acceptInvite(invited.value.code, 'en', contact.client)).toEqual({ ok: true, value: 'accepted' });
 
@@ -114,10 +116,70 @@ test('a stranger cannot end a grant, and a contact who leaves loses access witho
   expect(await fetchContacts(owner.client)).toEqual({ ok: true, value: [] });
 });
 
+// The care record with two real sessions and a third that has only the grant's id: the owner makes a writer, the
+// writer logs a moment, both read it, lowering the role stops the next write, and the owner removes the moment.
+test('a writer logs a difficult moment in the owner\'s care record, and only while the owner allows it', async () => {
+  const owner = await onboarded('care-owner', ['care_record']);
+  const writer = await onboarded('care-writer', ['migraine']);
+  const stranger = await onboarded('care-stranger', ['migraine']);
+  const since = new Date(Date.now() - 100 * 86_400_000).toISOString().slice(0, 10);
+
+  const invited = await inviteContact('My daughter', 'Mum', 'writer', 'es', owner.client);
+  if (!invited.ok) throw new Error(`invite failed: ${invited.kind}`);
+  expect(await acceptInvite(invited.value.code, 'en', writer.client)).toEqual({ ok: true, value: 'accepted' });
+  const listed = await fetchContacts(owner.client);
+  expect(listed.ok && listed.value[0]).toMatchObject({ role: 'writer', current: true });
+
+  // The owner's day is the record's `today`; the moment is written for it.
+  const opened = await fetchSharedRecord(invited.value.id, writer.client);
+  if (!opened.ok || opened.value === null) throw new Error('the writer could not read the shared record');
+  expect(opened.value).toMatchObject({ role: 'writer', writing: 'yes', moments: [], episodes: null, habitDays: null });
+  const draft: MomentDraft = { id: crypto.randomUUID(), localDate: opened.value.today, dayPart: 'evening', kinds: ['restlessness', 'repeated_questions'], distress: 2, before: ['tired'], helped: ['calm_voice'], length: '10_30', note: 'Calmer after dinner.' };
+
+  // A stranger with the grant's id writes and reads nothing, and agreeing to write is not theirs to do.
+  expect(await logMoment(invited.value.id, { ...draft, id: crypto.randomUUID() }, stranger.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await fetchSharedRecord(invited.value.id, stranger.client)).toEqual({ ok: true, value: null });
+  expect((await acceptWriting(invited.value.id, 'en', stranger.client)).ok).toBe(false);
+  expect((await setContactRole(invited.value.id, 'writer', 'en', stranger.client)).ok).toBe(false);
+
+  // Saved once, however many times it is sent.
+  expect(await logMoment(invited.value.id, draft, writer.client)).toEqual({ ok: true, value: 'saved' });
+  expect(await logMoment(invited.value.id, draft, writer.client)).toEqual({ ok: true, value: 'saved' });
+
+  // Both sides read it: the writer as their own, the owner with the label they gave.
+  const read = await fetchSharedRecord(invited.value.id, writer.client);
+  expect(read.ok && read.value?.moments).toEqual([{ ...draft, mine: true }]);
+  const log = await fetchCareLog(since, owner.client);
+  if (!log.ok) throw new Error(`the owner could not read their care log: ${log.kind}`);
+  expect(log.value.map(({ createdAt, ...moment }) => [moment, typeof createdAt])).toEqual([[{ ...draft, authorLabel: 'My daughter' }, 'string']]);
+
+  // The table gives the writer nothing, they cannot write it directly, and no id of the owner reached them.
+  expect((await writer.client.from('care_moments').select('id')).data).toEqual([]);
+  expect((await writer.client.from('care_moments').insert({ id: crypto.randomUUID(), user_id: owner.id, author_label: 'x', local_date: draft.localDate, day_part: 'evening', kinds: ['other'], distress: 1 })).error).not.toBeNull();
+  expect(JSON.stringify(read)).not.toContain(owner.id);
+  expect(await removeMoment(draft.id, stranger.client)).toEqual({ ok: true, value: false });
+
+  // Lowered to a viewer, the next write is refused and the moments are still read.
+  expect(await setContactRole(invited.value.id, 'viewer', 'es', owner.client)).toEqual({ ok: true, value: undefined });
+  expect(await logMoment(invited.value.id, { ...draft, id: crypto.randomUUID() }, writer.client)).toEqual({ ok: true, value: 'refused' });
+  const lowered = await fetchSharedRecord(invited.value.id, writer.client);
+  expect(lowered.ok && lowered.value).toMatchObject({ role: 'viewer', writing: 'no', moments: [expect.objectContaining({ id: draft.id })] });
+
+  // The owner removes the moment; nothing is left for either side.
+  expect(await removeMoment(draft.id, owner.client)).toEqual({ ok: true, value: true });
+  expect(await fetchCareLog(since, owner.client)).toEqual({ ok: true, value: [] });
+  const emptied = await fetchSharedRecord(invited.value.id, writer.client);
+  expect(emptied.ok && emptied.value?.moments).toEqual([]);
+
+  // Each change of what the contact can do is a consent on record.
+  const events = await serviceClient().from('consent_events').select('kind,granted,version').eq('user_id', owner.id).eq('kind', 'share');
+  expect(events.data).toEqual([{ kind: 'share', granted: true, version: '2026-12-12' }, { kind: 'share', granted: true, version: '2026-12-12' }]);
+});
+
 // The app asks a contact to accept the terms and finish setup first; the server holds the same line.
 test('an account that has not finished setup can neither invite nor accept', async () => {
   const owner = await onboarded('contacts-owner3', ['brain_health']);
-  const invited = await inviteContact('A friend', 'Sam', 'en', owner.client);
+  const invited = await inviteContact('A friend', 'Sam', 'viewer', 'en', owner.client);
   if (!invited.ok) throw new Error(`invite failed: ${invited.kind}`);
 
   const email = uniqueEmail('contacts-newcomer');
@@ -125,7 +187,7 @@ test('an account that has not finished setup can neither invite nor accept', asy
   const newcomer = anonClient();
   expect(await signInWithEmail(email, PASSWORD, newcomer)).toEqual({ ok: true });
   expect(await acceptInvite(invited.value.code, 'en', newcomer)).toEqual({ ok: false, kind: 'invalid' });
-  expect(await inviteContact('Someone', 'Me', 'en', newcomer)).toEqual({ ok: false, kind: 'invalid' });
+  expect(await inviteContact('Someone', 'Me', 'viewer', 'en', newcomer)).toEqual({ ok: false, kind: 'invalid' });
   expect(await fetchSharedRecord(invited.value.id, newcomer)).toEqual({ ok: true, value: null });
   // The code was not spent by the refused try.
   const pending = await fetchContacts(owner.client);

@@ -12,7 +12,8 @@ import { fonts, radius, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
 import { acceptInvite } from './contactsRepository';
 
-const TERMS: readonly MessageKey[] = ['contacts.accept.body', 'contacts.accept.revoke', 'contacts.accept.logged'];
+// What writing means is part of the contact's text: accepting under it is the consent a writer needs.
+const TERMS: readonly MessageKey[] = ['contacts.accept.body', 'contacts.accept.writing', 'contacts.accept.revoke', 'contacts.accept.logged'];
 /** The fewest characters a code has once its hyphen and spaces are gone. */
 const CODE_LENGTH = 8;
 

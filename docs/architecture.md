@@ -3,7 +3,7 @@
 This page covers where Nimbo runs, what each part does, how the app decides which screen to show, the bot check before sign-in,
 the conditions and their modules (and how to add one), how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
 the red-flag paths, the companion and its guards, the overuse guard, the insights, the habits and the evidence page, the signals and the hourly monitor,
-Today's companion note, the weather, push notifications, reminders, premium, trusted contacts, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
+Today's companion note, the weather, push notifications, reminders, premium, trusted contacts, the care log, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
 the owner's setup are drawn dashed.
 
 ![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, to Cloudflare Turnstile for the bot check before a sign-in call that Auth guards with a captcha (dashed, like Auth verifying that token with Cloudflare: both wait on the owner's setup), and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the app's FollowedProvider (what the person follows) and monitor's per-user lookup read the condition registry, the shared code whose packFor fails on an unknown id; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
@@ -16,9 +16,10 @@ Each interactive page adds search, focus and both color themes; open it in a bro
 
 ## What the system does and where it runs
 
-Nimbo is a health diary for two conditions, and a person follows one or both: migraine (log attacks, spot
-patterns and get calm guidance from the companion) and brain health (log the day's habits and see the week
-against the weekly amount of activity the WHO recommends). It runs in English, Spanish or Portuguese. It is
+Nimbo is a health diary for three conditions, and a person follows one or more: migraine (log attacks, spot
+patterns and get calm guidance from the companion), brain health (log the day's habits and see the week
+against the weekly amount of activity the WHO recommends) and the care record (for someone living with memory loss:
+the trusted contacts they allow write down difficult moments, and everyone with access sees what repeats). It runs in English, Spanish or Portuguese. It is
 not a medical device and never diagnoses or prescribes.
 
 - **The phone.** An Expo SDK 58 app (React Native, strict TypeScript, Expo Router) for iOS and
@@ -53,19 +54,19 @@ not a medical device and never diagnoses or prescribes.
 
 | Component | Runs | What it does |
 |---|---|---|
-| Expo app | Phone | Routes in `src/app/`, gated by account state; the three themes; the tab shell, crisis mode, the cabinet, the check-in, History, the Companion tab, and brain health's habits entry, week and evidence page ([`app.md`](app.md)). |
+| Expo app | Phone | Routes in `src/app/`, gated by account state; the three themes; the tab shell, crisis mode, the cabinet, the check-in, History, the Companion tab, brain health's habits entry, week and evidence page, and the care log ([`app.md`](app.md)). |
 | Local store and outbox | Phone | `nimbo.db`: mirrors of the five tracking tables, which every screen reads, the queue of RPC calls that carries each change to the server, and the companion chat, kept only on this phone ([Health data offline](#health-data-offline)). |
 | Local reminders | Phone | Preventive medication reminders scheduled on the phone, with no server ([Reminders and lock-screen privacy](#reminders-and-lock-screen-privacy)). |
 | Auth | Supabase | Email and password with a 6-digit email code to confirm and to reset, and Sign in with Apple and Google through native ID tokens. |
-| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses`, `checkins` and `habit_days` (with the debrief columns), `entitlements`, `agent_notes`, `usage_counters`, and the trusted contacts' `care_contacts` and `care_access_log` ([`database.md`](database.md)). |
+| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses`, `checkins` and `habit_days` (with the debrief columns), `entitlements`, `agent_notes`, `usage_counters`, the trusted contacts' `care_contacts` and `care_access_log`, and the care log's `care_moments` ([`database.md`](database.md)). |
 | `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns, the consent versions and the onboarding stamp, and, with the contact functions below, of the consent history; they stamp the server clock. |
-| `invite_contact`, `accept_invite`, `end_contact`, `shared_with_me`, `shared_record` | Postgres | Trusted contacts: the only writers of a grant and its access log, and the one way a contact reads another person's record, as a bounded summary ([Trusted contacts](#trusted-contacts)). |
+| `invite_contact`, `accept_invite`, `end_contact`, `shared_with_me`, `shared_record`, `set_contact_role`, `accept_writing`, `log_moment`, `remove_moment` | Postgres | Trusted contacts: the only writers of a grant, its role and its access log, the one way a contact reads another person's record, as a bounded summary, and the one way a contact writes in it, a difficult moment at a time ([Trusted contacts](#trusted-contacts), [The care log](#the-care-log)). |
 | Tracking RPCs | Postgres | The ten `security definer` writers of the tracking tables (`set_dose_helped` and `save_habit_day` included), called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
 | `save_agent_note`, `delete_agent_note` | Postgres | The only writers of the agent's notes, at most 20 per user ([`database.md`](database.md#companion-data)). |
-| `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units, `export-data`'s `export` unit and, from `accept_invite`, each wrong invitation code; no client may call it ([`database.md`](database.md#ai-quotas)). |
+| `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units, `export-data`'s `export` unit and, from the database, each wrong invitation code (`accept_invite`) and each moment a contact writes (`log_moment`); no client may call it ([`database.md`](database.md#ai-quotas)). |
 | `has_premium` | Postgres | Whether the caller has premium, from their own `entitlements` row ([Premium](#premium)). |
 | `keep_alive` | Postgres | A no-op the anon key may call. |
-| Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, and brain health's habit settings and red flags, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
+| Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, brain health's habit settings and red flags, and the care record's catalogs, pattern minimums, record signs and red flag, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
 | `FollowedProvider` and the module manifest | Phone | What the signed-in person follows, as one pack for every screen and as each followed pack on its own, and the table of the tabs, routes, Today sections and setup steps each module brings (`src/condition/`). `SharedProvider` does the same for the owner of a shared record, around that one screen's sections. |
 | `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
 | `push-claim`, `push-unregister` | Edge Functions | Reclaim a push token another account holds, by a code pushed to it; forget a token after a sign-out, with the device secret ([Push notifications](#push-notifications)). |
@@ -81,7 +82,7 @@ not a medical device and never diagnoses or prescribes.
 
 ## Data model
 
-![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates fifteen settings columns of profiles directly, what the person follows and the family answers among them (a trigger stamps the first choice of what to follow), and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications, checkins and habit_days only through the ten tracking RPCs that the outbox calls, set_dose_helped and save_habit_day included, where a dose references its medication and loses its episode when the episode is deleted; it reads its own entitlements row through has_premium and writes agent_notes only through the note RPCs; the contact RPCs (invite_contact, accept_invite, end_contact, shared_with_me and shared_record) are the only writers of care_contacts and its care_access_log, append each side's consent to consent_events, and invite_contact sets profiles.shared_name, while a contact reads another person's record only through shared_record; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims, cached forecasts, and grants ended over 90 days ago with their log); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
+![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates fifteen settings columns of profiles directly, what the person follows and the family answers among them (a trigger stamps the first choice of what to follow), and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications, checkins and habit_days only through the ten tracking RPCs that the outbox calls, set_dose_helped and save_habit_day included, where a dose references its medication and loses its episode when the episode is deleted; it reads its own entitlements row through has_premium and writes agent_notes only through the note RPCs; the nine contact RPCs (invite_contact, accept_invite, end_contact, shared_with_me, shared_record, set_contact_role, accept_writing, log_moment and remove_moment) are the only writers of care_contacts with each contact's role, its care_access_log and care_moments, whose link to the grant that wrote a moment is set null when that grant goes, append each side's consent to consent_events, and invite_contact sets profiles.shared_name, while a contact reads another person's record only through shared_record and writes in it only through log_moment; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims, cached forecasts, and grants ended over 90 days ago with their log); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
 
 Data model: [interactive page](diagrams/data-model.html) · [source](diagrams/data-model.json)
 
@@ -102,9 +103,10 @@ writes it (`export-data` reads the caller's rows with the service role). This wa
 `push_tokens` (written only through `register_push_token` with the device secret, with `push_claims` and
 `push_claim_starts` behind `push-claim`), and the server-only `weather_cache` and `push_tickets`. `record_inputs`
 reads a user's records for the rules, and `profiles_check_timezone` refuses a zone `private.is_time_zone` does not
-know. `care_contacts` holds who a person shares their record with and `care_access_log` the days each contact
-looked; the owner reads their own rows, a contact reads neither table, and the five contact functions are their only
-writers ([Trusted contacts](#trusted-contacts)). `consent_texts` lists the published consent versions and `consent_events` keeps every answer
+know. `care_contacts` holds who a person shares their record with and what each contact can do, `care_access_log` the days
+each contact looked, and `care_moments` the difficult moments contacts wrote in the person's care record; the owner
+reads their own rows, a contact reads none of the three tables, and the nine contact functions are their only writers
+([Trusted contacts](#trusted-contacts), [The care log](#the-care-log)). `consent_texts` lists the published consent versions and `consent_events` keeps every answer
 ([The consent model](#the-consent-model)). Every table with a `user_id` cascades from `auth.users`, which is how
 `delete-account` removes an account ([Privacy and data rights](#privacy-and-data-rights)). `prune_expired_caches()` runs
 hourly at minute 17. The columns, policies, grants and RPC contracts are in [`database.md`](database.md).
@@ -141,11 +143,11 @@ choice existed has no stamp and is never taken out of Today for it: it changes w
 
 `nextRoute` takes the pack of what the person follows, so the AI question and the setup steps are those of the choice.
 The setup steps are the ones its modules bring, in the order
-`SETUP_ORDER` gives (triggers, priority, medications, notifications, location; migraine brings all five and brain
-health none), registered
+`SETUP_ORDER` gives (triggers, priority, medications, notifications, location; migraine brings all five, brain
+health and the care record none), registered
 together with the cabinet form for the medications step. The last one due calls `completeOnboarding`, which stamps the
 profile on the phone and queues `complete_onboarding` in the outbox, so the user moves to Today even offline (`app.md`,
-local store and outbox). When nothing followed brings a step, as for brain health alone, Today opens and the root
+local store and outbox). When nothing followed brings a step, as for brain health or the care record alone, Today opens and the root
 layout does the same, unless
 the person follows only what this build does not know: then onboarding stays open for a build that does. The AI
 question belongs to onboarding: someone onboarded who has never answered it answers from Profile, and is never taken
@@ -225,7 +227,7 @@ hosted project does not ask for a token yet.
 
 ## Conditions and modules
 
-Nimbo serves two conditions, migraine and brain health, and a person follows one or both. No screen, hook or function
+Nimbo serves three conditions, migraine, brain health and the care record, and a person follows one or more. No screen, hook or function
 assumes one of them: each asks what the person follows and works from what those conditions declare. This section names
 the parts, says where they live and the rules that hold them, and gives the steps to add a condition or a module.
 
@@ -237,9 +239,9 @@ reads it the same way, as the diagram's card says; drawing that third line would
 
 | Term | Meaning |
 |---|---|
-| Condition | An entry in the registry, `conditions` in `supabase/functions/_shared/condition/registry.ts`: `migraine` and `brain_health`. |
+| Condition | An entry in the registry, `conditions` in `supabase/functions/_shared/condition/registry.ts`: `migraine`, `brain_health` and `care_record`. |
 | Pack | A condition's typed data, a `ConditionPack` (`types.ts` in the same folder): a core every condition has, plus the settings of each module the condition declares. |
-| Module | A feature a condition can declare or leave out: `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals`, `companion` or `habits` (the type `ModuleName`). |
+| Module | A feature a condition can declare or leave out: `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals`, `companion`, `habits` or `carelog` (the type `ModuleName`). |
 | Shell | What every condition gets and none can switch off: sign-in, account and consent, Today and Profile, languages, themes, push delivery, sync, quotas, export, account deletion, and the safety path (red-flag matching, the urgent-care screen and the emergency call). |
 | Pack in view | The pack of what the person follows: a condition's own pack, or one composed from several. The app shows its screens from it, and a function serves one user from it. |
 | Followed packs | Each followed condition's own pack, one by one, in the registry's order. The phone reads them for what belongs to one condition and not to the sum: Today's selector, the family question and the evidence page's family part. |
@@ -262,10 +264,13 @@ of switches.
 | `signals` | `SignalSettings` | Each rule's thresholds, the ranking (`priority`) and Today's cap (`maxOnToday`) | `episodes`, `cabinet`, `overuse`, `checkin`, `insights` |
 | `companion` | `CompanionSettings` | Nothing yet: declaring it switches the companion on | `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals` |
 | `habits` | `HabitSettings` | `minuteChoices` (the minutes a day can be given, the last one meaning "that or more"), `weeklyMinutes` (the weekly amount the week is counted against), `vigorousFactor` (how many moderate minutes a vigorous one counts as) and `pastWeeks` (the earlier weeks shown) | none |
+| `carelog` | `CareLogSettings` | The five catalogs of a difficult moment (`kinds`, `before`, `helped`, `dayParts`, `lengths`), `quietKeys` (the answers that mean "nothing", never a pattern line), `noteMax` (280), `windowDays` (90, the days shown, counted and written), the pattern minimums (`patterns`: `minMoments` 5, `minCount` 3, `maxPerGroup` 2) and `recordSigns`, the signs for someone who accompanies the person ([Red flags and urgent care](#red-flags-and-urgent-care)) | none |
 
-Migraine declares the first seven and brain health declares `habits` alone, with `weeklyMinutes` 150 and
+Migraine declares the first seven, brain health declares `habits` alone, with `weeklyMinutes` 150 and
 `vigorousFactor` 2 from the WHO's 2020 guidelines on physical activity (150 minutes of moderate activity a week, or 75
-of vigorous).
+of vigorous), and the care record declares `carelog` alone. Its catalogs are plain words for what a relative sees
+(restless, repeated questions, walking off, refusing help; tired, noise or many people, a change of routine; a calm
+voice, music, giving space), and none of them names a medicine.
 
 The last column is `MODULE_NEEDS` in `registry.ts`: the modules each module's code reads besides its own settings.
 `computeSignals` runs its six rules together and reads the insights' window as its history, so `signals` is all or
@@ -284,8 +289,9 @@ settings as an argument, never a pack of its own: `overuseStatus(doseDays, pack)
 `catalogKeys(settings, catalog)`, `computeSignals(user, now, pack)`, `signalPushCopy` with the signal settings, and the
 episode store's writes with `EpisodeSettings`.
 
-`RedFlagKey` is one union over every registered condition's flags: migraine's seven and brain health's `stroke` and
-`sudden_confusion`. `SignalKind` and `MedicationClass` are still migraine's unions, and become per condition when
+`RedFlagKey` is one union over every registered condition's flags: migraine's seven, brain health's `stroke` and
+`sudden_confusion`, and the care record's `own_crisis`. `RecordSignKey` is a union of its own for the care log's
+record signs, which are not red flags. `SignalKind` and `MedicationClass` are still migraine's unions, and become per condition when
 another condition brings values of its own ([Adding a condition](#adding-a-condition) lists what holds them).
 
 ### The registry
@@ -294,7 +300,7 @@ another condition brings values of its own ([Adding a condition](#adding-a-condi
 
 | Export | What it is |
 |---|---|
-| `conditions` | The frozen registry, `{ migraine, brain_health }`, on a null prototype, so an inherited name such as `toString` is not a condition. |
+| `conditions` | The frozen registry, `{ migraine, brain_health, care_record }`, on a null prototype, so an inherited name such as `toString` is not a condition. |
 | `CONDITION_IDS` | The registered ids, in the registry's order: what a person can choose from. |
 | `RED_FLAG_KEYS` | Every red-flag key a registered condition can raise, derived from the packs: what a companion reply may carry. `_shared/companion/contract.ts` re-exports it. |
 | `packFor(id)` | The pack for an id, or a thrown `UnknownConditionError` that carries the `conditionId`. There is no default and no fallback. |
@@ -308,8 +314,9 @@ another condition brings values of its own ([Adding a condition](#adding-a-condi
 
 The folder `supabase/functions/_shared/condition/` imports nothing at run time from outside itself and holds no React,
 so Deno and the app load the same files. Its `index.ts` re-exports the registry with the rest of the pack code, and the
-app imports all of it from `src/condition/`. `migraine.ts` and `brainHealth.ts` are the two packs, and both build their
-red flags with `flag()` in `redFlags.ts`. `__tests__/fixtureCondition.ts` holds two
+app imports all of it from `src/condition/`. `migraine.ts`, `brainHealth.ts` and `careRecord.ts` are the three packs, and
+each builds its red flags with `flag()` in `redFlags.ts`; the care record builds its record signs with `sign()` there,
+and `matchRecordSigns` matches them. `__tests__/fixtureCondition.ts` holds two
 packs used only by tests and registered nowhere, `checkinOnly` and `episodesAndCabinet`
 ([The condition seam](testing.md#the-condition-seam)).
 
@@ -361,6 +368,7 @@ root screen's name, which is its first path segment:
 | `signals` | none | none | `signals` | `notifications`, `location` |
 | `companion` | `companion` | `memory` | none | none |
 | `habits` | none | `evidence` | `habits`, `week` | none |
+| `carelog` | none | `care-log` | `carelog` | none |
 
 Four readers of the manifest decide what a person sees, so the shell holds no `if` per module:
 
@@ -374,7 +382,7 @@ Four readers of the manifest decide what a person sees, so the shell holds no `i
   (`contacts`, `shared`) and the AI consent screen (`ai-consent`) belong to no row, so no condition can switch them off. `src/__tests__/conditionScan.test.ts` fails on a
   `<Stack.Screen` registered beside the helper, and on a root route the helper does not register.
 - **Today.** `todaySections` in `src/today/todaySections.ts` lists a section only when `sectionsFor` leaves it on. The
-  habits entry and its week close every order.
+  habits entry, its week and the care log's card close every order.
 - **Setup.** `setupSteps(pack)` keeps the steps of the modules the pack declares, in `SETUP_ORDER`. The gate opens the
   first one, and `useSetupStep` gives each its progress, its next step and, on the last, the end of onboarding.
 
@@ -384,7 +392,9 @@ Profile shows no AI section and no "What I know about you" row; Today shows no A
 note, and a debrief row opens the episode editor as it does with the AI off; crisis mode shows no "Tell me", no promise
 of tomorrow's debrief and no line about logging without the AI. Without `overuse`, the cabinet list still lists the
 medications, with no day count, overuse notice or limits line. Without `checkin`, Profile shows no period switch;
-with neither `signals` nor `cabinet`, it shows no notification settings. A link into a module's route from another tab
+with neither `signals` nor `cabinet`, it shows no notification settings. Without `carelog`, Trusted contacts offers no
+choice of what a contact can do, in the invitation or on a contact's row, and a shared record whose owner does not
+follow the care record shows no moments, no way to write and no urgent help. A link into a module's route from another tab
 (the
 Companion tab's attack button, Profile's cabinet row) asks `routeAllowed` first. A switched-off block renders nothing in
 its place; no empty state stands in for a module the condition leaves out.
@@ -427,16 +437,18 @@ A handler resolves the pack from a row it already reads, and passes it down. `co
   premium read and the screening unit; nothing else is read and no model is called before it. Nothing known followed
   answers `503 unavailable`, logged with the stage `condition` and never what is followed. Nothing followed with the
   companion, or with a module the companion needs, answers `403 ai_off`, which the phone already reads as the AI being
-  off: that is the answer for someone who follows brain health alone. The tool list is built per condition id
+  off: that is the answer for someone who follows brain health or the care record alone. The tool list is built per condition id
   (`companionTools` in
   `_shared/companion/tools.ts`) and reused, so migraine's cached prompt block keeps its bytes, also for someone who
   follows brain health as well (`cachedBlock.test.ts`); the system prompt
   (`COMPANION_SYSTEM_PROMPT`) is still one text, written for migraine. The input screen reads the pack's red flags, so
-  someone who follows both is screened for the flags of both, and a response may name any key in `RED_FLAG_KEYS`.
+  someone who follows migraine and another condition is screened for that condition's flags too (brain health's two,
+  the care record's `own_crisis`), and a response may name any key in `RED_FLAG_KEYS`. The care log's record signs are
+  not red flags and never reach it.
 - **`monitor`** resolves each user once, from the `following` column `monitor_targets()` returns, before the forecast
   lookups and the visit. A user with nothing known followed counts as `failed`, and the run goes on. A user whose
   pack does not declare the signals and every module
-  they read, as someone who follows brain health alone, gets nothing computed, stored or pushed, and counts in `targets`, never as skipped or failed. The run-level settings come from the
+  they read, as someone who follows brain health or the care record alone, gets nothing computed, stored or pushed, and counts in `targets`, never as skipped or failed. The run-level settings come from the
   packs that declare the signals (`packsWith`): the forecast pool keeps the largest `maxForecastAgeHours` among them, and
   with none there is no pool and no forecast request.
 
@@ -460,10 +472,10 @@ the fixture packs do.
 
 | Pattern | Where it lives | Rule |
 |---|---|---|
-| Strategy | The pack (`ConditionPack` in `types.ts`, `migraine.ts`, `brainHealth.ts`). What the person follows picks it, and a module's settings are its parameters for one feature. | Shared code never asks "is this migraine?". It asks the pack for a module's settings and works from them. |
+| Strategy | The pack (`ConditionPack` in `types.ts`, `migraine.ts`, `brainHealth.ts`, `careRecord.ts`). What the person follows picks it, and a module's settings are its parameters for one feature. | Shared code never asks "is this migraine?". It asks the pack for a module's settings and works from them. |
 | Registry | `conditions` in `registry.ts`, read through `packFor(id)`, which returns the frozen pack the registry already holds or throws `UnknownConditionError`; `MANIFEST` in `src/condition/modules.ts`. | A condition is an entry in `conditions`; a module is a row in `MANIFEST` plus the wiring [Adding a module](#adding-a-module) lists. In the app and the functions only the seam reads the registry (`conditionScan.test.ts`), and `packFor` fails closed on an unknown id. |
 | Factory | `companionTools(pack)` in `_shared/companion/tools.ts` builds a condition's tool list from its settings, once per condition id, and reuses it (`tools.condition.test.ts`). | The companion's tool list comes only from this function; `cachedBlock.test.ts` pins migraine's bytes. |
-| Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`, `habitStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
+| Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, `contactsRepository.ts`, `careLogRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`, `habitStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
 | Adapter | One module per outside service's transport: `_shared/weather.ts` (Open-Meteo), `_shared/models.ts` (the HTTP calls to Anthropic and TypeSafe), `_shared/push.ts` (Expo push) and, on the phone, `src/lib/supabase.ts` (the Supabase client) and `src/auth/captcha.ts` with its host and page (Cloudflare Turnstile). | Every request to Open-Meteo, Expo push, Anthropic or TypeSafe is sent by its adapter, the phone reaches Supabase only through its client, and it reaches Turnstile only through the captcha host's page. Three things fall short of "one file knows the provider": the functions have no Supabase adapter, the model provider's request and reply shapes are spread wider than `models.ts`, and `monitor` matches the weather provider's address (Known limits, below). |
 | Dependency injection | Each handler takes a `deps` object (`env`, `fetch`, `now` where it reads the clock, and `resolvePack` in `companion` and `monitor`); a component takes the pack from `ConditionProvider`. | No handler or component binds a pack of its own. That is what lets the fixture packs and the offline tests run. |
 | Guard | The account-state gate (`nextRoute`), the route guard (`routeAllowed` in the root layout), `visibleTabs` and `todaySections`. `tabsFor`, `routeAllowed` and `sectionsFor` are the manifest's filters these call. | Whether an entry point is reachable is decided in one place per kind: routes in the root layout, tabs in `visibleTabs`, Today's sections in `todaySections`. |
@@ -494,8 +506,8 @@ Known limits, each with the change that would close it:
 
 ### Adding a condition
 
-A condition is an entry in the registry. Brain health, the second one, is the worked example: the steps below say what
-it added. Part of the code is still written for migraine alone; the list after the steps says which part, and a
+A condition is an entry in the registry. Brain health, the second one, and the care record, the third, are the worked
+examples: the steps below say what each added. Part of the code is still written for migraine alone; the list after the steps says which part, and a
 condition that reaches it has to generalize it first.
 
 **What a condition adds.**
@@ -503,8 +515,9 @@ condition that reaches it has to generalize it first.
 1. Write its pack in `supabase/functions/_shared/condition/<id>.ts`: a frozen `ConditionPack` whose `id` is `<id>`,
    with the core (`dayStartHour`, `familyKey`, at least one red flag built with `flag()`, `push`) and the settings of
    each module it uses, together with the modules each of those needs. Brain health's is `brainHealth.ts`: two red
-   flags, `stroke` and `sudden_confusion`, the family key `dementia` and the `habits` module. A new red-flag key
-   joins `RedFlagKey` in `types.ts`.
+   flags, `stroke` and `sudden_confusion`, the family key `dementia` and the `habits` module. The care record's is
+   `careRecord.ts`: one red flag, `own_crisis`, no family question (`familyKey: null`) and the `carelog` module. A new
+   red-flag key joins `RedFlagKey` in `types.ts`.
 2. Add it to `conditions` in `registry.ts`. `CONDITION_IDS` and `RED_FLAG_KEYS` follow from the entry, so the choice
    screen lists it and a companion response may name its flags. `registry.test.ts` then checks its id, its red flags
    and its dependencies, and that it shares no module or red-flag key with another pack and agrees with them on
@@ -513,18 +526,21 @@ condition that reaches it has to generalize it first.
 3. Add a migration that puts its id in the `profiles.following` check, with the bound on how many ids fit, and its
    family key in the `profiles.family_history` check. `scripts/__tests__/schema-parity.test.ts` fails until both
    lists equal the registry's. Brain health's is `20261210130000_brain_health.sql`
-   ([`database.md`](database.md#brain-health-what-is-followed-the-family-answers-and-habit-days)).
+   ([`database.md`](database.md#brain-health-what-is-followed-the-family-answers-and-habit-days)); the care record's
+   check is in `20261212120100_care_log.sql`, with its table and functions ([`database.md`](database.md#the-care-log)).
 4. Add its copy to `src/i18n/en.ts`, `es.ts` and `pt.ts` together: `condition.name.<id>` and `condition.about.<id>`
    for its row on the choice screen (`src/__tests__/evidence.test.tsx` requires both for every registered id),
    `family.q.<familyKey>` for its family question, each red flag's `whyKey` and each catalog item's `labelKey`.
-   `src/i18n/__tests__/catalogs.test.ts` checks migraine's keys, so extend it to a pack that brings catalogs. Its red
+   `src/i18n/__tests__/catalogs.test.ts` checks migraine's keys, so extend it to a pack that brings catalogs; it does
+   not list the care log's labels yet, which the screens read through `isMessageKey` and leave out when missing. Its red
    flags need keywords in all three languages, and positives of their own: brain health's are
    `calibration/red-flags-brain-health.<locale>.json`, which `brainHealth.test.ts` holds to zero misses, together
-   with every message migraine's fixtures call safe, which must stay safe for someone who follows both
-   ([Calibration fixtures](testing.md#calibration-fixtures)).
+   with every message migraine's fixtures call safe, which must stay safe for someone who follows both; the care
+   record's are `red-flags-care-record.<locale>.json`, which `careRecord.test.ts` holds the same way against migraine's
+   and brain health's safe messages ([Calibration fixtures](testing.md#calibration-fixtures)).
 5. Its tabs, routes, Today sections, setup steps and the blocks inside the screens follow from the modules it
    declares, and so do the companion's tool list and the monitor's work. A module no condition had before is added as
-   [Adding a module](#adding-a-module) says; brain health brought `habits`. Tests put it in view with
+   [Adding a module](#adding-a-module) says; brain health brought `habits` and the care record `carelog`. Tests put it in view with
    `<ConditionProvider pack={…}>` and
    `deps.resolvePack`, as the fixture packs do, or through the real `FollowedProvider` from `profile.following`.
    `src/__tests__/conditionScan.test.ts` fails if a file outside the seam
@@ -534,16 +550,17 @@ Choosing the condition needs nothing more: the choice screen, Profile's "What I 
 whatever is registered.
 
 **What is still migraine's.** Most of these live outside the pack folder, and each has to change before a condition
-that reaches it. Brain health declares neither attacks, medications, signals nor the companion, so it left the data,
-the closed lists, the model texts, the copy, onboarding and the scripts as they were.
+that reaches it. Neither brain health nor the care record declares attacks, medications, signals or the companion, so
+both left the data, the closed lists, the model texts, the copy, onboarding and the scripts as they were.
 
 - **Composing.** Composing two packs keeps the first one's `dayStartHour` and `push` limits (a `NOTE:` in
-  `composePacks`), so brain health's equal migraine's, and no two may declare the same module.
+  `composePacks`), so brain health's and the care record's equal migraine's, and no two may declare the same module.
 - **The data.** `episodes.condition` is `default 'migraine'` with a check that accepts only `migraine`, and the local mirror's `episodes` table (`src/lib/local/db.ts`) has the same default. No RPC passes a
   condition (`log_episode` inserts an attack without one), so every row is stamped migraine. A second condition with
   attacks needs
   a migration that widens that check, and the writes need to carry the condition. `catalog_keys(p_catalog)`,
-  generated by `pnpm catalog:sql` from migraine's episode catalogs, takes no condition.
+  generated by `pnpm catalog:sql` from migraine's episode catalogs, takes no condition; the care log's catalogs have
+  an SQL copy of their own, `public.care_keys`, written by hand and held equal to the pack by `schema-parity.test.ts`.
 - **The closed lists.** `SignalKind` and `MedicationClass` in `types.ts` are migraine's unions, and `RedFlagKey` is
   one union that every condition's keys are added to by hand. `scripts/__tests__/schema-parity.test.ts` pins the `medication_class`
   enum to migraine's `medicationClasses` and the `signals` table's kind check to migraine's signal `priority`.
@@ -555,14 +572,19 @@ the closed lists, the model texts, the copy, onboarding and the scripts as they 
   strings speak of attacks; `onb.meds.title`, `cabinet.empty.body` and `companion.footer.degraded` name migraine or
   headaches.
 - **The consent and the policies.** The health-data consent (`boundary.health`) names no condition: it covers what the
-  person records about their health (episodes, medications, habits and check-ins). A condition that records anything
-  else needs a new consent text version ([Consent versions](database.md#consent-versions)). The three privacy policies
-  list the data each condition records (brain health added its habit days and the family question), so a condition with
-  data of its own changes them together.
+  person records about their health (episodes, medications, habits and check-ins) and what the people they allow write
+  in their record, which the care record added. That addition was made under the first terms version, `2026-12-01`,
+  because the hosted project had no account and no consent yet ([`owner-runbook.md`](owner-runbook.md#decisions-on-record));
+  from the first consent on, a condition that records anything else needs a new consent text version
+  ([Consent versions](database.md#consent-versions)). The three privacy policies list the data each condition records
+  (brain health added its habit days and the family question, the care record its difficult moments and who writes
+  them), so a condition with data of its own changes them together.
 - **Onboarding.** Which steps are asked follows from the modules, but the words of `welcome/triggers`,
   `welcome/priority` and `welcome/medications` speak of attacks and migraine.
 - **The scripts.** `scripts/calibrate.ts` and `scripts/catalog-sql.ts` call `packFor('migraine')`, and the live
-  calibration reads only migraine's red-flag fixtures (`calibration/red-flags.<locale>.json`).
+  calibration reads only migraine's red-flag fixtures (`calibration/red-flags.<locale>.json`). So the live run asks
+  neither brain health's questions nor the care record's `own_crisis`, which the input screen asks someone who follows
+  migraine as well; covering them means the script reads the other packs and their fixture files.
 
 Nothing else in the shell should have to change. If a shell file outside this list does, the shell has a leak to fix
 first.
@@ -577,7 +599,8 @@ A module is a row in the manifest plus the wiring below; the shell gains no `if`
    `MODULE_NEEDS.companion` and update the length `registry.test.ts` expects of that row; if the signal rules read it,
    add it to `MODULE_NEEDS.signals`. `CompanionPack`, `SignalsPack` and the checks that spread those rows follow.
    `src/test/conditionFixture.ts` types each registered pack with the modules it declares (`migraine` as
-   `PackWith<Exclude<ModuleName, 'habits'>>`, `brainHealth` as `PackWith<'habits'>`) and names them in its
+   `PackWith<Exclude<ModuleName, 'habits' | 'carelog'>>`, `brainHealth` as `PackWith<'habits'>`, `careRecord` as
+   `PackWith<'carelog'>`) and names them in its
    `requireModules` calls, so `pnpm typecheck` fails until the list of the pack that gains the module, or migraine's
    type if it leaves the module out, changes.
 2. Build it on the phone as a folder with its screens, hooks and repository or store, reading its settings with
@@ -627,12 +650,16 @@ Companion tab, and the Profile switch can turn it on later.
 
 Sharing a record adds two consents of another shape: they belong to one grant, not to the account. The owner's
 (`share`) is given at each invitation, under the list of what the contact will and will not see, and the contact's
-(`share_member`) when they accept a code, under a text that says the data is another person's and that the owner sees
-when they last looked and the days they looked. `invite_contact` and `accept_invite` take the version and the language like the other two,
-refuse a version that is not published, append the event and keep the version on the grant's row; ending the grant
-appends the withdrawal, for whichever side ended it. No gate asks these again: a grant keeps the text it was given
-under ([Trusted contacts](#trusted-contacts)). So five functions write `consent_events`: `accept_terms`,
-`set_ai_consent`, `invite_contact`, `accept_invite` and `end_contact`.
+(`share_member`) when they accept a code, under a text that says the data is another person's, what writing in their
+record means if they are allowed to, and that the owner sees when they last looked and the days they looked. The owner gives `share` again when they set what a contact can do
+(`set_contact_role`), and a contact the owner made a writer gives `share_member` again when they agree to write
+(`accept_writing`), unless they accepted the code under the text that already covers writing. `invite_contact`,
+`accept_invite`, `set_contact_role` and `accept_writing` take the version and the language like the other two, refuse a
+version that is not published, append the event and keep the version on the grant's row; ending the grant appends the
+withdrawal, for whichever side ended it. No gate asks these again: a grant keeps what the text it was given under
+covered, and a newer text adds to a grant only once its side agrees to it for that grant
+([Trusted contacts](#trusted-contacts)). So seven functions write `consent_events`: `accept_terms`, `set_ai_consent`,
+`invite_contact`, `accept_invite`, `end_contact`, `set_contact_role` and `accept_writing`.
 
 Consent is RPC-only because a column the client can update is a column a hand-made request can set:
 a user could stamp their own timestamps, skip the gate or claim consent they never gave. The
@@ -747,7 +774,9 @@ Two paths open the urgent-care screen for a hit. Both run on the phone, offline,
 neither involves a model. A third opens it to read, with no hit.
 
 - **Text.** Every free text the user writes is matched before anything else: an attack's notes, checked
-  after they are saved, every chat message and dictation, and every debrief answer. `matchRedFlagsAnyLocale` matches the pack's keywords in
+  after they are saved, every chat message and dictation, every debrief answer, the two names of an invitation and
+  the note of a difficult moment a contact writes in someone else's care record, which is checked for the writer's own
+  flags first and then for the record's signs (below). `matchRedFlagsAnyLocale` matches the pack's keywords in
   English, Spanish and Portuguese at once, whatever the app's language, with case, accents and
   punctuation folded, in every reading of the text: as written, with zero-width and other format characters dropped
   instead of splitting a word, and with letters spelled out one by one joined ("w o r s t"), and each of those again
@@ -770,9 +799,25 @@ neither involves a model. A third opens it to read, with no hit.
 The flags are the pack's, so they are those of what the person follows. Migraine brings seven (`thunderclap`,
 `weakness`, `fever_stiff_neck`, `head_injury`, `pregnancy`, `long_aura`, `long_attack`) and brain health two: `stroke`
 (a face that droops, an arm that is weak, speech that is slurred, balance or sight lost suddenly) and
-`sudden_confusion` (confusion or disorientation that started within hours or days). Following both, a text is matched
-against all nine. Brain health's own screens take no free text, so its keywords work where a person who follows it
-writes: an attack's notes and the companion, when migraine is followed too.
+`sudden_confusion` (confusion or disorientation that started within hours or days), and the care record one,
+`own_crisis` (the person's own thoughts of ending their life or of hurting themselves). Following all three, a text is
+matched against all ten. Neither brain health's nor the care record's own screens take free text from the person, so
+their keywords work where a person who follows them writes: an attack's notes and the companion, when migraine is
+followed too, and the invitation's names.
+
+**Core red flags are the reader's own.** A pack's flags describe what its follower writes about themselves and fill
+their own urgent-care page, in the second person. The signs someone who accompanies a person with memory loss should
+act on are something else: the care log's `recordSigns`, a module setting in the third person, with keys of their own
+(`RecordSignKey`): `sudden_change` (new confusion, great sleepiness or not knowing people over hours or days),
+`fall_head` (a blow to the head), `missing` (the person not where they were expected) and `harm_risk` (a risk of harm to
+themselves or someone else). `matchRecordSigns` reads them with the same readings and the three languages' union as
+the flags. Two things read them, and nothing else: the check on a note a contact writes, where a hit opens the
+record's urgent help beside the form and blocks nothing (the save goes on in the same tap), and the shared record's
+urgent help, `RecordUrgentHelp`, which a row (`shared-urgent`) opens only when the record's owner follows the care
+record. It lists the four signs' lines, the emergency call with the viewer's region's number and a line saying to use
+the local number where the person is, if that is another country; the person's country is not shared. The signs never
+appear on anyone's own urgent-care page and never reach the companion. Their fixtures are
+`calibration/record-signs.<locale>.json` ([Calibration fixtures](testing.md#calibration-fixtures)).
 
 The request travels in memory, not in the route, and is forgotten when the screen closes and on
 sign-out. For a hit the screen shows what was found, why it matters, and one call button. The number comes
@@ -1117,9 +1162,10 @@ No feature is gated yet; the server check is the authority.
 ## Trusted contacts
 
 A person can let someone they choose see their record: a daughter, a partner, a friend. The contact has an account of
-their own and only looks; nothing they do changes the record. Both sides manage it in Profile → "Trusted contacts"
-([`app.md`](app.md#trusted-contacts-srccontacts-srcappcontactstsx-srcappsharedtsx)), and the tables and functions are in
-[`database.md`](database.md#trusted-contacts).
+their own and looks; when the person follows the care record and lets them, they also write difficult moments in it
+([The care log](#the-care-log)), and nothing else they do changes the record. Both sides manage it in Profile →
+"Trusted contacts" ([`app.md`](app.md#trusted-contacts-srccontacts-srcappcontactstsx-srcappsharedtsx)), and the tables
+and functions are in [`database.md`](database.md#trusted-contacts).
 
 - **The grant is the person's own consent.** Sharing starts only when the owner invites, after a screen that lists
   what the contact will and will not see, and ends when either side says so: the owner removes the access or the
@@ -1127,63 +1173,135 @@ their own and only looks; nothing they do changes the record. Both sides manage 
   not a legal document, and the invitation says so: it gives the contact no authority over the owner's decisions.
   Each side's agreement is a consent event of its own kind ([The consent model](#the-consent-model)), and the owner
   sees when each contact last looked.
-- **One function is the access rule.** A contact reads through `shared_record` and nothing else: no table's policy
-  changed, so a contact's token still selects none of the owner's rows, in `care_contacts` included. Widening the
-  read-own policies to "the owner or an active contact" would have opened every column of every row to every path
-  that reads those tables: the notes, the dose text, the triggers, the companion's tools, the insights' read and the
-  export. A function decides instead what leaves, field by field and window by window, and it is the one place to
-  audit. It checks the grant and stamps the look in one statement on every call, so a read racing a revocation
-  answers nothing. No contact function takes or returns a user id:
-  a grant is named by its own id, and the owner by the name they chose to show.
+- **What a contact can do.** Each grant has a role, `viewer` (the default) or `writer`. The owner chooses it in the
+  invitation or later on the contact's row (`RoleSetting`), and both show only while the owner follows the care
+  record, since writing means nothing without it. Saving a role is a consent: `set_contact_role` records the owner's
+  `share` consent to this build's text for that contact, so the box to tick says "another person will write about my
+  health" for a writer. A writer also needs the contact's own consent to what writing means: a contact who accepted
+  the code under the `share_member` text that covers writing has it, and one who accepted under the earlier text is
+  asked once, before their first moment (`accept_writing`). Lowering a writer to a viewer holds from their next call.
+- **Which text covers which part.** A grant keeps what its own text covered. `private.part_since` names the `share`
+  version that brought each part of the summary (the moments came with `2026-12-12`, every other part with
+  `2026-12-11`), and a part is sent when the owner's version on that grant is that one or later; versions are dates
+  and compare as text. So a grant made under the first text shows no moments and cannot be made a writer until the
+  owner confirms the newer text for that contact (the row then offers "Review what they can see"), and a later text
+  takes nothing away from a grant made under this one. A grant never goes back to an earlier text. This is not the
+  newest-text-only rule the terms and the AI consent follow ([Privacy and data rights](#privacy-and-data-rights)).
+- **One function to read, one to write.** A contact reads through `shared_record` and writes through `log_moment`,
+  and nothing else: no table's policy changed, so a contact's token still selects none of the owner's rows, in
+  `care_contacts` and `care_moments` included, and writes none. Widening the read-own policies to "the owner or an
+  active contact" would have opened every column of every row to every path that reads those tables: the notes, the
+  dose text, the triggers, the companion's tools, the insights' read and the export; an insert policy for contacts
+  would have let the outbox carry another person's health data on the contact's phone. A function decides instead
+  what leaves and what comes in, field by field and window by window, and it is the one place to audit. `shared_record`
+  checks the grant and stamps the look in one statement on every call, so a read racing a revocation answers nothing,
+  and `log_moment` reads the grant under a lock a revocation or a lowered role waits on. No contact function takes or
+  returns a user id: a grant is named by its own id, and the owner by the name they chose to show.
 - **A code handed over, not an email.** The owner gets an 8-character code, shown once, to give in person or by
   phone; it works once and expires in 48 hours. Inviting by email would make Nimbo keep the contact's address before
   they agreed to anything, would reach whoever reads that inbox, and would need a mail path the app does not have
   (its only email is Auth's codes). With a code, the owner decides who receives it and the server keeps only its hash. The
   alphabet has no look-alike characters, since the code is read aloud. Guessing is bounded per account: five wrong
   codes in a UTC day, then every try that day is refused, and tries sent together are counted one at a time. Both
-  sides are people who accepted the terms and finished setup: an account that only signed up can neither invite nor
-  try a code.
+  sides are people who accepted the terms and finished setup: an account that only signed up can neither invite, try
+  a code nor write.
 - **Online only.** The contacts screen and a shared record are read from the server each time they open, the record
   again when the app comes back from the background or the network returns, and kept in memory only: no local
   table, no outbox entry, no kv key, no file and no cache. A revocation has to hold from the next read,
   and a copy on the contact's phone could not be taken back: it would be another person's health data on a phone
   they do not control. So a read that fails takes the earlier answer off the screen as well, since the access may
   have ended in between; offline the screen says the record needs a connection, and an answer this build cannot
-  read says so in other words, never as a connection problem.
+  read says so in other words, never as a connection problem. A moment is written online too, and nothing of it is
+  queued or kept: the form holds it in component state, a failed save leaves it on screen, and leaving the screen
+  drops it.
 - **What is shared.** A bounded summary: attacks of the last 90 days (the day, how long, the intensity), the
   medications in use by name with how many days this month a dose was taken, the check-ins of the last 14 days (sleep
-  and stress), and this week's habit days (minutes, whether intense, time with people, reading or learning). Each
-  part is sent only while the owner follows the condition it belongs to, so what they stop following stops being
-  shared. Every date is the owner's calendar day as the server counted it, so the viewer's clock and zone never move
-  one.
-- **What is never shared.** Notes, the dose text and whether a medication is acute or preventive, triggers and the
-  other tags, alcohol and tobacco, the conversation with the companion, the agent's notes, the signals, the area, the
-  time zone, any clock time, the email and every id. The habits week a contact sees therefore counts neither alcohol
-  nor tobacco, and an attack shows its day and length, not when in the day it began.
+  and stress), this week's habit days (minutes, whether intense, time with people, reading or learning), and the
+  difficult moments of the last 90 days in the care log, with the note each one's author wrote. The summary also says
+  what the reader can do: its `role`, and `writing`, whether a moment can be written now (`no`, `consent` for a writer
+  who has not agreed to write yet, or `yes`). Each part is sent only while the owner follows the condition it belongs
+  to, so what they stop following stops being shared, and the moments only to a grant whose text covers them (above).
+  Every date is the owner's calendar day as the server counted it, so the viewer's clock and zone never move one.
+- **What is never shared.** The owner's notes, the dose text and whether a medication is acute or preventive, triggers
+  and the other tags, alcohol and tobacco, the conversation with the companion, the agent's notes, the signals, the
+  area, the time zone, any clock time, the email, who wrote a moment, and every id but a moment's own. A moment
+  carries its id so its author can remove it; the id names nothing else, and `mine` tells the reader only whether
+  they wrote it, so a contact sees "You" or "Someone else with access" and never who the other contacts are. The
+  habits week a contact sees therefore counts neither alcohol nor tobacco, and an attack shows its day and length, not
+  when in the day it began.
 - **The owner's pack on the contact's phone.** The sections and their numbers come from what the owner follows, not
   what the viewer does: someone who follows only migraine can read a brain-health record against that pack's weekly
-  amount. `SharedProvider` (`src/condition/SharedProvider.tsx`) puts the owner's followed packs in view around the
-  shared sections only, from the `following` the summary carries, and the sections read their modules with
-  `useModule` like any other screen. A part the server sent for a module this build's registry does not find behind
-  what the owner follows is not shown, and with nothing this build knows the screen says there is nothing to show.
-  It is a seam file, the one other place on the phone that turns a list of ids into a pack
-  ([What is followed, on the phone](#what-is-followed-on-the-phone)).
-- **No urgent-help row.** The owner's own week card links to "When to get urgent help"; a shared record does not.
-  That page lists the warning signs of what the person holding the phone follows, since the urgent-care route
-  renders outside `SharedProvider`, with the emergency number of that phone's region: opened from someone else's
-  record it would show the viewer's signs and the viewer's number, neither of them the owner's. The summary also
-  carries no signal and no warning. It is a record to read, not a watch kept on someone
-  (`src/__tests__/shared.test.tsx` "the summary offers no urgent-help row").
-- **The companion and the monitor are untouched.** Neither names a contact table or function
+  amount, or a care log against its pattern minimums. `SharedProvider` (`src/condition/SharedProvider.tsx`) puts the
+  owner's followed packs in view around the shared sections only, from the `following` the summary carries, and the
+  sections read their modules with `useModule` like any other screen. A part the server sent for a module this
+  build's registry does not find behind what the owner follows is not shown, and with nothing this build knows the
+  screen says there is nothing to show. It is a seam file, the one other place on the phone that turns a list of ids
+  into a pack ([What is followed, on the phone](#what-is-followed-on-the-phone)).
+- **Urgent help for a record.** A shared record never opens the `urgent-care` route: that page lists the warning signs
+  of what the person holding the phone follows, since it renders outside `SharedProvider`, with the emergency number of
+  that phone's region, so opened from someone else's record it would show the viewer's signs, neither of them the
+  owner's. When the owner follows the care record, the record offers its own urgent help instead, `RecordUrgentHelp`:
+  the signs for someone who accompanies the person, the emergency call and a line to use the local number where the
+  person is ([Red flags and urgent care](#red-flags-and-urgent-care)). A record whose owner does not follow the care record
+  offers none (`src/__tests__/shared.test.tsx` "the summary offers no urgent-help row"). The summary carries no signal and no
+  warning: it is a record to read and add to, not a watch kept on someone.
+- **The companion and the monitor are untouched.** Neither names a contact table or function, the care log's
+  `care_moments`, `log_moment`, `remove_moment`, `set_contact_role` and `accept_writing` included
   (`src/__tests__/shared.test.tsx` scans their files), so the companion cannot be asked about another person's
   record: its tools read with the caller's token, and no policy admits a contact.
 - **The two names.** What the owner calls the contact stays with the owner; the name the owner is shown by
   (`profiles.shared_name`) is the same for all of their contacts and is set at each invitation. Both are free text,
   so both go through the red-flag check before the invitation is created.
-- **Limits and retention.** At most five live grants and unexpired invitations per owner, and ten invitations in
-  any 24 hours, so inviting and cancelling in a loop cannot mint codes without end. A grant that ended and an
-  invitation that expired stay 90 days as history the owner's export shows, like each day a contact looked, and are
-  then erased ([Privacy and data rights](#privacy-and-data-rights)). Deleting either account removes the grant.
+- **Limits and retention.** At most five live grants and unexpired invitations per owner, ten invitations in any 24
+  hours, so inviting and cancelling in a loop cannot mint codes without end, and 30 moments a UTC day per writer. A
+  grant that ended and an invitation that expired stay 90 days as history the owner's export shows, like each day a
+  contact looked, and are then erased ([Privacy and data rights](#privacy-and-data-rights)). Deleting either account
+  removes the grant; what a contact wrote stays in the person's record ([The care log](#the-care-log)).
+
+## The care log
+
+The care record is the third condition: a person who lives with memory loss follows it, and the trusted contacts they
+make writers note the hard moments, so the person and everyone with access see what repeats. Its one module, `carelog`,
+holds the catalogs, the window, the pattern minimums and the record signs ([Conditions and modules](#conditions-and-modules)).
+The tables and functions are in [`database.md`](database.md#the-care-log).
+
+- **A moment.** When (the owner's calendar day and a part of the day, never a clock time), what happened (one to three
+  kinds), how much it affected the person (a little, quite a lot, a lot), and optionally what came just before, what
+  helped, how long it lasted and a note of up to 280 characters, "only what you saw, no names of other people". How
+  hard it was for the one who writes is not part of it. Its author's label is the one the owner gave that contact,
+  copied when the moment is written.
+- **Writing.** On the shared record, a writer opens the form (`CareArea` → `WritingConsent` when `writing` is
+  `consent` → `MomentForm`). The day is one of the owner's today and the six days before it, counted from the
+  record's `today`, never the phone's date; the server accepts any of the window's 90 days and refuses a day after the
+  owner's today. Save waits for a part of the day, a kind and how much; a fourth kind cannot be picked. The form makes
+  the moment's id once, so a save sent twice, or again after a lost answer, is one moment and one unit of the daily
+  limit. `log_moment` answers `saved`, `refused` (the access changed: a viewer, a revoked or lowered grant, a text
+  that does not cover writing, an owner who stopped following the care record) or `limit`, and a malformed moment
+  raises `22023`. A failed save leaves the form as typed and says why. A read of the record that fails takes the record
+  off the screen and leaves a moment being written, which is the writer's own words: saving it asks the server again.
+  Access that ended takes the form too.
+- **Reading.** The owner reads their own moments online, by a column grant that leaves out which grant wrote each, on
+  the care log page (`/care-log`, owned by `carelog`) and in Today's card, which says how many there are, how many
+  since they last looked, and, when no contact can write yet, "Choose who can write" with a way to Trusted contacts.
+  The last online read is kept per account for an offline view (kv `carelog.<userId>`, and `carelog.seen.<userId>`
+  for "since you last looked"), with deletes off; the sign-out cleanup removes both, as it does the agent's notes. A
+  contact reads the same moments inside `shared_record` only, with their own marked "You".
+- **Removing.** The owner removes any moment; its author removes their own while their grant is active
+  (`remove_moment`). There is no editing: a moment is removed and written again.
+- **What stays.** A moment is the person's record. When the grant that wrote it ends, is erased by the 90-day prune,
+  or the contact deletes their account, the moment stays with its label and without the link to the grant
+  (`author_contact_id` set null). The owner's deletion takes every moment.
+- **What repeats.** `momentPatterns(moments, settings)` in `supabase/functions/_shared/carePatterns.ts`, re-exported by
+  `src/care/index.ts`, counts over the moments already on screen, on the person's page and on the shared record
+  alike; nothing new is stored or sent. With fewer than `minMoments` (5) there is no block, only a line that patterns
+  show after five. Then, in four groups (part of the day, kind, what came just before, what was noted as helping), a key
+  gets a line when its count is at least `minCount` (3), at most `maxPerGroup` (2) lines a group, the highest counts
+  first and a tie in the catalog's order. Every line reads "N of M", M being the moments in the window; parts of the
+  day are never added together, and "nothing I noticed" and "nothing" never get a line. The block ends with "Something
+  to talk through with your doctor. It does not say why it happens." Its copy never says causes, risk, likely,
+  predict, worse or progress and shows no percentage, and `src/__tests__/care-log.test.tsx` scans the three catalogs
+  for it. No moment and no catalog names a medicine, a stage or a score.
+- **What reads none of it.** The companion and the monitor, and no push is sent when a contact writes.
 
 ## Privacy and data rights
 
@@ -1196,9 +1314,12 @@ publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
   (`2026-12-01`, the policy's "Version" line), published as `consent_texts` rows and named by `TERMS_VERSION` and
   `AI_CONSENT_VERSION` in `src/account/consent.ts`. Each answer carries the version and the app's language, and
   `consent_events` keeps every one ([The consent model](#the-consent-model)).
-- **Sharing consents, per grant.** `share` (the owner's, at each invitation) and `share_member` (the contact's, at
-  each acceptance), version `2026-12-11`, named by `SHARE_VERSION` and `SHARE_MEMBER_VERSION`. Removing the access,
-  cancelling an invitation and leaving are recorded as withdrawals ([Trusted contacts](#trusted-contacts)).
+- **Sharing consents, per grant.** `share` (the owner's, at each invitation and each time they set what a contact can
+  do) and `share_member` (the contact's, at each acceptance and when they agree to write), each in two versions:
+  `2026-12-11`, for reading the record, and `2026-12-12`, which adds the care log and, when chosen, writing in it. This
+  build sends `2026-12-12` (`SHARE_VERSION`, `SHARE_MEMBER_VERSION`). A grant keeps what its own text covered, and a
+  newer text adds to it only once that side agrees for that grant ([Trusted contacts](#trusted-contacts)). Removing the
+  access, cancelling an invitation and leaving are recorded as withdrawals.
 - **Re-consent.** A newer terms text is a gate again, with the emergency call row on the boundary screen; a newer AI text
   turns the AI off on the phone until the user answers at `/ai-consent` ([Sign-in and the gate](#sign-in-and-the-gate)).
 - **Export.** Profile → "Your data" → Export calls `export-data`, five times a day per account (an `export` unit through
@@ -1207,13 +1328,16 @@ publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
   document: the account, the profile (what is followed and the family answers in it), the records (habit days
   included), the notes, the signals, the consent history, premium, usage counts,
   the registered phones without their tokens, the trusted contacts by the label the person gave them (never a
-  contact's id or a code) with the days each looked, and the records shared with the person by the name each owner
-  chose, with nothing of those records ([`api.md`](api.md#export-data)). The phone writes it to a file in the
+  contact's id or a code) with the days each looked, the difficult moments in their care record by the label of who
+  wrote each (never which grant), and the records shared with the person by the name each owner chose, with nothing of
+  those records, what the person wrote in them included ([`api.md`](api.md#export-data)). The phone writes it to a file in the
   cache directory and opens the share sheet; the file is replaced by the next export and removed at sign-out and
   deletion. The chat is not in it: it lives only on the phone.
-- **Another person's record.** A contact sees it online, through `shared_record`, and the phone stores none of it;
-  the owner sees who has access and when each last looked, and either side ends it at once
-  ([Trusted contacts](#trusted-contacts)).
+- **Another person's record.** A contact sees it online, through `shared_record`, writes in it only through
+  `log_moment` when the owner made them a writer, and the phone stores none of it, a moment being written included;
+  the owner sees who has access, what each can do and when each last looked, and either side ends it at once
+  ([Trusted contacts](#trusted-contacts)). What a contact wrote is the owner's record and stays in it after the access
+  ends ([The care log](#the-care-log)).
 - **The family answers.** Optional, shown back in Profile and exported, and read by nothing that computes, warns or
   talks to a provider ([Habits and the evidence page](#habits-and-the-evidence-page)).
 - **Deletion, on the server.** `delete-account` checks the session with Auth, then deletes the `auth.users` row; every
@@ -1237,6 +1361,7 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
 | Usage counters (wrong invitation codes among them) | 30 days |
 | A trusted contact's access | While it lasts; once removed, left or cancelled, or an invitation expired, its line 90 days |
 | The days a trusted contact looked | 90 days |
+| A difficult moment a contact wrote | Until the owner (or its author, while their access lasts) deletes it, or the owner's account goes; kept, without the link to the contact, when that access ends or the contact deletes their account |
 | Pressure forecasts (per cell, not linked to a user) | 2 days |
 | Push receipts | 2 days |
 | Push claims and claim starts | Up to 2 hours |
@@ -1252,12 +1377,14 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   every write is a `security definer` RPC that checks the caller, the catalogs and the time range, called
   through the outbox. Consent, the onboarding stamp and the trusted contacts' grants are RPC-only too, and only the
   service role writes `entitlements`.
-- **Another person's record only through one function.** A trusted contact has no policy on any table: their token
-  selects none of the owner's rows, and `shared_record` answers a bounded summary only while the grant is active,
-  null for a revoked grant, a stranger and an id that is no grant. No contact function takes or returns a user id;
+- **Another person's record only through two functions.** A trusted contact has no policy on any table: their token
+  selects and writes none of the owner's rows, `shared_record` answers a bounded summary only while the grant is
+  active, null for a revoked grant, a stranger and an id that is no grant, and `log_moment` writes a moment only for
+  the contact of an active writer grant whose texts cover writing, at most 30 a day, and answers `refused` to anyone
+  else. No contact function takes or returns a user id;
   the code is stored as a hash, works once, expires in 48 hours and is guessed at most five times a day per account,
-  by an account that finished onboarding; the summary carries no instant, time zone or id; the shared screen reads
-  only a UUID from its route and stores nothing ([Trusted contacts](#trusted-contacts),
+  by an account that finished onboarding; the summary carries no instant, time zone or id but a moment's own; the
+  shared screen reads only a UUID from its route and stores nothing, the moment being written included ([Trusted contacts](#trusted-contacts),
   [`red-team.md`](red-team.md#trusted-contacts)).
 - **Coarse location only.** The phone rounds a fix to one decimal before saving it, the columns hold
   nothing finer, and the app never reads the area back (`PROFILE_COLUMNS` leaves it out). The forecast
@@ -1370,7 +1497,8 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   (`calibration/red-flags.*.json`) must hit with zero misses. The emergency number comes from the
   phone's region, not the language, and a region without a clear official number gets "call your local
   emergency number" rather than a guess.
-- **Local first, with an ordered outbox.** A health write never waits for the network: the mirror row
+- **Local first, with an ordered outbox.** A person's own health write never waits for the network (a moment a contact
+  writes in someone else's record is the one write that does, on purpose): the mirror row
   and its RPC call commit together, and the outbox sends the calls in order. Ordering keeps an edit from
   reaching the server before the row it edits, and ids made on the phone make every replay harmless
   ([Health data offline](#health-data-offline)).
@@ -1427,6 +1555,27 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   read-own policies would have exposed every column to every reader of those tables; `shared_record` names each
   field it sends, checks the grant on every call and logs the look, and no other policy changes
   ([Trusted contacts](#trusted-contacts)).
+- **A contact writes through one function too.** An insert policy for contacts on `care_moments` was the conventional
+  way, and it would have let the outbox carry the write, leaving another person's health data queued on the contact's
+  phone. `log_moment` checks the grant, the role, both texts and what the owner follows on every call, answers
+  instead of raising when access is the reason so the phone can say so, and writes online only.
+- **Roles are per contact, with a consent each.** The owner chooses per contact whether they only see or also write,
+  and each choice is a `share` consent for that contact; a writer also agrees to what writing means. One consent for
+  every contact would have let a choice made for one person cover another.
+- **A grant keeps what its text covered.** A newer sharing text adds parts and never takes one away, and a grant made
+  under an earlier one shows only what that text named until its owner confirms the newer one for that contact. The
+  newest-text-only rule of the terms would have cut every earlier grant off at each new text, or, read the other way,
+  shared the care log with contacts whose owner never agreed to it.
+- **Patterns on the phone, counts only.** `momentPatterns` is one pure function over the moments already on screen,
+  shared by the person's page and the shared record, so nothing more is stored or sent and the rule is tested with
+  fixtures; counting in SQL inside `shared_record` would have been a second copy of it. The lines are "N of M" with
+  minimums, never a percentage, a cause or a trend.
+- **Signs for someone who accompanies are a setting, not red flags.** A pack's red flags are what its follower writes
+  about themselves and fill their own urgent-care page; the signs a relative acts on are in the third person and
+  belong to the shared record, so they are `carelog.recordSigns`, read only by a contact's note check and the record's
+  urgent help ([Red flags and urgent care](#red-flags-and-urgent-care)).
+- **What a contact wrote stays in the person's record.** It describes the person, so it is theirs: it stays when the
+  contact leaves, is removed or deletes their account, under the label the person gave them and without the link.
 - **An invitation is a code the owner hands over.** No address is collected and no email is sent: the owner picks
   who gets the code, it works once for 48 hours, and only its hash is kept.
 - **A wrong code is an answer, not an error.** `accept_invite` returns `refused` or `locked` instead of raising,
@@ -1434,7 +1583,7 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   sent together cannot all read the same count.
 - **Another person's record is never stored on the phone.** It is read on every visit and on resume and kept in
   memory, so removing the access needs nothing from the contact's phone, and a failed read shows nothing rather than
-  an older answer.
+  an older answer. A moment being written is not saved as a draft either: a failed save leaves it on screen only.
 - **A shared record carries days, not instants.** The server turns each attack into the owner's calendar day and a
   length in minutes and sends no time zone: the contact learns neither when in the day something happened nor where
   the owner's clock is, and their own phone's zone cannot shift a date.

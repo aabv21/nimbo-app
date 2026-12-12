@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { aiActive, needsAiReconsent } from '../../account/consent';
 import { useAuth } from '../../auth/AuthProvider';
+import { CareLogCard } from '../../care/CareLogCard';
 import { CheckinCard } from '../../checkin/CheckinCard';
 import { isCheckinDone, useCheckin, useCheckinDates } from '../../checkin/checkinStore';
 import { hasModules } from '../../condition';
@@ -214,6 +215,8 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
         ) : (
           <HabitsSection part={section} userId={userId} today={day} settings={habitSettings} askAlcohol={!asksAlcohol} picked={habitDate} onPick={setHabitDate} />
         );
+      case 'carelog':
+        return <CareLogCard userId={userId} today={day} />;
     }
   };
 

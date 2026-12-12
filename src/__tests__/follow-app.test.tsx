@@ -168,6 +168,46 @@ describe('migraine and brain health', () => {
   });
 });
 
+describe('the care record alone', () => {
+  beforeEach(() => {
+    resetAuth({ profile: { ...READY_PROFILE, following: ['care_record'], aiEnabled: false } });
+  });
+
+  test('two tabs, the care log on Today, and neither a push token nor a reminder schedule', async () => {
+    await renderRouter('./src/app', { initialUrl: '/' });
+    expect(await screen.findByRole('header', { name: t('today.carelog.title') })).toBeOnTheScreen();
+    expect(tabNames()).toEqual(['Today', 'Profile']);
+    expect(screen.queryByTestId('today-start-attack')).not.toBeOnTheScreen();
+    expect(registerPush).not.toHaveBeenCalled();
+    expect(syncReminders).not.toHaveBeenCalled();
+  });
+
+  test("the other conditions' routes redirect to Today, and the care log opens from its card", async () => {
+    const app = await renderRouter('./src/app', { initialUrl: '/' });
+    expect(await screen.findByRole('header', { name: t('today.carelog.title') })).toBeOnTheScreen();
+    for (const path of ['/cabinet', '/checkin', '/crisis?id=abc', '/episode/abc', '/memory', '/companion', '/history', '/evidence'] as const) {
+      await act(() => {
+        router.push(path);
+      });
+      expect({ path, at: app.getPathname() }).toEqual({ path, at: '/today' });
+    }
+
+    await fireEvent.press(screen.getByTestId('today-carelog'));
+    expect(await screen.findByRole('header', { name: t('care.log.title') })).toBeOnTheScreen();
+    expect(app.getPathname()).toBe('/care-log');
+  });
+});
+
+test('migraine alone has no care log: neither its card nor its page', async () => {
+  const app = await renderRouter('./src/app', { initialUrl: '/' });
+  expect(await screen.findByRole('header', { name: t('today.checkin.title') })).toBeOnTheScreen();
+  expect(screen.queryByTestId('today-carelog')).not.toBeOnTheScreen();
+  await act(() => {
+    router.push('/care-log');
+  });
+  expect(app.getPathname()).toBe('/today');
+});
+
 test('migraine alone cannot open the evidence page: it belongs to the habits', async () => {
   const app = await renderRouter('./src/app', { initialUrl: '/' });
   expect(await screen.findByRole('header', { name: t('today.checkin.title') })).toBeOnTheScreen();

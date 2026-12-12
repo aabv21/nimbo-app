@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { useModule } from '../condition/ConditionProvider';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { useRedFlagCheck } from '../redflags/useRedFlagCheck';
@@ -12,14 +13,16 @@ import { TextField } from '../ui/TextField';
 import { fonts, radius, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
 import { inviteContact, LABEL_MAX } from './contactsRepository';
-import type { Invitation } from './contactsRepository';
+import type { ContactRole, Invitation } from './contactsRepository';
 import { formatCode, formatDay } from './format';
+import { RoleChoice } from './RoleSetting';
 
 const SEES: readonly MessageKey[] = [
   'contacts.consent.sees.episodes',
   'contacts.consent.sees.medications',
   'contacts.consent.sees.checkins',
   'contacts.consent.sees.habits',
+  'contacts.consent.sees.moments',
 ];
 const TERMS: readonly MessageKey[] = ['contacts.consent.never', 'contacts.consent.only_followed', 'contacts.consent.revoke', 'contacts.consent.not_legal'];
 
@@ -30,6 +33,9 @@ export function InviteForm({ onDone }: { onDone: (created: boolean) => void }): 
   const checkRedFlags = useRedFlagCheck();
   const [label, setLabel] = useState('');
   const [sharedName, setSharedName] = useState('');
+  // Letting a contact write belongs to the care record: someone who does not follow it is never asked.
+  const withRole = useModule('carelog') !== null;
+  const [role, setRole] = useState<ContactRole>('viewer');
   const [agreed, setAgreed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<'limit' | 'daily' | 'error' | null>(null);
@@ -42,7 +48,7 @@ export function InviteForm({ onDone }: { onDone: (created: boolean) => void }): 
     if (checkRedFlags(`${label} ${sharedName}`, 'text')) return;
     setSaving(true);
     try {
-      const result = await inviteContact(label.trim(), sharedName.trim(), locale);
+      const result = await inviteContact(label.trim(), sharedName.trim(), role, locale);
       if (result.ok) setInvitation(result.value);
       else setProblem(result.kind === 'limit' || result.kind === 'daily' ? result.kind : 'error');
     } finally {
@@ -100,7 +106,17 @@ export function InviteForm({ onDone }: { onDone: (created: boolean) => void }): 
         onChangeText={setSharedName}
         maxLength={LABEL_MAX}
       />
-      <CheckRow testID="contacts-consent" label={t('contacts.consent.check')} checked={agreed} onChange={setAgreed} />
+      {withRole ? (
+        <RoleChoice
+          role={role}
+          onChange={(next) => {
+            // The consent is to what is chosen: a new choice asks for it again.
+            setRole(next);
+            setAgreed(false);
+          }}
+        />
+      ) : null}
+      <CheckRow testID="contacts-consent" label={t(role === 'writer' ? 'contacts.role.check.writer' : 'contacts.consent.check')} checked={agreed} onChange={setAgreed} />
       {problem === null ? null : <Notice tone="danger" title={t(`contacts.${problem}` satisfies MessageKey)} />}
       <Button
         testID="contacts-create-code"

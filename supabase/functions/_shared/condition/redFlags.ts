@@ -1,5 +1,5 @@
 // On-phone red-flag matching, shared with the Edge Functions: plain string work, no runtime imports.
-import type { ConditionPack, Locale, RedFlag, RedFlagKey } from './types.ts';
+import type { ConditionPack, Locale, RecordSign, RecordSignKey, RedFlag, RedFlagKey } from './types.ts';
 
 /** Lower case, accents folded (NFD, then U+0300–U+036F dropped), anything but letters and digits as one space. */
 export function normalizeText(text: string): string {
@@ -138,7 +138,7 @@ function phrasesIn(phrases: Readonly<Record<Locale, readonly string[]>>, locale:
 }
 
 // `locale` null is the union of the three languages: a fever term in one and a neck term in another still count.
-function raised(flag: RedFlag, padded: string, locale: Locale | null): boolean {
+function raised(flag: Pick<RedFlag, 'keywords' | 'allOf'>, padded: string, locale: Locale | null): boolean {
   if (hits(padded, phrasesIn(flag.keywords, locale))) return true;
   return flag.allOf.length > 0 && flag.allOf.every((group) => hits(padded, phrasesIn(group, locale)));
 }
@@ -159,6 +159,12 @@ export function matchRedFlagsAnyLocale(text: string, pack: ConditionPack): RedFl
   return pack.redFlags.filter((flag) => padded.some((reading) => raised(flag, reading, null))).map((flag) => flag.key);
 }
 
+/** The record signs a contact's note raises, in any of the three languages, in the settings' order and each once. */
+export function matchRecordSigns(text: string, signs: readonly RecordSign[]): RecordSignKey[] {
+  const padded = readings(text);
+  return signs.filter((sign) => padded.some((reading) => raised(sign, reading, null))).map((sign) => sign.key);
+}
+
 type Phrases = Readonly<Record<Locale, readonly string[]>>;
 
 function frozen(phrases: Phrases): Phrases {
@@ -172,4 +178,9 @@ function frozen(phrases: Phrases): Phrases {
 /** A frozen red flag for a pack; `allOf` groups raise it only together. */
 export function flag(key: RedFlagKey, whyKey: string, question: string, keywords: Phrases, allOf: readonly Phrases[] = []): RedFlag {
   return Object.freeze({ key, whyKey, question, keywords: frozen(keywords), allOf: Object.freeze(allOf.map(frozen)) });
+}
+
+/** A frozen sign for a care log's settings, as `flag` is for a pack's core. */
+export function sign(key: RecordSignKey, whyKey: string, keywords: Phrases, allOf: readonly Phrases[] = []): RecordSign {
+  return Object.freeze({ key, whyKey, keywords: frozen(keywords), allOf: Object.freeze(allOf.map(frozen)) });
 }

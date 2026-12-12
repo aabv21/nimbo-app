@@ -70,8 +70,9 @@ test('accept_invite locks the caller before it counts, and refuses at the limit 
 
 // Which part of a shared record goes with which condition: the server's copy against the registry's modules.
 test('private.shares_part sends each part with the condition that declares its module', () => {
-  const sql = readFileSync(`${MIGRATIONS_DIR}20261211120100_trusted_contacts.sql`, 'utf8');
-  const body = /create function private\.shares_part[\s\S]*?\n\$\$;/.exec(sql)?.[0] ?? '';
+  // The care log's migration re-creates it with the moments.
+  const sql = readFileSync(`${MIGRATIONS_DIR}20261212120100_care_log.sql`, 'utf8');
+  const body = /create or replace function private\.shares_part[\s\S]*?\n\$\$;/.exec(sql)?.[0] ?? '';
   const inSql = Object.fromEntries([...body.matchAll(/when '(\w+)' then '(\w+)' = any/g)].map((match) => [match[1] ?? '', match[2] ?? '']));
   const declares = (has: (pack: (typeof conditions)[string]) => boolean): string | undefined => Object.values(conditions).find(has)?.id;
   const expected = {
@@ -79,6 +80,35 @@ test('private.shares_part sends each part with the condition that declares its m
     medications: declares((pack) => pack.modules.cabinet !== undefined),
     checkins: declares((pack) => pack.modules.checkin !== undefined),
     habitDays: declares((pack) => pack.modules.habits !== undefined),
+    moments: declares((pack) => pack.modules.carelog !== undefined),
   };
   expect(inSql).toEqual(expected);
+});
+
+const CARE_SQL = readFileSync(`${MIGRATIONS_DIR}20261212120100_care_log.sql`, 'utf8');
+
+// The care log's catalogs are checked in SQL when a contact writes; the server's copy against the pack's.
+test("care_keys lists the care log's five catalogs, key for key and in order", () => {
+  const { carelog } = requireModules(packFor('care_record'), 'carelog').modules;
+  const body = /create function public\.care_keys[\s\S]*?\n\$\$;/.exec(CARE_SQL)?.[0] ?? '';
+  const inSql = Object.fromEntries([...body.matchAll(/when '(\w+)' then array\[([^\]]*)\]/g)].map((match) => [match[1] ?? '', [...(match[2] ?? '').matchAll(/'(\w+)'/g)].map((key) => key[1] ?? '')]));
+  const keys = (items: readonly { key: string }[]): string[] => items.map((item) => item.key);
+  expect(inSql).toEqual({ kinds: keys(carelog.kinds), before: keys(carelog.before), helped: keys(carelog.helped), day_parts: keys(carelog.dayParts), lengths: keys(carelog.lengths) });
+});
+
+// `log_moment` holds the writer's row while it looks for the moment and counts it, and its numbers are the pack's.
+test("log_moment locks the writer before it looks or counts, with the pack's window and note length and the limit DAILY_LIMITS names", () => {
+  const { carelog } = requireModules(packFor('care_record'), 'carelog').modules;
+  const body = /create function public\.log_moment[\s\S]*?\n\$\$;/.exec(CARE_SQL)?.[0] ?? '';
+  const lock = body.indexOf('from public.profiles where user_id = v_user for update');
+  expect(lock).toBeGreaterThan(0);
+  expect(body.indexOf('from public.care_moments m where m.id = v_moment_id')).toBeGreaterThan(lock);
+  expect(body.indexOf("consume_quota(v_user, 'care_moment'")).toBeGreaterThan(lock);
+  expect(Number(/consume_quota\(v_user, 'care_moment', (\d+), v_day\)/.exec(body)?.[1])).toBe(DAILY_LIMITS.care_moment);
+  expect(Number(/v_date <= v_today - (\d+)/.exec(body)?.[1])).toBe(carelog.windowDays);
+  expect(Number(/char_length\(v_note\) > (\d+)/.exec(body)?.[1])).toBe(carelog.noteMax);
+  // The grant is read under a lock a revocation waits on, before anything is written.
+  expect(body.indexOf('for share')).toBeGreaterThan(lock);
+  const shared = /create or replace function public\.shared_record[\s\S]*?\n\$\$;/.exec(CARE_SQL)?.[0] ?? '';
+  expect(Number(/m\.local_date > v_today - (\d+)/.exec(shared)?.[1])).toBe(carelog.windowDays);
 });

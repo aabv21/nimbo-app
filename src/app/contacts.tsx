@@ -5,11 +5,13 @@ import { ChevronRight } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useModule } from '../condition/ConditionProvider';
 import { AcceptForm } from '../contacts/AcceptForm';
 import { endContact, fetchContacts, fetchSharedWithMe } from '../contacts/contactsRepository';
 import type { Contact, SharedWithMe } from '../contacts/contactsRepository';
 import { formatDay } from '../contacts/format';
 import { InviteForm } from '../contacts/InviteForm';
+import { RoleSetting } from '../contacts/RoleSetting';
 import { useI18n } from '../i18n';
 import { useOncePerFocus } from '../lib/useOncePerFocus';
 import { BackButton } from '../ui/BackButton';
@@ -32,6 +34,9 @@ export default function Contacts(): React.JSX.Element {
   const [removing, setRemoving] = useState<Contact | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
+  // What a contact can do belongs to the care record; the contact whose setting is open.
+  const withRole = useModule('carelog') !== null;
+  const [roleFor, setRoleFor] = useState<string | null>(null);
 
   const reads = useRef(0);
 
@@ -106,7 +111,7 @@ export default function Contacts(): React.JSX.Element {
               <Text style={[styles.sub, { color: color.textMuted }]}>{t('contacts.status.invited', { date: formatDay(contact.codeExpiresAt, locale) })}</Text>
             ) : (
               <>
-                <Text style={[styles.sub, { color: color.textMuted }]}>{t('contacts.status.active')}</Text>
+                <Text style={[styles.sub, { color: color.textMuted }]}>{t(contact.role === 'writer' ? 'contacts.status.writer' : 'contacts.status.active')}</Text>
                 {contact.lastViewedAt === null ? (
                   <Text testID="contacts-not-viewed" style={[styles.sub, { color: color.textMuted }]}>
                     {t('contacts.status.never')}
@@ -118,7 +123,16 @@ export default function Contacts(): React.JSX.Element {
                 )}
               </>
             )}
-            {removing?.id === contact.id ? (
+            {withRole && !contact.current ? <Text style={[styles.body, { color: color.text }]}>{t('contacts.role.outdated')}</Text> : null}
+            {roleFor === contact.id ? (
+              <RoleSetting
+                contact={contact}
+                onDone={(changed) => {
+                  setRoleFor(null);
+                  if (changed) load();
+                }}
+              />
+            ) : removing?.id === contact.id ? (
               <>
                 {contact.status === 'active' ? <Text style={[styles.body, { color: color.text }]}>{t('contacts.revoke.confirm', { name: contact.label })}</Text> : null}
                 {problem ? <Notice tone="danger" title={t('contacts.error')} /> : null}
@@ -143,6 +157,17 @@ export default function Contacts(): React.JSX.Element {
                 />
               </>
             ) : (
+              <>
+                {withRole ? (
+                  <Button
+                    testID="contacts-role-open"
+                    variant="secondary"
+                    label={t(contact.current ? 'contacts.role.open' : 'contacts.role.review')}
+                    onPress={() => {
+                      setRoleFor(contact.id);
+                    }}
+                  />
+                ) : null}
               <Button
                 testID={`contacts-end-${contact.status}`}
                 variant="secondary"
@@ -152,6 +177,7 @@ export default function Contacts(): React.JSX.Element {
                   setRemoving(contact);
                 }}
               />
+              </>
             )}
           </View>
         ))}

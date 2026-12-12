@@ -24,7 +24,7 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   choice through `useFollowing`; the gate moves on when the saved choice comes back with the server's stamp, and a
   failed save shows an error and leaves the choice unmade) and `ai-consent` (the processors, the US transfer, the policy's AI
   section; `set_ai_consent` with the version and language; the "updated" line when a version is already stored), each
-  registered only while it is the one due (the boundary also again for a newer terms text), then, together, the setup steps the followed modules bring (`setupSteps`; migraine brings the five below, brain health none):
+  registered only while it is the one due (the boundary also again for a newer terms text), then, together, the setup steps the followed modules bring (`setupSteps`; migraine brings the five below, brain health and the care record none):
   `triggers` (pack trigger chips, `knownTriggers` in the order picked), `priority` (one of four, orders Today),
   `medications` (rows and Add, through the cabinet form), `notifications` (where a push travels, the lock-screen choice, the
   permission, and the hours and daily cap shown read-only) and `location` (an optional rough area). `useSetupStep` (`src/onboarding/`) gives each one its progress and its way on; the last one due finishes onboarding through the outbox's `complete_onboarding`. No
@@ -61,6 +61,8 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 - `evidence.tsx`: "What the evidence says" ([Habits and the evidence page](#habits-and-the-evidence-page-srchabits-srcappevidencetsx)),
   registered with the tabs and owned by the habits module, so it opens only for someone who follows a condition that
   declares it.
+- `care-log.tsx`: "Difficult moments", the person's care log ([Care log](#care-log-srccare-srcappcare-logtsx)),
+  registered with the tabs and owned by the `carelog` module, so it opens only for someone who follows the care record.
 - `ai-consent.tsx`: the AI consent screen again, registered only while an onboarded user's AI answer predates this
   build's text (its own `Stack.Protected`), opened from the paused prompts on the Companion tab, Today and Profile; no
   setup progress, and an answer leaves for the chat (yes) or Today (no) before the patch unregisters the route.
@@ -81,8 +83,9 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 ## Account (`src/account/`)
 
 - `consent.ts`: the consent text versions this build shows (`TERMS_VERSION`, `AI_CONSENT_VERSION`, and for sharing a
-  record `SHARE_VERSION`, the owner's at an invitation, and `SHARE_MEMBER_VERSION`, the contact's at an acceptance,
-  each a row of `consent_texts`), `policyUrl(locale, section?)` (the published privacy policy per language, with an optional anchor)
+  record `SHARE_VERSION`, the owner's at an invitation and when they set what a contact can do, and
+  `SHARE_MEMBER_VERSION`, the contact's at an acceptance and when they agree to write, both `2026-12-12`, the texts
+  that name the care log, each a row of `consent_texts`), `policyUrl(locale, section?)` (the published privacy policy per language, with an optional anchor)
   and the re-consent checks, `needsTermsConsent` and `needsAiReconsent`, plus `aiActive`: the AI is on and answered to
   this build's text, which Today, crisis mode, dictation and the Companion tab check instead of `aiEnabled`
   ([The consent model](architecture.md#the-consent-model)). Pure, with type-only imports.
@@ -414,8 +417,9 @@ transaction, shows the change at once, and the outbox sends it when it can.
   sign-out or an account switch it pauses the previous user's outbox and, once that and any running
   cycle have settled, purges their rows and, when nothing of theirs is left queued, their cached
   profile (`removeCachedProfile`); at launch it purges every other user's, and sweeps the kv keys of every account
-  with nothing queued (`sweepOrphanKeys`). Its cleanup also forgets the user's cached notes, finished debriefs, today's
-  pressure row (kv `signals.<userId>`), push token and any export file. While a deletion is marked it only verifies the
+  with nothing queued (`sweepOrphanKeys`). Its cleanup also forgets the user's cached notes, the care log's copy and "last looked" mark (kv `carelog.<userId>`
+  and `carelog.seen.<userId>`, `removeCachedCareLog`), finished debriefs, today's pressure row (kv
+  `signals.<userId>`), push token and any export file. While a deletion is marked it only verifies the
   account ([Account deletion on the phone](#account-deletion-on-the-phone)).
   `useSyncState()` gives `pending`, `failed`, `syncing`, `retry()` and `outboxFor(userId)` (the deletion's pause, clear
   and resume).
@@ -433,8 +437,8 @@ How conditions, packs and modules fit together, and how to add one, is in
   `composePacks`, `NOTHING_FOLLOWED`, `FOLLOWED_BEFORE_CHOICE`, `RED_FLAG_KEYS`, `UnknownConditionError`, `hasModules`,
   `requireModules`,
   `packsWith`, `MODULE_NEEDS`), the pack
-  types (`ConditionPack`, each module's settings type, `PackWith`), `matchRedFlags`, `matchRedFlagsAnyLocale`,
-  `normalizeText`, `emergencyNumber`, the dose-day maths `doseDaysForMonth`, `localDateIn` and `daysLeftInMonth`,
+  types (`ConditionPack`, each module's settings type, `PackWith`, `RecordSign`, `RecordSignKey`), `matchRedFlags`,
+  `matchRedFlagsAnyLocale`, `matchRecordSigns`, `normalizeText`, `emergencyNumber`, the dose-day maths `doseDaysForMonth`, `localDateIn` and `daysLeftInMonth`,
   `overuseStatus`, `catalogKeys` and `crisisPlan`. App code imports it from here, never from `supabase/` directly.
   `crisisPlan(episodes, doses)` is pure: per relief key, the debriefed attacks it
   helped in out of those it was tried in (in `helped` or `didNotHelp`); per medication, its doses that helped out of those
@@ -468,10 +472,12 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | Reader | Module | Without it |
 |---|---|---|
 | `visibleTabs` (`src/profile/tabs.ts`) | `episodes`, `companion` | No History tab; no Companion tab |
-| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory` and `evidence` render a replace to the landing route, which lands on Today |
+| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits`, `carelog` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory`, `evidence` and `care-log` render a replace to the landing route, which lands on Today |
 | The root layout (`src/app/_layout.tsx`) | `cabinet`, `signals` | Without `cabinet`: no `ReminderSync`, so no reminder is scheduled and any left are cancelled. Without `signals`: no `PushSync`, so no push token is registered |
-| `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin`, `habits` | No signals, medication or check-in section; no habits entry or week |
+| `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin`, `habits`, `carelog` | No signals, medication or check-in section; no habits entry or week; no care log card |
 | `(tabs)/today.tsx` | `episodes`, `companion`, `habits` | Without `episodes`: no status line, Start an attack, attack card, "is it over?" question or companion note. Without `companion`: no AI-off or paused card, no Reply on the note, and a debrief row opens the episode editor. Without `habits`: no habits entry or week. Following several, the status line, the note and the AI cards follow the selected condition (`useTodayView`) |
+| `CareLogCard` (`src/care/`), `care-log.tsx` | `carelog` | No card and no page; each renders nothing without it |
+| `app/contacts.tsx`, `InviteForm` (`src/contacts/`) | `carelog` | No choice of what a contact can do, in the invitation or on a contact's row, and no line saying a grant is on an earlier text; every invitation is for a viewer |
 | `(tabs)/companion.tsx` | the `crisis` route | No attack button (the tab itself shows only with the companion, which needs every module) |
 | `(tabs)/profile.tsx` | the `cabinet` route, `companion`, `checkin`, `signals` or `cabinet` | No medicine cabinet row; no AI section (its title and switch) and no "What I know about you" row; no period switch; no notification settings with neither the signals nor the cabinet |
 | `(tabs)/profile.tsx`, `FamilyHistory` (`src/profile/`), `evidence.tsx` | each followed pack's `familyKey` (`useFollowed`) | No "About me" section when no followed condition asks, and no question for one that asks none; the evidence page's family part stays last |
@@ -483,12 +489,14 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | `crisis.tsx`, `episode/[id].tsx`, `episode/[id]/edit.tsx`, `(tabs)/history.tsx`, `cabinet/[id].tsx`, `DebriefCard` | the module whose settings they read | Nothing, or no chips in the debrief; the guard and the tab list keep the screens out of reach first |
 | `crisis.tsx`, `useTellMe` (`src/crisis/TellMe.tsx`) | `companion` | No "Tell me" in the dock, no promise of tomorrow's debrief on the ended view, no line about logging without the AI |
 | `welcome/triggers.tsx` | `episodes` | The step is not asked (`setupSteps`); opened anyway, it has no trigger chips |
-| `SharedSections` (`src/contacts/`), under `SharedProvider` | `episodes`, `cabinet`, `checkin`, `habits`, of what the record's owner follows | No attacks, medications, check-ins or habits section, whatever the server sent; with none of them, one line saying there is nothing to show |
+| `SharedSections` (`src/contacts/`), under `SharedProvider` | `episodes`, `cabinet`, `checkin`, `habits`, `carelog`, of what the record's owner follows | No attacks, medications, check-ins, habits or moments section, whatever the server sent; with none of them, one line saying there is nothing to show |
+| `CareArea` (`src/contacts/`), under `SharedProvider` | `carelog`, of what the record's owner follows, with its `recordSigns` | No urgent-help row, no "Write down a difficult moment" and no form |
 
 The rest of the readers use only the pack's core (`redFlags`), so the safety path works for every condition:
 `useRedFlagCheck` (`src/redflags/`), `urgent-care.tsx`, the composer's check of a dictated transcript
-(`src/companion/Composer.tsx`) and the excerpt urgent care shows for a red-flag answer from the `companion` function
-(`src/companion/useCompanion.ts`).
+(`src/companion/Composer.tsx`), the excerpt urgent care shows for a red-flag answer from the `companion` function
+(`src/companion/useCompanion.ts`) and the writer's own check on a moment's note, which `src/app/shared.tsx` takes from
+`useRedFlagCheck` outside `SharedProvider`, so it is the viewer's flags and not the record owner's.
 
 ## Companion (`src/companion/`)
 
@@ -628,7 +636,9 @@ Dictation and spoken replies, copied from the Dressing Room demo's pattern and c
 
 A pack lists its red flags (`redFlags`). Migraine's are seven: `thunderclap`, `weakness`, `fever_stiff_neck`,
 `head_injury`, `pregnancy`, `long_aura` and `long_attack`; brain health's are two, `stroke` and `sudden_confusion`;
-someone who follows both has all nine in view. Each has the message key of its "why"
+the care record's is one, `own_crisis`; someone who follows all three has all ten in view. The care log's record
+signs (`recordSigns`, matched by `matchRecordSigns`) are not red flags: they are read only on a shared record
+([Trusted contacts](#trusted-contacts-srccontacts-srcappcontactstsx-srcappsharedtsx)). Each has the message key of its "why"
 line, a yes/no question for a model screen, and whole-phrase keywords per language; `long_attack` has
 none, because it is raised from an open episode's length. A flag can also list `allOf` term groups
 that raise it only together: `fever_stiff_neck` needs a fever term and a neck-stiffness or
@@ -794,10 +804,11 @@ Medications and doses live in the local mirrors and reach the server through the
   `onboarding/OnboardingStep.tsx` is the frame the intro and the setup steps share (progress bars, Skip, title, docked actions).
 - `today/todaySections.ts`: the section order. The priority sets the base (`fewer` and `triggers`: signals, check-in,
   medication; `overuse`: medication first; `logging` and none: signals, medication, check-in), a pending check-in moves up
-  first, and medication above `ok` moves above everything. The habits entry and its week (`habits`, `week`) close
-  every order. The new order snaps, with no layout animation. Last,
+  first, and medication above `ok` moves above everything. The habits entry, its week and the care log's card
+  (`habits`, `week`, `carelog`) close every order. The new order snaps, with no layout animation. Last,
   `sectionsFor` keeps only the sections of the modules the pack it is given declares: signals with `signals`,
-  medication with `overuse`, the check-in with `checkin`, the habits entry and the week with `habits`.
+  medication with `overuse`, the check-in with `checkin`, the habits entry and the week with `habits`, the care log's
+  card with `carelog`.
 - `today/useTodayView.ts`: `useTodayView(userId, attackOpen)` gives `view`, the pack whose cards Today shows, with the
   followed packs, the selected id and `select`. Following one condition, or none this build knows, the view is the pack
   in view and nothing is selected. Following several, it is the condition last selected on this phone (kv
@@ -815,6 +826,7 @@ Medications and doses live in the local mirrors and reach the server through the
   The AI-off card and the note's Reply belong to the companion module, and the screen counts the AI as off without it,
   so a debrief row opens the episode editor. The habits entry and the week
   ([Habits and the evidence page](#habits-and-the-evidence-page-srchabits-srcappevidencetsx)) belong to the habits
+  module, and the care log's card (`CareLogCard`, [Care log](#care-log-srccare-srcappcare-logtsx)) to the `carelog`
   module; the week card picks the day the entry opens on (a picked day that is no longer open to correct, after the
   date turned, falls back to today), and the entry asks about alcohol only when nothing followed
   has the check-in, which asks it already. Following several conditions, a segmented selector (`today.view.label`, the
@@ -961,39 +973,58 @@ server through the outbox.
 
 ## Trusted contacts (`src/contacts/`, `src/app/contacts.tsx`, `src/app/shared.tsx`)
 
-Sharing one's own record, read-only, with someone one chooses, and reading a record shared with oneself; the model
-and its reasons are in [`architecture.md`](architecture.md#trusted-contacts) and the functions in
+Sharing one's own record with someone one chooses, and reading (and, as a writer, adding to) a record shared with
+oneself; the model and its reasons are in [`architecture.md`](architecture.md#trusted-contacts) and the functions in
 [`database.md`](database.md#trusted-contacts). Everything here is online only: no file of the module imports a
 store, the outbox, the local database or the kv store, and nothing of another person is written to the phone.
 
 - `contactsRepository.ts`: the calls, each returning a `RequestResult` and none throwing. `fetchContacts()` selects the
-  owner's rows by the six columns the screen shows (`id`, `owner_label`, `status`, `code_expires_at`, `accepted_at`,
-  `last_viewed_at`, all within the column grant) and keeps live contacts and invitations that have not expired, newest
-  first; ended ones are history only the export shows. `inviteContact(label, sharedName, locale)` calls
-  `invite_contact` with `SHARE_VERSION` and answers the `Invitation` (`id`, `code`, `expiresAt`), or `limit` for
-  `P0003` (five contacts and invitations at once) and `daily` for `P0004` (ten invitations in 24 hours), each with its own words on the form. `acceptInvite(code, locale)` calls `accept_invite` with `SHARE_MEMBER_VERSION` and the code as typed, and
-  answers `accepted`, `refused` or `locked`. `endContact(id)` ends a grant from either side. `fetchSharedWithMe()`
-  lists the records shared with the user (`id`, `sharedName`, `since`). `fetchSharedRecord(id)` calls `shared_record`:
-  `null` means the access is gone, and an answer of another shape is a failure (`unknown`), never half a record. Only
-  `src/app/shared.tsx` calls it. `LABEL_MAX` is 40, the longest label and shared name the server takes.
+  owner's rows by the eight columns the screen needs (`id`, `owner_label`, `status`, `code_expires_at`, `accepted_at`,
+  `last_viewed_at`, `role`, `owner_consent_version`, all within the column grant) and keeps live contacts and
+  invitations that have not expired, newest first; ended ones are history only the export shows. Each `Contact` carries
+  its `role` and `current`, whether the grant is on this build's share text. `inviteContact(label, sharedName, role,
+  locale)` calls `invite_contact` with `SHARE_VERSION` and the role and answers the `Invitation` (`id`, `code`,
+  `expiresAt`), or `limit` for `P0003` (five contacts and invitations at once) and `daily` for `P0004` (ten invitations
+  in 24 hours), each with its own words on the form. `acceptInvite(code, locale)` calls `accept_invite` with
+  `SHARE_MEMBER_VERSION` and the code as typed, and answers `accepted`, `refused` or `locked`. `endContact(id)` ends a
+  grant from either side. `fetchSharedWithMe()` lists the records shared with the user (`id`, `sharedName`, `since`).
+  `fetchSharedRecord(id)` calls `shared_record`: `null` means the access is gone, and an answer of another shape is a
+  failure (`unknown`), never half a record. Only `src/app/shared.tsx` calls it. `setContactRole(id, role, locale)`
+  calls `set_contact_role` with `SHARE_VERSION`, and `acceptWriting(id, locale)` calls `accept_writing` with
+  `SHARE_MEMBER_VERSION`. `logMoment(grantId, moment)` sends one `MomentDraft` (its id made on the phone, the rest in
+  the server's snake_case keys) and answers `saved`, `refused` or `limit`; anything else is `unknown`, and nothing is
+  queued. `removeMoment(momentId)` answers whether a moment was removed. `LABEL_MAX` is 40, the longest label and shared
+  name the server takes.
 - `sharedRecord.ts`: `SharedRecord` and `parseSharedRecord`, strict: it keeps only the listed fields of each part
-  (an attack is `localDate`, `minutes` and `intensity`; a medication `name` and `doseDaysThisMonth`), a null part
-  stays null (the owner follows nothing it belongs to), and one field of another shape, in the record or in any row,
-  drops the whole answer. A date must be a day that exists, since formatting an impossible one would throw while the
-  screen renders, and a count must be a number that is not negative.
+  (an attack is `localDate`, `minutes` and `intensity`; a medication `name` and `doseDaysThisMonth`; a moment its ten
+  keys), a null part stays null (the owner follows nothing it belongs to, or the grant's text does not cover it), and
+  one field of another shape, in the record or in any row, drops the whole answer. `role` must be `viewer` or `writer`
+  and `writing` `no`, `consent` or `yes`. `parseMoment` reads the fields every moment has, for the shared record and the
+  owner's care log alike: an id, a day that exists, one to three kinds, a distress of 1 to 3, the optional answers and a
+  note of at most `NOTE_MAX` (280); an extra key is dropped, not refused. A date must be a day that exists, since
+  formatting an impossible one would throw while the screen renders, and a count must be a number that is not
+  negative.
 - `format.ts`: `formatCode` writes the 8 characters as two groups (`K7QM-2XRD`), easier to read aloud, and
   `formatDay` a calendar day without its year: a `YYYY-MM-DD` date, as every date of a shared record is, is read at
   noon so no zone moves it, and an instant of the user's own (an invitation's expiry, a last look) in the phone's
   zone.
 - `InviteForm.tsx`: what the contact will see, line by line (for a medication, its name and how many days this month
-  it was taken), and what they never will (triggers and the time zone among them), that only what is followed is
-  shared, that access can be removed at any time and that this is no legal document; then what the user calls the
-  contact (`contacts-label`, seen only by the user), how the contact will see the user (`contacts-shared-name`, the
-  same for every contact) and the consent box (`contacts-consent`). "Create code" (`contacts-create-code`) stays
+  it was taken, and the difficult moments of the care record), and what they never will (triggers and the time zone
+  among them), that only what is followed is shared, that access can be removed at any time and that this is no legal
+  document; then what the user calls the contact (`contacts-label`, seen only by the user), how the contact will see the
+  user (`contacts-shared-name`, the same for every contact), while the user follows the care record what the contact
+  can do (`RoleChoice`: `contacts-role-viewer`, the default, or `contacts-role-writer`, with what writing means), and
+  the consent box (`contacts-consent`), whose words for a writer say that another person will write about the user's
+  health; changing the choice clears the box. "Create code" (`contacts-create-code`) stays
   disabled until both names and the box are there, and first runs the red-flag check on the two names: a hit opens
   urgent care and creates nothing. The code (`contacts-code`) is then shown once, selectable and read letter by letter
   to a screen reader, with the day it expires; Done (`contacts-code-done`) puts it away for good. At the limit the
   form says so (`contacts.limit`), and any other failure shows `contacts.error`; neither shows a code.
+- `RoleSetting.tsx`: `RoleChoice`, shared with the invitation, and `RoleSetting`, a contact's own setting: the role, the
+  line on the moments they will see, and the consent box (`contacts-role-consent`) that keeps Save (`contacts-role-save`)
+  off until it is ticked. Saving calls `setContactRole`, which also confirms this build's share text for that contact,
+  so it is how a grant made under an earlier text gains the care log ("Review what they can see"). A failure says so and
+  keeps the setting open.
 - `AcceptForm.tsx`: the code field (`contacts-code-field`, capitals, no autocorrect), what it means to read another
   person's health data, that they can remove the access, that they see when the user last looked and the days they
   looked, and the consent box
@@ -1002,23 +1033,89 @@ store, the outbox, the local database or the kv store, and nothing of another pe
 - `SharedSections.tsx`: the sections of a shared record, each rendered only when what the owner follows declares its
   module (`useModule` under `SharedProvider`): attacks of the last 90 days (the owner's day from `localDate`, the
   length from `minutes` or "in progress", and the intensity when there is one), medications with their dose days this
-  month, check-ins of the last 14 days (sleep and stress, or "not answered"), and the habits week
+  month, check-ins of the last 14 days (sleep and stress, or "not answered"), the habits week
   (`shared-habits-total`), counted with `weekOf` over the owner's `today` and settings, alcohol and tobacco left out
-  since they are not shared. An empty part says so in words. No row links to urgent care.
+  since they are not shared, and the difficult moments of the last 90 days (`shared-moment`), with what repeats
+  (`PatternBlock`, `shared-pattern`) and each moment's author as "You" or "Someone else with access"; only the reader's
+  own has Delete (`shared-moment-remove`, then `shared-moment-remove-confirm`), which removes it by its id and reads
+  the record again. An empty part says so in words.
+- `CareArea.tsx`: the care record's part of a shared record, rendered under `SharedProvider` so its settings are the
+  owner's, and nothing when the owner does not follow the care record. A row (`shared-urgent`) opens the record's
+  urgent help; for a grant whose `writing` is not `no`, "Write down a difficult moment" (`shared-write`) opens the
+  consent to write while `writing` is `consent`, then the form.
+- `WritingConsent.tsx`: what writing in another person's record means (it goes into their record, they and the people
+  they trust read it, only what was seen and no names of other people, either can delete it), its box
+  (`shared-writing-consent`) and Continue (`shared-writing-accept`), which calls `acceptWriting` and then reads the
+  record again. A failure says so and shows no form.
+- `MomentForm.tsx`: the moment, in component state only: the day (the owner's today, `moment-day-today`, yesterday,
+  `moment-day-yesterday`, and the five days before, counted from the record's `today`), the part of the day
+  (`moment-part-<key>`), up to three kinds (`moment-kind-<key>`), how much it affected them (`moment-distress-<n>`),
+  and optionally what came before (`moment-before-<key>`), what helped (`moment-helped-<key>`), how long
+  (`moment-length-<key>`) and the note (`moment-note`, at most `noteMax`). Save (`moment-save`) waits for a part of the
+  day, a kind and how much. It says above its questions what writing in another person's record means (`moment.intro`, the words of the two
+  consents), every time. It runs the writer's own red-flag check on the note first (a hit opens their urgent care and
+  never holds the note back: their signs are first-person phrases, and a note about someone else can hold one of their
+  words), then the record's signs (`matchRecordSigns`: a hit opens the record's urgent help, and the save
+  goes on), then one `logMoment` call under the form's own id, made once, so a second tap in flight sends nothing and a
+  retry after a failure sends the same moment. `refused` says the access changed (`moment-refused`), `limit` that the
+  day's moments are spent, and offline that nothing was saved; each keeps what was typed. Cancel and leaving the screen
+  drop it.
+- `RecordUrgentHelp.tsx`: the record's urgent help: the four signs' lines (`care.sign.*`), the viewer's emergency call
+  (`EmergencyCallRow`, `shared-urgent-call`) and a line to call the number where the person is, if that is another
+  country.
 - `app/contacts.tsx`: two parts, read together on every focus and after each change, with only the newest read shown.
   "Who can see my record": a card per contact (`contacts-row-<status>`) with the label and either "code not used yet"
-  with its expiry or "can see your record" with when they last looked (`contacts-viewed`, or `contacts-not-viewed` while they have not), a remove or cancel
+  with its expiry or "can see your record" (or, for a writer, "can see your record and write down difficult moments")
+  with when they last looked (`contacts-viewed`, or `contacts-not-viewed` while they have not), a remove or cancel
   button that asks first (`contacts-end-<status>`, then `contacts-end-confirm`), and "Invite someone"
-  (`contacts-invite`). "Shared with me": a row per record (`contacts-shared-open`) that opens `/shared` with the
+  (`contacts-invite`). While the user follows the care record, each card also has "Change what they can do"
+  (`contacts-role-open`), which opens `RoleSetting`, and a grant on an earlier text says so and offers "Review what they
+  can see" instead. "Shared with me": a row per record (`contacts-shared-open`) that opens `/shared` with the
   grant's id through `useOncePerFocus`, and "I have a code" (`contacts-have-code`). One form is open at a time. A
   failed read shows `contacts.offline` with Try again and lists nothing from memory.
-- `app/shared.tsx`: the record, marked read-only under the name its owner chose (`shared-title`). An id that is not a
-  UUID reads as no access and calls nothing. It reads on every focus, when the app comes back from the background or
-  the network returns (`useOnResume`) and on Refresh (`shared-refresh`), keeps the answer in component state, and
-  shows only the newest read: a null answer shows `shared.gone` and nothing of the record, and a failed read takes
-  the earlier answer off the screen too, with Try again under `shared.offline` for a network failure and
-  `shared.failed` for any other, such as an answer this build cannot read.
-  "Stop seeing this record" (`shared-leave`) asks first, ends the grant and goes back.
+- `app/shared.tsx`: the record under the name its owner chose (`shared-title`), marked read-only, or "You can write"
+  when `writing` is not `no`. An id that is not a UUID reads as no access and calls nothing. It reads on every focus,
+  when the app comes back from the background or the network returns (`useOnResume`) and on Refresh
+  (`shared-refresh`), keeps the answer in component state, and shows only the newest read: a null answer shows
+  `shared.gone` and nothing of the record, and a failed read takes the earlier answer off the screen too, an open
+  moment form with it, with Try again under `shared.offline` for a network failure and `shared.failed` for any other,
+  such as an answer this build cannot read. It takes the viewer's own red-flag check from `useRedFlagCheck` outside
+  `SharedProvider` and hands it to `CareArea`. "Stop seeing this record" (`shared-leave`) asks first, ends the grant and
+  goes back.
+
+## Care log (`src/care/`, `src/app/care-log.tsx`)
+
+The person's side of the care record: the difficult moments their contacts wrote and what repeats in them
+([`architecture.md`](architecture.md#the-care-log), [`database.md`](database.md#the-care-log)). The moments are the
+person's own data, read online; a contact never reaches this module's repository or hook.
+
+- `index.ts` re-exports `momentPatterns` and its types from `supabase/functions/_shared/carePatterns.ts`, as
+  `src/insights/` does for the insights.
+- `careLogRepository.ts`: `fetchCareLog(since)` selects the owner's moments from `since` (the window's first day, which
+  the caller computes) by eleven named columns, all within the column grant and never `author_contact_id`, newest first, and parses
+  each with `parseMoment`; a row of another shape fails the read. It never caches, since only the hook knows whose
+  answer it is. `readCachedCareLog`, `writeCachedCareLog` and `removeCachedCareLog` keep the last live list per account
+  under kv `carelog.<userId>`, and `readCareLogSeen` and `writeCareLogSeen` the newest moment the owner looked at under
+  `carelog.seen.<userId>`; only the sign-out cleanup in `SyncProvider` calls `removeCachedCareLog`, which removes both.
+- `useCareLog.ts`: `useCareLog(userId, today, windowDays)` shows the copy on this phone at once, then reads the log and
+  the contacts on every focus and resume. It counts the contacts who can write now (active writers on this build's
+  share text), or null when it could not ask; an answer that settles after the account changed is dropped, and a live
+  list is written back to the copy.
+- `CareLogCard.tsx`: Today's card (`today-carelog`, under `today.carelog.title`): how many moments in the last 90 days,
+  how many since the owner last looked, "No one can write in your care record yet" with "Choose who can write" (to
+  `/contacts`) when no contact can, and the row that opens `/care-log`. Without the `carelog` module it renders nothing.
+- `PatternBlock.tsx`: "What repeats": `momentPatterns` over the moments shown, the line that patterns show after five,
+  or "Nothing has come up three times yet", then each line ("Evening: 9 of 20", `<testID>-<group>-<key>`) and the
+  footer, worded for the person (`own`) or for a contact. `careLabel` turns a catalog key into words and leaves out a key
+  this build does not know rather than show it raw.
+- `MomentRow.tsx`: one moment: its day, part of the day, kinds and how much it affected the person, what came before,
+  what helped, how long, the note, who wrote it, and an optional Delete that asks first and says so when nothing was
+  removed.
+- `app/care-log.tsx`: "Difficult moments" (`care-log-back` to leave): the count (`care-log-count`), the pattern block
+  (`care-log-pattern-<group>-<key>`) and each moment (`care-log-moment`) with the label the person gave its author and
+  Delete (`care-log-remove`, then `care-log-remove-confirm`), which removes it and reads the log again. Looking at a live
+  list marks its newest moment as seen. Offline it shows the copy with a notice and no Delete; with no copy and no
+  connection it says it could not load, with Try again.
 
 ## Premium (`src/premium/`)
 
@@ -1036,7 +1133,8 @@ keeps its props, so a test can call `onValueChange`), `episodeSeed.ts` makes att
 `dictation.ts` drives the mocked speech recognizer (its events, a heard transcript, a press that settles).
 `conditionFixture.ts` re-exports the fixture packs `checkinOnly` and `episodesAndCabinet` for
 `<ConditionProvider pack={…}>`, and exports `migraine` (the migraine pack narrowed to every module it declares),
-`migraineEpisodes` (its episode settings) and `brainHealth` (the brain health pack narrowed to `habits`) for the
+`migraineEpisodes` (its episode settings), `brainHealth` (the brain health pack narrowed to `habits`) and `careRecord`
+(the care record pack narrowed to `carelog`) for the
 helpers and store calls that take a pack or a module's settings.
 `renderFollowed.tsx` is Testing Library with migraine in view, for a suite that renders below the provider
 ([`testing.md`](testing.md#the-condition-seam)).

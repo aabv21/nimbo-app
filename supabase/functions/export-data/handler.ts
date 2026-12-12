@@ -33,6 +33,7 @@ export const EXPORTED_TABLES = [
   'consent_events',
   'care_contacts',
   'care_access_log',
+  'care_moments',
 ] as const;
 /** Transient security and delivery data (an hour, or two days): not the user's records. */
 export const EXCLUDED_TABLES = ['push_claims', 'push_claim_starts', 'push_tickets'] as const;
@@ -63,6 +64,8 @@ export interface DataExport {
   trustedContacts: Row[];
   /** The days each trusted contact read the record. */
   contactAccessLog: Row[];
+  /** The difficult moments trusted contacts wrote in the user's care record, by the label of who wrote each. */
+  careMoments: Row[];
   /** The records others share with the user, by the name each owner chose to show; none of their data. */
   sharedWithMe: Row[];
 }
@@ -71,7 +74,10 @@ export interface DataExport {
 const PUSH_DEVICE_COLUMNS = 'user_id,platform,updated_at';
 // The columns the owner is granted: neither the code's hash nor what is the contact's own (their id, their language).
 const CONTACT_COLUMNS =
-  'id,user_id,owner_label,status,code_expires_at,invited_at,accepted_at,ended_at,last_viewed_at,owner_consent_version,owner_locale,member_consent_version';
+  'id,user_id,owner_label,status,role,code_expires_at,invited_at,accepted_at,ended_at,last_viewed_at,owner_consent_version,owner_locale,member_consent_version';
+
+// The columns the owner is granted: every one but the grant that wrote the moment.
+const MOMENT_COLUMNS = 'id,user_id,author_label,local_date,day_part,kinds,distress,before,helped,length,note,created_at';
 
 /** Each table's columns and stable order; `usage_counters` is the one read with the service role. */
 const READS = new Map<Table, { select: string; order: string; service?: true }>([
@@ -90,6 +96,7 @@ const READS = new Map<Table, { select: string; order: string; service?: true }>(
   ['consent_events', { select: '*', order: 'created_at,id' }],
   ['care_contacts', { select: CONTACT_COLUMNS, order: 'invited_at,id' }],
   ['care_access_log', { select: '*', order: 'viewed_on,contact_id' }],
+  ['care_moments', { select: MOMENT_COLUMNS, order: 'local_date,created_at,id' }],
 ]);
 
 type Context = { env: SupabaseEnv; fetchFn: typeof fetch; auth: string; userId: string };
@@ -215,6 +222,7 @@ export async function handleExportData(request: Request, deps: ExportDataDeps): 
       pushDevices: of('push_tokens'),
       trustedContacts: of('care_contacts'),
       contactAccessLog: of('care_access_log'),
+      careMoments: of('care_moments'),
       sharedWithMe,
     };
     return reply('exported', 200, exported, {}, NO_STORE);

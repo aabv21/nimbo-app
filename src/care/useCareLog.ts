@@ -1,0 +1,62 @@
+// The owner's care log for one signed-in account: the copy on this phone at once, then the server's on every focus and
+// resume, with how many contacts can write now.
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { currentUserId } from '../auth/currentUser';
+import { fetchContacts } from '../contacts/contactsRepository';
+import type { RequestErrorKind } from '../lib/requestResult';
+import { useOnResume } from '../lib/useOnResume';
+import { fetchCareLog, readCachedCareLog, writeCachedCareLog } from './careLogRepository';
+import type { OwnMoment } from './careLogRepository';
+
+export interface CareLog {
+  /** Newest first; null while there is neither a copy nor an answer. */
+  moments: readonly OwnMoment[] | null;
+  /** This visit's read succeeded, so what is shown is the server's list and a delete can be tried. */
+  live: boolean;
+  /** Why the last read failed; the copy, if any, stays shown. */
+  readError: RequestErrorKind | undefined;
+  /** How many contacts can write now; null when this visit could not ask, so the screen does not guess. */
+  writers: number | null;
+  refresh: () => void;
+}
+
+const DAY_MS = 86_400_000;
+
+/** The first day of a window of `windowDays` that ends on `today`: the same days `shared_record` sends a contact. */
+function firstDay(today: string, windowDays: number): string {
+  return new Date(Date.parse(`${today}T12:00:00Z`) - (windowDays - 1) * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Bound to one account: an answer that settles after the account changed is dropped, never shown or cached. */
+export function useCareLog(userId: string, today: string, windowDays: number): CareLog {
+  const [shown, setShown] = useState<Omit<CareLog, 'refresh'>>(() => ({ moments: readCachedCareLog(userId), live: false, readError: undefined, writers: null }));
+  const reads = useRef(0);
+  const since = firstDay(today, windowDays);
+
+  const refresh = useCallback(() => {
+    reads.current += 1;
+    const read = reads.current;
+    void Promise.all([fetchCareLog(since), fetchContacts()]).then(([log, contacts]) => {
+      if (read !== reads.current || currentUserId() !== userId) return;
+      // A writer whose grant is on an earlier share text cannot write yet.
+      const writers = contacts.ok ? contacts.value.filter((contact) => contact.status === 'active' && contact.role === 'writer' && contact.current).length : null;
+      if (!log.ok) {
+        setShown((previous) => ({ ...previous, live: false, readError: log.kind, writers }));
+        return;
+      }
+      setShown({ moments: log.value, live: true, readError: undefined, writers });
+    });
+  }, [since, userId]);
+
+  useFocusEffect(refresh);
+  useOnResume(refresh);
+
+  // The offline copy follows what a live list shows; the sign-out cleanup in `SyncProvider` removes it.
+  useEffect(() => {
+    if (shown.live && shown.moments !== null && currentUserId() === userId) writeCachedCareLog(userId, shown.moments);
+  }, [shown, userId]);
+
+  return { ...shown, refresh };
+}

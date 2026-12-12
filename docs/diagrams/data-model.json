@@ -193,18 +193,6 @@
       "col": 3
     },
     {
-      "id": "tokenRpcs",
-      "type": "security",
-      "label": "Push token RPCs",
-      "sublabel": "register, claim",
-      "row": 1,
-      "col": 5,
-      "size": [
-        170,
-        60
-      ]
-    },
-    {
       "id": "prune",
       "type": "security",
       "label": "prune_expired_caches()",
@@ -240,8 +228,8 @@
       "id": "tokens",
       "type": "database",
       "label": "public.push_tokens",
-      "sublabel": "+ push_claims, push_claim_starts",
-      "row": 2,
+      "sublabel": "+ claims, via token RPCs",
+      "row": 1,
       "col": 5,
       "size": [
         170,
@@ -252,7 +240,7 @@
       "id": "contactRpcs",
       "type": "security",
       "label": "Contact RPCs",
-      "sublabel": "5, shared_record too",
+      "sublabel": "9, log_moment too",
       "row": 1,
       "col": 4
     },
@@ -260,10 +248,23 @@
       "id": "careContacts",
       "type": "database",
       "label": "care_contacts",
-      "sublabel": "+ care_access_log",
+      "sublabel": "+ care_access_log, role",
       "row": 2,
       "col": 4,
       "tag": "RLS"
+    },
+    {
+      "id": "careMoments",
+      "type": "database",
+      "label": "care_moments",
+      "sublabel": "written by log_moment",
+      "row": 2,
+      "col": 5,
+      "tag": "RLS",
+      "size": [
+        170,
+        60
+      ]
     },
     {
       "id": "consentEvents",
@@ -459,12 +460,6 @@
       "labelDy": 24
     },
     {
-      "id": "tokenRpcs-tokens",
-      "from": "tokenRpcs",
-      "to": "tokens",
-      "variant": "security"
-    },
-    {
       "id": "contactRpcs-careContacts",
       "from": "contactRpcs",
       "to": "careContacts",
@@ -473,6 +468,22 @@
       "fromSide": "bottom",
       "toSide": "top",
       "labelDy": 24
+    },
+    {
+      "id": "contactRpcs-careMoments",
+      "from": "contactRpcs",
+      "to": "careMoments",
+      "label": "moments",
+      "variant": "security",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "careMoments-careContacts",
+      "from": "careMoments",
+      "to": "careContacts",
+      "label": "set null",
+      "variant": "dashed"
     },
     {
       "id": "contactRpcs-events",
@@ -544,8 +555,8 @@
       "title": "Trusted contacts",
       "items": [
         "A contact reads only through shared_record",
-        "invite_contact sets profiles.shared_name",
-        "Ended grants and their log go after 90 days"
+        "A writer adds moments only through log_moment",
+        "Moments outlive the grant, unlinked from it"
       ]
     },
     {

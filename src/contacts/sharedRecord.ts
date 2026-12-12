@@ -30,6 +30,25 @@ export interface SharedHabitDay {
   mental: boolean;
 }
 
+/** `consent`: a writer who has not yet agreed to the text about writing. */
+export type Writing = 'no' | 'consent' | 'yes';
+
+/** A difficult moment in the owner's care log. Its id names nothing but itself: its author removes it by it. */
+export interface SharedMoment {
+  id: string;
+  localDate: string;
+  dayPart: string;
+  kinds: readonly string[];
+  /** As seen in the person: 1 a little, 2 quite a lot, 3 a lot. */
+  distress: 1 | 2 | 3;
+  before: readonly string[];
+  helped: readonly string[];
+  length: string | null;
+  note: string | null;
+  /** Written through this grant. */
+  mine: boolean;
+}
+
 export interface SharedRecord {
   sharedName: string;
   /** What the owner follows, for the pack their sections and numbers come from. */
@@ -40,6 +59,11 @@ export interface SharedRecord {
   medications: readonly SharedMedication[] | null;
   checkins: readonly SharedCheckin[] | null;
   habitDays: readonly SharedHabitDay[] | null;
+  role: 'viewer' | 'writer';
+  /** Whether a moment can be written through this grant now. */
+  writing: Writing;
+  /** Null when the owner does not follow the care record, or the grant's text does not cover it. */
+  moments: readonly SharedMoment[] | null;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,15 +114,37 @@ function habitDay(row: Record<string, unknown>): SharedHabitDay | null {
   return { localDate, activityMinutes, vigorous, social, mental };
 }
 
+const isKeys = (value: unknown): value is string[] => Array.isArray(value) && value.every((key) => typeof key === 'string');
+const isText = (value: unknown): value is string | null => value === null || typeof value === 'string';
+/** The longest note the care log takes. */
+export const NOTE_MAX = 280;
+
+/** The fields every moment has, whoever reads it; the caller adds what is its own (`mine`, or the author's label). */
+export function parseMoment(row: Record<string, unknown>): Omit<SharedMoment, 'mine'> | null {
+  const { id, localDate, dayPart, kinds, distress, before, helped, length, note } = row;
+  if (typeof id !== 'string' || id === '' || !isDate(localDate) || typeof dayPart !== 'string') return null;
+  if (!isKeys(kinds) || kinds.length < 1 || kinds.length > 3 || !isKeys(before) || !isKeys(helped)) return null;
+  if (distress !== 1 && distress !== 2 && distress !== 3) return null;
+  if (!isText(length) || !isText(note) || (note !== null && note.length > NOTE_MAX)) return null;
+  return { id, localDate, dayPart, kinds, distress, before, helped, length, note };
+}
+
+function moment(row: Record<string, unknown>): SharedMoment | null {
+  const parsed = parseMoment(row);
+  return parsed === null || typeof row.mine !== 'boolean' ? null : { ...parsed, mine: row.mine };
+}
+
 export function parseSharedRecord(value: unknown): SharedRecord | null {
   if (!isRecord(value)) return null;
-  const { sharedName, following, today } = value;
+  const { sharedName, following, today, role, writing } = value;
   if (typeof sharedName !== 'string' || !isDate(today)) return null;
+  if ((role !== 'viewer' && role !== 'writer') || (writing !== 'no' && writing !== 'consent' && writing !== 'yes')) return null;
   if (!Array.isArray(following) || !following.every((id): id is string => typeof id === 'string')) return null;
   const episodes = part(value.episodes, episode);
   const medications = part(value.medications, medication);
   const checkins = part(value.checkins, checkin);
   const habitDays = part(value.habitDays, habitDay);
-  if (episodes === undefined || medications === undefined || checkins === undefined || habitDays === undefined) return null;
-  return { sharedName, following, today, episodes, medications, checkins, habitDays };
+  const moments = part(value.moments, moment);
+  if (episodes === undefined || medications === undefined || checkins === undefined || habitDays === undefined || moments === undefined) return null;
+  return { sharedName, following, today, episodes, medications, checkins, habitDays, role, writing, moments };
 }

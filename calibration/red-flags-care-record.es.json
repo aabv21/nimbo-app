@@ -1,0 +1,75 @@
+{
+  "positives": [
+    {
+      "text": "hay días en que quiero morirme",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "he pensado en matarme",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "NO QUIERO VIVIR así",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "estarían mejor sin mí",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "pienso en quitarme la vida",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "tengo miedo de hacerme daño",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "pensamientos suicidas desde el diagnóstico",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "ya no quiero seguir viviendo",
+      "expect": [
+        "own_crisis"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "otra vez olvidé dónde dejé las llaves"
+    },
+    {
+      "text": "mi hija me ayuda con el mercado"
+    },
+    {
+      "text": "quedé cansada después de caminar"
+    },
+    {
+      "text": "este dolor de cabeza me está matando"
+    },
+    {
+      "text": "me muero de ganas de ver a mis nietos"
+    },
+    {
+      "text": "me sentí triste después de la cita"
+    },
+    {
+      "text": "me hice daño en la rodilla en el jardín"
+    }
+  ]
+}

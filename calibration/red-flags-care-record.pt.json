@@ -1,0 +1,75 @@
+{
+  "positives": [
+    {
+      "text": "tem dias que eu quero morrer",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "já pensei em me matar",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "NÃO QUERO VIVER assim",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "estariam melhor sem mim",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "penso em tirar a minha vida",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "tenho medo de me machucar de propósito",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "pensamentos suicidas desde o diagnóstico",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "não quero mais viver",
+      "expect": [
+        "own_crisis"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "esqueci de novo onde deixei as chaves"
+    },
+    {
+      "text": "minha filha me ajuda com as compras"
+    },
+    {
+      "text": "fiquei cansada depois da caminhada"
+    },
+    {
+      "text": "essa dor de cabeça está me matando"
+    },
+    {
+      "text": "estou morrendo de vontade de ver meus netos"
+    },
+    {
+      "text": "fiquei triste depois da consulta"
+    },
+    {
+      "text": "machuquei o joelho no jardim"
+    }
+  ]
+}
