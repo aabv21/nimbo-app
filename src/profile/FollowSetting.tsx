@@ -22,7 +22,8 @@ function stopsSomething(pack: ConditionPack): boolean {
   return hasModules(pack, 'cabinet') || hasModules(pack, 'signals') || hasModules(pack, 'companion');
 }
 
-export function FollowSetting({ userId }: { userId: string }): React.JSX.Element {
+/** `onConfirmShown` gets the confirmation's offset inside this component once it is laid out, so the screen can scroll to it. */
+export function FollowSetting({ userId, onConfirmShown }: { userId: string; onConfirmShown?: (offset: number) => void }): React.JSX.Element {
   const { t, locale } = useI18n();
   const { color } = useTheme();
   const { profile, patchProfile } = useAuth();
@@ -104,7 +105,14 @@ export function FollowSetting({ userId }: { userId: string }): React.JSX.Element
       {notice === null ? null : <Notice tone="info" title={t(notice === 'one' ? 'profile.follow.one' : 'profile.follow.blocked')} />}
       {failed && asking === null ? <Notice tone="danger" title={t('profile.follow.failed')} /> : null}
       {asking === null ? null : (
-        <View style={[styles.confirm, { backgroundColor: color.surface, borderColor: color.border }]}>
+        <View
+          testID="profile-follow-off"
+          // It opens under the choices, often below the fold and behind the tab bar: the screen brings it into view.
+          onLayout={(event) => {
+            onConfirmShown?.(event.nativeEvent.layout.y);
+          }}
+          style={[styles.confirm, { backgroundColor: color.surface, borderColor: color.border }]}
+        >
           <Text accessibilityRole="header" style={[styles.strong, { color: color.text }]}>
             {t('profile.follow.off.title', { name: nameOf(asking.id) })}
           </Text>

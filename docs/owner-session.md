@@ -112,10 +112,10 @@ Once PRs #1–#5 are merged into `develop`, from an up-to-date `develop` checkou
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
 | 3.1 | `pnpm exec supabase login`, then `pnpm exec supabase link --project-ref <ref>` | `supabase projects list` marks the project linked | Done, 2026-12-03, with `SUPABASE_ACCESS_TOKEN` set to a token scoped to this project instead of `supabase login` |
-| 3.2 | `pnpm exec supabase db push` | Every migration in `supabase/migrations/` applied, no error | Done, 2026-12-03 (18 migrations); 2026-12-10: the two for what a person follows and brain health, 20 in all |
+| 3.2 | `pnpm exec supabase db push` | Every migration in `supabase/migrations/` applied, no error | Done, 2026-12-03 (18 migrations); 2026-12-10: the two for what a person follows and brain health, 20 in all. Pending after the merge: the two for trusted contacts, 22 in all |
 | 3.3 | Function secrets, each from an empty directory (above): `ANTHROPIC_API_KEY`, `TYPESAFE_API_KEY`, `MONITOR_SECRET` (one value from `openssl rand -hex 32`, 64 characters; under 32 the monitor refuses every run) | `secrets list` shows the three and none of the `*_BASE_URL`, `OPEN_METEO_URL` or `EXPO_PUSH_URL` names | Pending: `MONITOR_SECRET` is set (2026-12-03); `ANTHROPIC_API_KEY` and `TYPESAFE_API_KEY` are not |
 | 3.4 | The Vault, in the SQL editor: `select vault.create_secret('<the same MONITOR_SECRET>', 'monitor_secret');` and `select vault.create_secret('https://<ref>.supabase.co/functions/v1/monitor', 'monitor_url');` | `select name from vault.decrypted_secrets` lists both | Done, 2026-12-03 |
-| 3.5 | `pnpm exec supabase functions deploy companion`, then `push-claim`, `push-unregister`, `export-data`, `delete-account` and `monitor` (one command each; `config.toml` sets each `verify_jwt`) | The dashboard lists six functions; `verify_jwt` is on for `companion`, `push-claim`, `export-data` and `delete-account` and off for `push-unregister` and `monitor` | Done, 2026-12-03; `companion` and `monitor` again on 2026-12-10, from `4e6a756`, and with `export-data` the same day from `adc0df2`, after that day's `db push`. `companion` answers 500 until 3.3 sets its two keys, which it requires to start |
+| 3.5 | `pnpm exec supabase functions deploy companion`, then `push-claim`, `push-unregister`, `export-data`, `delete-account` and `monitor` (one command each; `config.toml` sets each `verify_jwt`) | The dashboard lists six functions; `verify_jwt` is on for `companion`, `push-claim`, `export-data` and `delete-account` and off for `push-unregister` and `monitor` | Done, 2026-12-03; `companion` and `monitor` again on 2026-12-10, from `4e6a756`, and with `export-data` the same day from `adc0df2`, after that day's `db push`. Pending after the merge: `export-data` again, after 3.2's push of the trusted-contacts migrations, since the new function reads their two tables and `shared_with_me`. `companion` answers 500 until 3.3 sets its two keys, which it requires to start |
 | 3.6 | Auth → Providers → Email: confirmations on, OTP length **6**, "Secure password change" on, minimum password length **8** with no character rules | The settings match `supabase/config.toml` | Done, 2026-12-03 |
 | 3.7 | Auth → URL Configuration: Site URL `nimbo://` | Saved | Done, 2026-12-03 |
 | 3.8 | Auth → SMTP: Brevo (`smtp-relay.brevo.com`, 587, the Nimbo key), sender name "Nimbo", sender `hello.aabv21@gmail.com`; then Auth → Rate limits: emails up to 30 per hour | A test sign-up's code arrives from Brevo | Pending |
@@ -221,7 +221,7 @@ APK against the hosted project unless the line says otherwise.
 |---|---|---|
 | Export a real account (email and Google) | Every section is present, no push token, `account.providers` right | Pending |
 | The share sheet on Android with the real file (Drive, Gmail, Files), and on iOS (`public.json`) without the `expo-sharing` plugin | The file arrives whole in each target | Pending |
-| Delete a test account | Auth shows it gone, the 15 user tables hold no row of it, a retry answers `deleted` | Pending |
+| Delete a test account | Auth shows it gone, the 17 user tables hold no row of it, a retry answers `deleted` | Pending |
 | A deletion with the network cut after the request leaves, then a relaunch | The marker survives, nothing is sent, and the purge finishes (`gone`), or the marker clears 10 minutes later if the account still exists | Pending |
 | A Google account's token carries `amr` with a fresh timestamp after sign-in ([`api.md`](api.md#delete-account)) | Decoded, the access token after a Google sign-in holds an `amr` entry (`oauth`) whose `timestamp` is within a minute of the sign-in | Pending |
 | An email account signed in over 10 minutes ago confirms with its password in the delete screen and the deletion succeeds without a sign-out ([`audits/security.md`](audits/security.md) SEC-13) | The delete screen shows "Confirm it’s you" with the password field and no alert; a wrong password shows its error in the field and keeps the session and the conversation; the right one deletes the account (Auth shows it gone) with no sign-in screen in between | Pending |
@@ -229,6 +229,23 @@ APK against the hosted project unless the line says otherwise.
 | A Google account over 10 minutes still gets the alert and the sign-out path | The alert names Profile → Delete my account and the 10-minute window and says the conversation on this phone is cleared; the account and its queued rows stay, and a deletion right after signing in again succeeds | Pending |
 | A sixth export of the day from one account on the hosted project ([`api.md`](api.md#export-data)) | Five exports succeed; the sixth answers `429 { "error": "over_quota", "quota": "export", "limit": 5 }` and the phone shows "You’ve exported your data several times today"; the file's `usageCounters` shows the `export` row | Pending |
 | The hosted `prune-expired-caches` | `usage_counters` rows over 30 days old are gone | Pending |
+
+### Trusted contacts
+
+Two accounts, A (the owner, with records) and B (the contact), on two phones or one after the other on the same one,
+after the trusted-contacts migrations are pushed ([3.2](#3-after-the-merges-the-supabase-project)).
+
+| Check | Pass when | Status |
+|---|---|---|
+| A invites from Profile → Trusted contacts; B accepts the code typed in lower case with its hyphen | A sees the code once and the invitation as pending; B's "Shared with me" lists the record under the name A chose | Pending |
+| B opens the record | Read-only, with the sections of what A follows whatever B follows; attacks by day and length, with no clock time; no note, dose text, alcohol or tobacco anywhere; A's list then shows the day B looked | Pending |
+| B leaves the record open, A removes the access, B sends the app to the background and brings it back | B sees "You no longer have access to this record" without tapping Refresh | Pending |
+| A removes the access while B has the record open, then B taps Refresh | B sees "You no longer have access to this record" and nothing of the record; B's list no longer has it | Pending |
+| B opens a shared record in airplane mode | The screen says the record needs a connection and shows nothing kept from before | Pending |
+| B types six wrong codes in a day | Five answer "That code does not work", the sixth "Too many wrong codes today"; `usage_counters` holds an `invite_code` row of 5 for B | Pending |
+| A stops following a condition, then B refreshes | That condition's sections are gone from B's screen | Pending |
+| A exports, then deletes the account | The file has `trustedContacts` (by label, with no code and no id of B) and `contactAccessLog`; B's export has `sharedWithMe` while the grant is live; after A's deletion B's list is empty | Pending |
+| The contacts and shared screens with TalkBack and at font scale 200 % | The code is read letter by letter; every row wraps; nothing is clipped | Pending |
 
 ### Hosted database and security
 
@@ -265,8 +282,8 @@ captcha off, as the local stack is ([`local-stack.md`](local-stack.md#the-bot-ch
 
 | Step | Command | Pass when | Status |
 |---|---|---|---|
-| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All six flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `privacy` | Done, 2026-12-10: six of six on the Pixel 9 emulator (API 36) |
-| 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same six pass | Pending |
+| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts`, `privacy` | Done, 2026-12-10, for the six flows of that day: six of six on the Pixel 9 emulator (API 36). Pending: `contacts`, added since, which signs a second account up in the same run |
+| 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same seven pass | Pending |
 
 ## 8. The mid-range Android check
 

@@ -1,0 +1,283 @@
+# Trusted contacts with two accounts: the run's user invites and gets a code, signs out, a second account signs up,
+# follows brain health, accepts the code and reads the shared record; then the first user signs back in, sees that the
+# contact looked and removes the access. Ends signed in as the run's user, which privacy.yaml then deletes. Runs after
+# brain-health.yaml, so the shared record has a habit day to show.
+appId: com.aabv21.nimbo
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 60000
+
+# The owner invites: both names, the consent, then the code shown once.
+- tapOn:
+    id: "tab-profile"
+- scrollUntilVisible:
+    element:
+      id: "profile-contacts"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "profile-contacts"
+- extendedWaitUntil:
+    visible:
+      id: "contacts-invite"
+    timeout: 15000
+- tapOn:
+    id: "contacts-invite"
+- scrollUntilVisible:
+    element:
+      id: "contacts-label"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-label"
+- inputText: "Hermana"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "contacts-shared-name"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-shared-name"
+- inputText: "Mama"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "contacts-consent"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-consent"
+- scrollUntilVisible:
+    element:
+      id: "contacts-create-code"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-create-code"
+- extendedWaitUntil:
+    visible:
+      id: "contacts-code"
+    timeout: 15000
+- copyTextFrom:
+    id: "contacts-code"
+- evalScript: ${output.shareCode = maestro.copiedText}
+- scrollUntilVisible:
+    element:
+      id: "contacts-code-done"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-code-done"
+- extendedWaitUntil:
+    visible:
+      id: "contacts-row-invited"
+    timeout: 15000
+
+# The owner signs out.
+- scrollUntilVisible:
+    element:
+      id: "contacts-back"
+    direction: UP
+- tapOn:
+    id: "contacts-back"
+- scrollUntilVisible:
+    element:
+      id: "profile-sign-out"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "profile-sign-out"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-email"
+    timeout: 30000
+
+# The contact: a second account for this run, which follows brain health only, so no AI question and no setup step.
+- scrollUntilVisible:
+    element:
+      id: "sign-in-sign-up"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "sign-in-sign-up"
+- runFlow:
+    file: ../subflows/sign-up.yaml
+    env:
+      EMAIL: "contact-${EMAIL}"
+- extendedWaitUntil:
+    visible:
+      id: "boundary-adult"
+    timeout: 30000
+- tapOn:
+    id: "boundary-adult"
+- tapOn:
+    id: "boundary-not-medical"
+- scrollUntilVisible:
+    element:
+      id: "boundary-health"
+    direction: DOWN
+- tapOn:
+    id: "boundary-health"
+- scrollUntilVisible:
+    element:
+      id: "boundary-continue"
+    direction: DOWN
+- tapOn:
+    id: "boundary-continue"
+- extendedWaitUntil:
+    visible:
+      id: "follow-continue"
+    timeout: 15000
+- tapOn:
+    id: "follow-migraine"
+- tapOn:
+    id: "follow-brain_health"
+- tapOn:
+    id: "follow-continue"
+- extendedWaitUntil:
+    visible:
+      id: "habits-minutes-30"
+    timeout: 30000
+
+# The contact accepts the code and reads the record: its title and the owner's habits week.
+- tapOn:
+    id: "tab-profile"
+- scrollUntilVisible:
+    element:
+      id: "profile-contacts"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "profile-contacts"
+- scrollUntilVisible:
+    element:
+      id: "contacts-have-code"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-have-code"
+- scrollUntilVisible:
+    element:
+      id: "contacts-code-field"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-code-field"
+- inputText: ${output.shareCode}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "contacts-accept-consent"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-accept-consent"
+- scrollUntilVisible:
+    element:
+      id: "contacts-accept"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-accept"
+- scrollUntilVisible:
+    element:
+      id: "contacts-shared-open"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "contacts-shared-open"
+- extendedWaitUntil:
+    visible:
+      id: "shared-title"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "shared-habits-total"
+    direction: DOWN
+    centerElement: true
+
+# The contact signs out; the owner signs back in.
+- scrollUntilVisible:
+    element:
+      id: "shared-back"
+    direction: UP
+- tapOn:
+    id: "shared-back"
+- scrollUntilVisible:
+    element:
+      id: "contacts-back"
+    direction: UP
+- tapOn:
+    id: "contacts-back"
+- scrollUntilVisible:
+    element:
+      id: "profile-sign-out"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "profile-sign-out"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-email"
+    timeout: 30000
+- tapOn:
+    id: "sign-in-email"
+- inputText: ${EMAIL}
+# Shown as plain text: typing into a secure field on iOS can drop characters.
+- tapOn:
+    id: "sign-in-show-password"
+- tapOn:
+    id: "sign-in-password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "sign-in-submit"
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 60000
+
+# The owner sees that the contact looked, and removes the access.
+- tapOn:
+    id: "tab-profile"
+- scrollUntilVisible:
+    element:
+      id: "profile-contacts"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "profile-contacts"
+# "Last looked on…", not "Has not looked yet": the contact's read reached the owner's list.
+- extendedWaitUntil:
+    visible:
+      id: "contacts-viewed"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "contacts-end-active"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-end-active"
+- scrollUntilVisible:
+    element:
+      id: "contacts-end-confirm"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-end-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "contacts-row-active"
+    timeout: 20000

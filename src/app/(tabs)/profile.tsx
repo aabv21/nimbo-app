@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { ChevronRight, ExternalLink, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
 
 import { needsAiReconsent, policyUrl } from '../../account/consent';
@@ -29,6 +30,7 @@ import { setAiConsent } from '../../profile/profileRepository';
 import type { ThemePreference } from '../../profile/profileRepository';
 import { useProfileChange } from '../../profile/useProfileChange';
 import { Button } from '../../ui/Button';
+import { useMotion } from '../../ui/motion';
 import { ChoiceGroup } from '../../ui/ChoiceGroup';
 import { Notice } from '../../ui/Notice';
 import { Screen } from '../../ui/Screen';
@@ -290,6 +292,7 @@ function SignOutButton(): React.JSX.Element {
         </View>
       ) : (
         <Button
+          testID="profile-sign-out"
           variant="secondary"
           label={t('profile.signOut')}
           loading={signOut.signingOut}
@@ -318,12 +321,15 @@ export default function Profile(): React.JSX.Element | null {
   const { preference, setPreference } = useLocalePreference();
   const { change, error } = useProfileChange();
   const bottomInset = useTabBarInset();
+  const motion = useMotion();
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  const followY = useRef(0);
 
   // The tabs mount only with a profile; this keeps the types honest.
   if (profile === null) return null;
 
   return (
-    <Screen bottomInset={bottomInset}>
+    <Screen bottomInset={bottomInset} scrollRef={scrollRef}>
       <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>
         {t('profile.title')}
       </Text>
@@ -381,9 +387,21 @@ export default function Profile(): React.JSX.Element | null {
       </Section>
 
       {userId === null ? null : (
-        <Section title={t('profile.follow.title')}>
-          <FollowSetting userId={userId} />
-        </Section>
+        // The section's own offset plus the confirmation's inside it: where to scroll when the confirmation opens.
+        <View
+          onLayout={(event) => {
+            followY.current = event.nativeEvent.layout.y;
+          }}
+        >
+          <Section title={t('profile.follow.title')}>
+            <FollowSetting
+              userId={userId}
+              onConfirmShown={(offset) => {
+                scrollRef.current?.scrollTo({ y: Math.max(0, followY.current + offset - space[4]), animated: motion.level !== 'fade' });
+              }}
+            />
+          </Section>
+        </View>
       )}
 
       {asksFamily ? (
@@ -408,6 +426,13 @@ export default function Profile(): React.JSX.Element | null {
 
       <Section title={t('profile.sec.data')}>
         {userId === null || !companion ? null : <MemoryRow key={userId} userId={userId} />}
+        <NavRow
+          testID="profile-contacts"
+          label={t('profile.contacts.row')}
+          onPress={() => {
+            router.push('/contacts');
+          }}
+        />
         <NavRow
           testID="profile-export"
           label={t('profile.export')}

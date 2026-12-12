@@ -95,6 +95,7 @@ export default function SignIn(): React.JSX.Element {
       />
       <View style={styles.passwordGroup}>
         <TextField
+          testID="sign-in-password"
           label={t('auth.signIn.password')}
           value={password}
           onChangeText={setPassword}
@@ -108,6 +109,7 @@ export default function SignIn(): React.JSX.Element {
           }}
         />
         <TextLink
+          testID="sign-in-show-password"
           label={t('auth.showPassword')}
           onPress={() => {
             setShowPassword((shown) => !shown);
@@ -129,6 +131,7 @@ export default function SignIn(): React.JSX.Element {
         <Notice tone="danger" title={t(authErrorMessage(error))} />
       )}
       <Button
+        testID="sign-in-submit"
         label={t('auth.signIn.submit')}
         onPress={() => {
           void submit();
@@ -146,6 +149,7 @@ export default function SignIn(): React.JSX.Element {
       <View style={styles.footer}>
         <Text style={[styles.muted, { color: color.textMuted }]}>{t('auth.signIn.noAccount')}</Text>
         <TextLink
+          testID="sign-in-sign-up"
           label={t('auth.signUp.submit')}
           onPress={() => {
             router.replace('/sign-up');

@@ -42,6 +42,9 @@ const ROWS: Record<Table, Row[]> = {
   // The stored row holds the token and the secret hash; the export must carry neither.
   push_tokens: [{ user_id: USER_ID, token: 'ExponentPushToken[secret]', platform: 'android', updated_at: '2026-12-01T08:00:00Z', device_secret_hash: 'f'.repeat(64) }],
   consent_events: [{ id: idOf(6), user_id: USER_ID, kind: 'terms', version: '2026-12-01', locale: 'es', granted: true, created_at: '2026-12-01T07:00:00Z' }],
+  // The stored row holds the code's hash and the contact's id; the export must carry neither.
+  care_contacts: [{ id: idOf(7), user_id: USER_ID, owner_label: 'Mi hija', status: 'active', invited_at: '2026-12-01T07:30:00Z', code_hash: 'e'.repeat(64), member_id: OTHER_ID }],
+  care_access_log: [{ contact_id: idOf(7), viewed_on: '2026-12-02', user_id: USER_ID }],
 };
 const FOREIGN: Record<Table, Row> = {
   profiles: { user_id: OTHER_ID, language: 'pt' },
@@ -56,7 +59,11 @@ const FOREIGN: Record<Table, Row> = {
   signals: { id: idOf(95), user_id: OTHER_ID, kind: 'pressure' },
   push_tokens: { user_id: OTHER_ID, token: 'ExponentPushToken[other]', platform: 'ios', updated_at: '2026-12-01T08:00:00Z' },
   consent_events: { id: idOf(96), user_id: OTHER_ID, kind: 'ai', version: '2026-12-01', locale: 'pt', granted: true },
+  care_contacts: { id: idOf(97), user_id: OTHER_ID, owner_label: 'Someone' },
+  care_access_log: { contact_id: idOf(97), viewed_on: '2026-12-02', user_id: OTHER_ID },
 };
+// What another person shares with the caller; anything more the function answered would be dropped.
+const SHARED: Row[] = [{ id: idOf(8), shared_name: 'Mamá', since: '2026-12-01T10:00:00Z', user_id: OTHER_ID }];
 const AUTH_USER = {
   id: USER_ID,
   aud: 'authenticated',
@@ -72,6 +79,8 @@ type World = {
   user: Response | (() => Response);
   /** The `consume_quota` answer: `true` spends the unit. */
   quota: () => Response;
+  /** What `shared_with_me()` answers the caller. */
+  shared: Row[];
   failTable?: Table;
 };
 
@@ -80,7 +89,7 @@ type Call = { url: URL; method: string; headers: Headers; body: string | null };
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 function world(overrides: Partial<Record<Table, Row[]>> = {}, extra: Partial<Omit<World, 'tables'>> = {}): World {
-  return { tables: { ...ROWS, ...overrides }, user: () => json(200, AUTH_USER), quota: () => json(200, true), ...extra };
+  return { tables: { ...ROWS, ...overrides }, user: () => json(200, AUTH_USER), quota: () => json(200, true), shared: SHARED, ...extra };
 }
 
 /** PostgREST's projection for a plain column list (`*` answers the row whole). */
@@ -103,6 +112,7 @@ function fakeFetch(state: World): { fetch: typeof fetch; calls: Call[] } {
       return typeof state.user === 'function' ? state.user() : state.user;
     }
     if (url.origin === ENV.supabaseUrl && url.pathname === '/rest/v1/rpc/consume_quota' && method === 'POST') return state.quota();
+    if (url.origin === ENV.supabaseUrl && url.pathname === '/rest/v1/rpc/shared_with_me' && method === 'POST') return json(200, state.shared);
     const table = tableOf(url);
     if (url.origin === ENV.supabaseUrl && table !== undefined && method === 'GET') {
       if (state.failTable === table) return json(500, { message: 'boom' });
@@ -150,7 +160,7 @@ describe('export-data', () => {
     const sql = readFileSync(new URL('../../../tests/account.test.sql', import.meta.url), 'utf8');
     const pinned = /create temporary table pinned_user_tables[\s\S]*?array\[([\s\S]*?)\]/.exec(sql)?.[1] ?? '';
     const names = [...pinned.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-    expect(names).toHaveLength(15);
+    expect(names).toHaveLength(17);
     expect([...names].sort()).toEqual([...EXPORTED_TABLES, ...EXCLUDED_TABLES].sort());
     expect(new Set([...EXPORTED_TABLES, ...EXCLUDED_TABLES]).size).toBe(EXPORTED_TABLES.length + EXCLUDED_TABLES.length);
     expect(EXCLUDED_TABLES).toEqual(['push_claims', 'push_claim_starts', 'push_tickets']);
@@ -181,6 +191,9 @@ describe('export-data', () => {
       usageCounters: ROWS.usage_counters,
       consentEvents: ROWS.consent_events,
       pushDevices: [{ user_id: USER_ID, platform: 'android', updated_at: '2026-12-01T08:00:00Z' }],
+      trustedContacts: [{ id: idOf(7), user_id: USER_ID, owner_label: 'Mi hija', status: 'active', invited_at: '2026-12-01T07:30:00Z' }],
+      contactAccessLog: ROWS.care_access_log,
+      sharedWithMe: [{ id: idOf(8), shared_name: 'Mamá', since: '2026-12-01T10:00:00Z' }],
     });
   });
 
