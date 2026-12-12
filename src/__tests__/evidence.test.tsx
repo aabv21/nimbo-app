@@ -106,7 +106,8 @@ describe('the words', () => {
 
   test.each(Object.entries(catalogs))('%s: the disease is named nowhere but in a source\'s own title, and dementia only where the evidence or the family question needs it', (_locale, catalog) => {
     for (const [key, text] of Object.entries(catalog)) {
-      if (!key.startsWith('evidence.source.')) expect({ key, named: /alzheimer/i.test(text) }).toEqual({ key, named: false });
+      // A source's own title, and the directory's own name on the support page.
+      if (!key.startsWith('evidence.source.') && key !== 'support.source.directory') expect({ key, named: /alzheimer/i.test(text) }).toEqual({ key, named: false });
       if (!/^(evidence\.|family\.q\.dementia$)/.test(key)) expect({ key, dementia: /dementia|demencia|demência/i.test(text) }).toEqual({ key, dementia: false });
     }
   });

@@ -29,6 +29,7 @@ export type {
   SignalSettings,
   SignalsPack,
   SleepBand,
+  StrainSettings,
   Weekday,
 } from './types.ts';
 export { MAX_AHEAD_MS } from './clock.ts';

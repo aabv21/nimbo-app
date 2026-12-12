@@ -27,6 +27,7 @@ export const MANIFEST: Readonly<Record<ModuleName, ModuleEntry>> = Object.freeze
   companion: { tabs: ['companion'], routes: ['memory'], todaySections: [], setup: [] },
   habits: { tabs: [], routes: ['evidence'], todaySections: ['habits', 'week'], setup: [] },
   carelog: { tabs: [], routes: ['care-log'], todaySections: ['carelog'], setup: [] },
+  strain: { tabs: [], routes: ['carer-check', 'support'], todaySections: ['strain', 'accompany', 'support'], setup: [] },
 });
 
 /** The entry points of the modules `pack` leaves out; each has one owner, which the manifest's test checks. */

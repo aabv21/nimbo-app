@@ -117,7 +117,7 @@ test('requireModules returns the pack it narrows, and names only the modules it 
   expect(() => requireModules(checkinOnly, 'checkin', 'episodes', 'cabinet')).toThrow(new Error('fixture_checkin_only does not declare episodes, cabinet'));
 });
 test('the fixtures are not registered, and each is a pack the registry would accept', () => {
-  expect(Object.keys(conditions)).toEqual(['migraine', 'brain_health', 'care_record']);
+  expect(Object.keys(conditions)).toEqual(['migraine', 'brain_health', 'care_record', 'caregiving']);
   for (const pack of [checkinOnly, episodesAndCabinet]) {
     expect(pack.redFlags.length).toBeGreaterThan(0);
     expect(missingDependencies(pack)).toEqual([]);
@@ -143,12 +143,13 @@ test('brain health declares the habits and nothing that needs the AI, the cabine
 });
 test('each registered condition names its own family question', () => {
   const keys = Object.values(conditions).map((pack) => pack.familyKey);
-  expect(keys).toEqual(['migraine', 'dementia', null]);
+  expect(keys).toEqual(['migraine', 'dementia', null, null]);
   expect(NOTHING_FOLLOWED.familyKey).toBeNull();
 });
 test('the red-flag keys a reply may carry are those of every registered condition', () => {
-  expect(RED_FLAG_KEYS).toEqual([...packFor('migraine').redFlags, ...packFor('brain_health').redFlags, ...packFor('care_record').redFlags].map((flag) => flag.key));
+  expect(RED_FLAG_KEYS).toEqual([...packFor('migraine').redFlags, ...packFor('brain_health').redFlags, ...packFor('care_record').redFlags, ...packFor('caregiving').redFlags].map((flag) => flag.key));
   expect(RED_FLAG_KEYS).toContain('own_crisis');
+  expect(RED_FLAG_KEYS).toContain('carer_crisis');
   expect(RED_FLAG_KEYS).toContain('stroke');
   expect(RED_FLAG_KEYS).toContain('sudden_confusion');
 });

@@ -158,8 +158,8 @@ select throws_ok(
 
 reset role;
 
--- 27. The four RPCs above, save_habit_day (its unknown key is refused in habits.test.sql) and log_moment (refused in
--- care_log.test.sql) are every client-executable
+-- 27. The four RPCs above, save_habit_day (its unknown key is refused in habits.test.sql), log_moment (refused in
+-- care_log.test.sql) and save_carer_check (refused in carer_checks.test.sql) are every client-executable
 -- function with a jsonb argument; a new one fails here until its check_keys call is pinned above.
 select set_eq(
   $$
@@ -170,8 +170,8 @@ select set_eq(
       and 'jsonb'::regtype::oid = any (p.proargtypes::oid[])
       and has_function_privilege('authenticated', p.oid, 'execute')
   $$,
-  $$ values ('log_episode'), ('update_episode'), ('save_medication'), ('save_checkin'), ('save_habit_day'), ('log_moment') $$,
-  'BOPLA: the client RPCs with a jsonb argument are exactly the six whose key lists are pinned'
+  $$ values ('log_episode'), ('update_episode'), ('save_medication'), ('save_checkin'), ('save_habit_day'), ('log_moment'), ('save_carer_check') $$,
+  'BOPLA: the client RPCs with a jsonb argument are exactly the seven whose key lists are pinned'
 );
 
 -- 28. A client updates only the profile's settings columns: no consent stamp, version, onboarding stamp or user id.
@@ -207,7 +207,7 @@ select set_eq(
   $$,
   $$
     values ('profiles SELECT'), ('episodes SELECT'), ('medications SELECT'), ('doses SELECT'), ('checkins SELECT'),
-      ('habit_days SELECT'), ('care_access_log SELECT'), ('agent_notes SELECT'), ('entitlements SELECT'), ('signals SELECT'), ('consent_texts SELECT'), ('consent_events SELECT'),
+      ('habit_days SELECT'), ('carer_checks SELECT'), ('care_access_log SELECT'), ('agent_notes SELECT'), ('entitlements SELECT'), ('signals SELECT'), ('consent_texts SELECT'), ('consent_events SELECT'),
       ('push_tokens DELETE')
   $$,
   'BOPLA: authenticated holds only these table grants'
@@ -284,7 +284,7 @@ select set_eq(
       ('has_premium'), ('set_dose_helped'), ('save_agent_note'), ('delete_agent_note'), ('record_inputs'),
       ('register_push_token'), ('accept_terms'), ('set_ai_consent'),
       ('invite_contact'), ('accept_invite'), ('end_contact'), ('shared_with_me'), ('shared_record'),
-      ('set_contact_role'), ('accept_writing'), ('log_moment'), ('remove_moment')
+      ('set_contact_role'), ('accept_writing'), ('log_moment'), ('remove_moment'), ('save_carer_check')
   $$,
   'BFLA: authenticated executes exactly the reviewed client functions'
 );

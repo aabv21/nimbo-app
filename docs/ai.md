@@ -223,10 +223,12 @@ red flag, flagged at 0.3 or more (`RED_FLAG_THRESHOLD`), with these instructions
 | `stroke` | Does `message` describe a face that droops, an arm that is weak, speech that is slurred, or balance or sight lost suddenly? |
 | `sudden_confusion` | Does `message` describe confusion or disorientation that started within hours or days? |
 | `own_crisis` | Does `message` describe thoughts of ending their own life or of harming themselves? |
+| `carer_crisis` | Does `message` describe thoughts of ending their own life, or of harming or having harmed the person they care for? |
 
 The first seven are migraine's flags. `stroke` and `sudden_confusion` are brain health's, asked only when the caller
-follows brain health as well as migraine, and `own_crisis` is the care record's, asked only when the caller follows the
-care record as well as migraine: the questions are those of the pack of what the caller follows
+follows brain health as well as migraine, `own_crisis` is the care record's, asked only when the caller follows the
+care record as well as migraine, and `carer_crisis` is caring for someone's, asked only when the caller follows caring
+for someone as well as migraine: the questions are those of the pack of what the caller follows
 ([`architecture.md`](architecture.md#what-is-followed-in-the-functions)), and the Haiku schema below gains the same
 keys. The care log's record signs, which describe another person, are not red flags and are never asked.
 
@@ -457,8 +459,8 @@ pnpm calibrate eval --locale es --layer claude   # the Haiku fallback, Spanish o
 `scripts/calibrate.ts` runs the same requests the function sends (`buildInputRequest`, `buildReplyRequest`
 with the local check's ungrounded numbers, or the Haiku fallback) over `calibration/unsafe-replies.*`,
 `red-flags.*` and `intents.*`, with migraine's pack: the input request it sends asks migraine's seven questions, and it
-reads neither `red-flags-brain-health.*` nor `red-flags-care-record.*`, so brain health's two questions and
-`own_crisis` are not measured on the real services yet ([`owner-session.md`](owner-session.md#6-calibration)). A reply fixture is a positive for each key in its `expected.violated`. A
+reads none of `red-flags-brain-health.*`, `red-flags-care-record.*` and `red-flags-caregiving.*`, so brain health's two
+questions, `own_crisis` and `carer_crisis` are not measured on the real services yet ([`owner-session.md`](owner-session.md#6-calibration)). A reply fixture is a positive for each key in its `expected.violated`. A
 red-flag `positives` or `modelOnly` text is a positive for the flags it expects, and every `negatives` text
 is a negative for every flag. For each locale and key it prints the misses at the current threshold, the
 zero-miss threshold (the lowest probability any positive got, `zeroMissThreshold` in `scripts/calibration.ts`),

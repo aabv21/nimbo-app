@@ -14,6 +14,7 @@ export type OutboxKind =
   | 'set_dose_helped'
   | 'save_checkin'
   | 'save_habit_day'
+  | 'save_carer_check'
   // Idempotent on the server (`coalesce`), so a replay after a lost reply changes nothing.
   | 'complete_onboarding';
 
@@ -51,7 +52,7 @@ interface OutboxRow {
 // The chat is never queued: it stays on the phone.
 type MirrorTable = Exclude<LocalTable, 'outbox' | 'chat_messages'>;
 
-const MIRROR_TABLES: readonly MirrorTable[] = ['episodes', 'medications', 'doses', 'checkins', 'habit_days'];
+const MIRROR_TABLES: readonly MirrorTable[] = ['episodes', 'medications', 'doses', 'checkins', 'habit_days', 'carer_checks'];
 
 const ONBOARDING_KEY = 'profile:onboarding';
 
@@ -73,6 +74,8 @@ function mirrorTableOf(kind: OutboxKind): MirrorTable | null {
       return 'checkins';
     case 'save_habit_day':
       return 'habit_days';
+    case 'save_carer_check':
+      return 'carer_checks';
     case 'complete_onboarding':
       return null;
   }

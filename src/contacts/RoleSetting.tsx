@@ -19,6 +19,8 @@ export function RoleChoice({ role, onChange }: { role: ContactRole; onChange: (r
   const { color } = useTheme();
   return (
     <>
+      {/* The group's label is read by a screen reader only: shown here too. */}
+      <Text style={[styles.strong, { color: color.text }]}>{t('contacts.role.title')}</Text>
       <ChoiceGroup<ContactRole>
         label={t('contacts.role.title')}
         layout="list"
@@ -93,4 +95,5 @@ export function RoleSetting({ contact, onDone }: { contact: Contact; onDone: (ch
 const styles = StyleSheet.create({
   block: { gap: space[2] },
   body: { fontFamily: fonts.body, fontSize: type.body, lineHeight: 24 },
+  strong: { fontFamily: fonts.bodyBold, fontSize: type.body, lineHeight: 24 },
 });

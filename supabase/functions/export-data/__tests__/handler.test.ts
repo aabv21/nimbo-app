@@ -47,6 +47,7 @@ const ROWS: Record<Table, Row[]> = {
   care_access_log: [{ contact_id: idOf(7), viewed_on: '2026-12-02', user_id: USER_ID }],
   // The stored row names the grant that wrote it; the export must not.
   care_moments: [{ id: idOf(9), user_id: USER_ID, author_label: 'Mi hija', local_date: '2026-12-02', day_part: 'evening', kinds: ['restlessness'], distress: 2, author_contact_id: idOf(7) }],
+  carer_checks: [{ user_id: USER_ID, local_date: '2026-11-30', sleep: 2, own_time: 1, overwhelmed: 2, health: 0 }],
 };
 const FOREIGN: Record<Table, Row> = {
   profiles: { user_id: OTHER_ID, language: 'pt' },
@@ -64,6 +65,7 @@ const FOREIGN: Record<Table, Row> = {
   care_contacts: { id: idOf(97), user_id: OTHER_ID, owner_label: 'Someone' },
   care_access_log: { contact_id: idOf(97), viewed_on: '2026-12-02', user_id: OTHER_ID },
   care_moments: { id: idOf(98), user_id: OTHER_ID, author_label: 'Someone', local_date: '2026-12-02' },
+  carer_checks: { user_id: OTHER_ID, local_date: '2026-11-30', sleep: 0, own_time: 0, overwhelmed: 0, health: 0 },
 };
 // What another person shares with the caller; anything more the function answered would be dropped.
 const SHARED: Row[] = [{ id: idOf(8), shared_name: 'Mamá', since: '2026-12-01T10:00:00Z', user_id: OTHER_ID }];
@@ -163,7 +165,7 @@ describe('export-data', () => {
     const sql = readFileSync(new URL('../../../tests/account.test.sql', import.meta.url), 'utf8');
     const pinned = /create temporary table pinned_user_tables[\s\S]*?array\[([\s\S]*?)\]/.exec(sql)?.[1] ?? '';
     const names = [...pinned.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(19);
     expect([...names].sort()).toEqual([...EXPORTED_TABLES, ...EXCLUDED_TABLES].sort());
     expect(new Set([...EXPORTED_TABLES, ...EXCLUDED_TABLES]).size).toBe(EXPORTED_TABLES.length + EXCLUDED_TABLES.length);
     expect(EXCLUDED_TABLES).toEqual(['push_claims', 'push_claim_starts', 'push_tickets']);
@@ -198,6 +200,7 @@ describe('export-data', () => {
       trustedContacts: [{ id: idOf(7), user_id: USER_ID, owner_label: 'Mi hija', status: 'active', role: 'writer', invited_at: '2026-12-01T07:30:00Z' }],
       contactAccessLog: ROWS.care_access_log,
       careMoments: [{ id: idOf(9), user_id: USER_ID, author_label: 'Mi hija', local_date: '2026-12-02', day_part: 'evening', kinds: ['restlessness'], distress: 2 }],
+      carerChecks: ROWS.carer_checks,
       sharedWithMe: [{ id: idOf(8), shared_name: 'Mamá', since: '2026-12-01T10:00:00Z' }],
     });
   });

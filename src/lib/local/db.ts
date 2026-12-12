@@ -3,10 +3,10 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export type LocalTable = 'episodes' | 'medications' | 'doses' | 'checkins' | 'habit_days' | 'outbox' | 'chat_messages';
+export type LocalTable = 'episodes' | 'medications' | 'doses' | 'checkins' | 'habit_days' | 'carer_checks' | 'outbox' | 'chat_messages';
 
 /** The mirror tables keyed by `(user_id, local_date)`, with the prefix of their outbox record key: `checkin:<local_date>`. */
-export const DATE_KEY_PREFIX = { checkins: 'checkin:', habit_days: 'habit:' } as const;
+export const DATE_KEY_PREFIX = { checkins: 'checkin:', habit_days: 'habit:', carer_checks: 'carer:' } as const;
 export type DateKeyedTable = keyof typeof DATE_KEY_PREFIX;
 
 export function isDateKeyed(table: LocalTable): table is DateKeyedTable {
@@ -14,7 +14,7 @@ export function isDateKeyed(table: LocalTable): table is DateKeyedTable {
 }
 
 /** `PRAGMA user_version`: each step below runs once, in order, on a phone below it. */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 // Mirror columns are the server's (see supabase/migrations); arrays are JSON text, booleans 0 or 1.
 // `dirty` is 1 while an outbox operation for the row is unsent, so a pull never overwrites it.
@@ -150,6 +150,22 @@ const SCHEMA_V4 = `
   );
 `;
 
+// A caregiver's weekly check, one row per week under its Monday as `local_date`, so it is keyed as `checkins` is.
+const SCHEMA_V5 = `
+  CREATE TABLE carer_checks (
+    user_id TEXT NOT NULL,
+    local_date TEXT NOT NULL,
+    sleep INTEGER NOT NULL CHECK (sleep BETWEEN 0 AND 2),
+    own_time INTEGER NOT NULL CHECK (own_time BETWEEN 0 AND 2),
+    overwhelmed INTEGER NOT NULL CHECK (overwhelmed BETWEEN 0 AND 2),
+    health INTEGER NOT NULL CHECK (health BETWEEN 0 AND 2),
+    created_at TEXT,
+    updated_at TEXT,
+    dirty INTEGER NOT NULL DEFAULT 0 CHECK (dirty IN (0, 1)),
+    PRIMARY KEY (user_id, local_date)
+  );
+`;
+
 let db: SQLiteDatabase | null = null;
 
 function migrate(database: SQLiteDatabase): void {
@@ -162,6 +178,7 @@ function migrate(database: SQLiteDatabase): void {
     if (version < 2) database.execSync(SCHEMA_V2);
     if (version < 3) database.execSync(SCHEMA_V3);
     if (version < 4) database.execSync(SCHEMA_V4);
+    if (version < 5) database.execSync(SCHEMA_V5);
     database.execSync(`PRAGMA user_version = ${String(SCHEMA_VERSION)};`);
   });
 }
@@ -176,7 +193,7 @@ export function localDb(): SQLiteDatabase {
   return db;
 }
 
-const MIRROR_TABLES = ['episodes', 'medications', 'doses', 'checkins', 'habit_days'] as const;
+const MIRROR_TABLES = ['episodes', 'medications', 'doses', 'checkins', 'habit_days', 'carer_checks'] as const;
 
 /**
  * Deletes `userId`'s mirror rows, for a sign-out or another account, except those still waiting to be sent: a row
@@ -224,7 +241,7 @@ export function forgetUserRows(userId: string): void {
 export function purgeOtherUsers(keepUserId: string | null): string[] {
   const users = localDb().getAllSync<{ user_id: string }>(
     `SELECT user_id FROM episodes UNION SELECT user_id FROM medications UNION SELECT user_id FROM doses
-     UNION SELECT user_id FROM checkins UNION SELECT user_id FROM habit_days UNION SELECT user_id FROM chat_messages;`,
+     UNION SELECT user_id FROM checkins UNION SELECT user_id FROM habit_days UNION SELECT user_id FROM carer_checks UNION SELECT user_id FROM chat_messages;`,
   );
   const purged = users.map((row) => row.user_id).filter((userId) => userId !== keepUserId);
   for (const userId of purged) purgeUser(userId);

@@ -1,5 +1,5 @@
 import { emergencyRegions } from '../../condition';
-import { careRecord, migraine as pack } from '../../test/conditionFixture';
+import { caregiving, careRecord, migraine as pack } from '../../test/conditionFixture';
 import { catalogs, isMessageKey, resolveLocale, translate } from '../index';
 
 test.each(['es', 'pt'] as const)('%s has exactly the keys of en', (locale) => {
@@ -46,5 +46,5 @@ test("every care-log catalog item, every sign for someone who accompanies and th
     for (const item of catalog) expect({ key: item.labelKey, known: isMessageKey(item.labelKey) }).toEqual({ key: item.labelKey, known: true });
   }
   for (const sign of carelog.recordSigns) expect({ key: sign.whyKey, known: isMessageKey(sign.whyKey) }).toEqual({ key: sign.whyKey, known: true });
-  for (const flag of careRecord.redFlags) expect({ key: flag.whyKey, known: isMessageKey(flag.whyKey) }).toEqual({ key: flag.whyKey, known: true });
+  for (const flag of [...careRecord.redFlags, ...caregiving.redFlags]) expect({ key: flag.whyKey, known: isMessageKey(flag.whyKey) }).toEqual({ key: flag.whyKey, known: true });
 });

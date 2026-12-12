@@ -91,6 +91,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"carer_checks": {
+                  Row: {
+                    "created_at": string,"health": number,"local_date": string,"overwhelmed": number,"own_time": number,"sleep": number,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"health": number,"local_date": string,"overwhelmed": number,"own_time": number,"sleep": number,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"health"?: number,"local_date"?: string,"overwhelmed"?: number,"own_time"?: number,"sleep"?: number,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"checkins": {
                   Row: {
                     "alcohol": boolean,"created_at": string,"extra_caffeine": boolean,"local_date": string,"low_water": boolean,"period_started": boolean,"screen_heavy": boolean,"skipped_meal": boolean,"sleep_band": Database["public"]['Enums']["sleep_band"] | null,"sleep_quality": Database["public"]['Enums']["sleep_quality"] | null,"stress": Database["public"]['Enums']["stress_level"] | null,"updated_at": string,"user_id": string
@@ -440,6 +454,9 @@ isOneToOne: false
                            },
 "save_agent_note":
 { Args: { "p_text": string }; Returns: string
+                           },
+"save_carer_check":
+{ Args: { "p_fields": Json,"p_local_date": string }; Returns: undefined
                            },
 "save_checkin":
 { Args: { "p_fields": Json,"p_local_date": string }; Returns: undefined

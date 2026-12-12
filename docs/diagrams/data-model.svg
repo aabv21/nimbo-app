@@ -539,8 +539,8 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="700" y="236" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
-        <g id="node-checkins" data-node-id="checkins" data-node-label="public.checkins" tabindex="0" role="button" aria-label="Focus public.checkins, + habit_days, per local date, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="+ habit_days, per local date" data-node-tag="RLS" data-node-context="Architecture component">
-          <title>public.checkins · + habit_days, per local date · Architecture component · RLS</title>
+        <g id="node-checkins" data-node-id="checkins" data-node-label="public.checkins" tabindex="0" role="button" aria-label="Focus public.checkins, + habit_days, carer_checks, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="+ habit_days, carer_checks" data-node-tag="RLS" data-node-context="Architecture component">
+          <title>public.checkins · + habit_days, carer_checks · Architecture component · RLS</title>
           <rect x="40" y="184" width="170" height="60" rx="6" class="c-mask"/>
           <rect x="40" y="184" width="170" height="60" rx="6" class="c-database" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(46 190) scale(0.6875)">
@@ -548,12 +548,12 @@ rect.c-bg-rect { fill: var(--bg); }
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
           <text data-node-label="" x="125" y="212" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">public.checkins</text>
-        <text x="125" y="228" class="t-muted" font-size="9" text-anchor="middle">+ habit_days, per local date</text>
+        <text x="125" y="228" class="t-muted" font-size="9" text-anchor="middle">+ habit_days, carer_checks</text>
         <text x="125" y="236" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
-        <g id="node-trackingRpcs" data-node-id="trackingRpcs" data-node-label="Tracking RPCs" tabindex="0" role="button" aria-label="Focus Tracking RPCs, 10, save_habit_day too, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="10, save_habit_day too" data-node-context="Architecture component">
-          <title>Tracking RPCs · 10, save_habit_day too · Architecture component</title>
+        <g id="node-trackingRpcs" data-node-id="trackingRpcs" data-node-label="Tracking RPCs" tabindex="0" role="button" aria-label="Focus Tracking RPCs, + save_carer_check, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="+ save_carer_check" data-node-context="Architecture component">
+          <title>Tracking RPCs · + save_carer_check · Architecture component</title>
           <rect x="240" y="184" width="120" height="60" rx="6" class="c-mask"/>
           <rect x="240" y="184" width="120" height="60" rx="6" class="c-security" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(246 190) scale(0.6875)">
@@ -561,7 +561,7 @@ rect.c-bg-rect { fill: var(--bg); }
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
           <text data-node-label="" x="300" y="212" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Tracking RPCs</text>
-        <text x="300" y="228" class="t-muted" font-size="8.4" text-anchor="middle">10, save_habit_day too</text>
+        <text x="300" y="228" class="t-muted" font-size="9" text-anchor="middle">+ save_carer_check</text>
         </g>
 
         <g id="node-app" data-node-id="app" data-node-label="Nimbo app" tabindex="0" role="button" aria-label="Focus Nimbo app, role authenticated, Architecture component" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="role authenticated" data-node-context="Architecture component">

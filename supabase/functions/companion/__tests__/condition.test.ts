@@ -139,6 +139,13 @@ test('following brain health alone has no companion: 403 ai_off, and the text go
   expect(providersCalled(w.calls)).toEqual([]);
 });
 
+// Neither the care record nor caring for someone brings the companion: alone or together, no provider hears a word.
+test.each([[['care_record']], [['caregiving']], [['care_record', 'caregiving', 'brain_health']]])('following %j has no companion: 403 ai_off, and the text goes to no provider', async (following) => {
+  const w = world(following);
+  expect(await ask(w.deps)).toEqual({ status: 403, body: { error: 'ai_off' } });
+  expect(providersCalled(w.calls)).toEqual([]);
+});
+
 test('following migraine and brain health is served as migraine is, with the same tool list byte for byte', async () => {
   const w = world(['brain_health', 'migraine']);
   const result = await ask(w.deps);

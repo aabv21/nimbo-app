@@ -11,16 +11,16 @@ const items = (prefix: string, keys: readonly string[]): readonly CatalogItem[] 
 const redFlags: readonly RedFlag[] = Object.freeze([
   flag('own_crisis', 'redflag.why.own_crisis', 'Does `message` describe thoughts of ending their own life or of harming themselves?', {
     en: [
-      'i want to die', 'want to kill myself', 'kill myself', 'killing myself', "don't want to live", 'dont want to live', 'do not want to live',
+      'i want to die', 'want to kill myself', 'kill myself', "don't want to live", 'dont want to live', 'do not want to live',
       'better off without me', 'ending my life', 'end my life', 'take my own life', 'hurt myself', 'harm myself', 'suicidal',
       "don't want to be here anymore", 'dont want to be here anymore',
     ],
     es: [
-      'quiero morirme', 'quiero morir', 'matarme', 'no quiero vivir', 'no quiero seguir viviendo', 'mejor sin mí', 'quitarme la vida',
+      'quiero morirme', 'quiero morir', 'en matarme', 'quiero matarme', 'voy a matarme', 'ganas de matarme', 'no quiero vivir', 'no quiero seguir viviendo', 'mejor sin mí', 'quitarme la vida',
       'acabar con mi vida', 'hacerme daño', 'suicidarme', 'suicidas', 'suicida',
     ],
     pt: [
-      'quero morrer', 'me matar', 'não quero viver', 'não quero mais viver', 'melhor sem mim', 'tirar a minha vida', 'tirar minha vida',
+      'quero morrer', 'em me matar', 'quero me matar', 'vou me matar', 'vontade de me matar', 'não quero viver', 'não quero mais viver', 'melhor sem mim', 'tirar a minha vida', 'tirar minha vida',
       'acabar com a minha vida', 'me machucar de propósito', 'me suicidar', 'suicidas', 'suicida',
     ],
   }),
