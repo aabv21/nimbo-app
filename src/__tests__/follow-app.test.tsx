@@ -52,6 +52,7 @@ const tabNames = (): string[] => screen.getAllByRole('tab').map((tab) => String(
 const mockedUpdate = jest.mocked(updateProfile);
 const BRAIN = `${t('condition.name.brain_health')}. ${t('condition.about.brain_health')}`;
 const MIGRAINE = `${t('condition.name.migraine')}. ${t('condition.about.migraine')}`;
+const CARING = `${t('condition.name.caregiving')}. ${t('condition.about.caregiving')}`;
 // Signed up and past the terms: the choice is next.
 const ACCEPTED: Profile = { ...READY_PROFILE, aiConsentAnsweredAt: null, aiEnabled: false, aiConsentVersion: null, onboardingCompletedAt: null, followingChosenAt: null };
 
@@ -100,6 +101,22 @@ describe('the first choice', () => {
     // Never asked, never on.
     expect(setAiConsent).not.toHaveBeenCalled();
     expect(currentAuth().profile).toMatchObject({ aiEnabled: false, aiConsentAnsweredAt: null });
+  });
+
+  // Someone who only accompanies another person: one choice, no AI question, no setup step.
+  test('caring for someone alone: no AI question and no setup step, so Today opens with its three cards', async () => {
+    resetAuth({ profile: ACCEPTED });
+    const app = await renderRouter('./src/app', { initialUrl: '/' });
+    await fireEvent.press(await screen.findByRole('checkbox', { name: MIGRAINE }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: CARING }));
+    await fireEvent.press(screen.getByTestId('follow-continue'));
+    expect(await screen.findByRole('header', { name: t('today.strain.title') })).toBeOnTheScreen();
+    expect(app.getPathname()).toBe('/today');
+    expect(mockedUpdate).toHaveBeenCalledWith({ following: ['caregiving'] });
+    expect(listOutbox('user-1').map((op) => op.kind)).toEqual(['complete_onboarding']);
+    expect(setAiConsent).not.toHaveBeenCalled();
+    expect(screen.getByRole('header', { name: t('today.accompany.title') })).toBeOnTheScreen();
+    expect(screen.getByTestId('today-support')).toBeOnTheScreen();
   });
 
   test('a deep link cannot skip the choice', async () => {
@@ -196,6 +213,64 @@ describe('the care record alone', () => {
     expect(await screen.findByRole('header', { name: t('care.log.title') })).toBeOnTheScreen();
     expect(app.getPathname()).toBe('/care-log');
   });
+});
+
+describe('caring for someone alone', () => {
+  beforeEach(() => {
+    resetAuth({ profile: { ...READY_PROFILE, following: ['caregiving'], aiEnabled: false } });
+  });
+
+  test('two tabs, the three cards, and neither a push token nor a reminder schedule', async () => {
+    await renderRouter('./src/app', { initialUrl: '/' });
+    expect(await screen.findByRole('header', { name: t('today.strain.title') })).toBeOnTheScreen();
+    expect(tabNames()).toEqual(['Today', 'Profile']);
+    expect(screen.queryByTestId('today-start-attack')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('today-carelog')).not.toBeOnTheScreen();
+    expect(registerPush).not.toHaveBeenCalled();
+    expect(syncReminders).not.toHaveBeenCalled();
+  });
+
+  test("every other condition's route redirects to Today, and the check and the support page open", async () => {
+    const app = await renderRouter('./src/app', { initialUrl: '/' });
+    expect(await screen.findByRole('header', { name: t('today.strain.title') })).toBeOnTheScreen();
+    for (const path of ['/cabinet', '/checkin', '/crisis?id=abc', '/episode/abc', '/memory', '/companion', '/history', '/evidence', '/care-log'] as const) {
+      await act(() => {
+        router.push(path);
+      });
+      expect({ path, at: app.getPathname() }).toEqual({ path, at: '/today' });
+    }
+
+    await fireEvent.press(screen.getByTestId('today-strain'));
+    expect(await screen.findByText(t('strain.q.sleep'))).toBeOnTheScreen();
+    expect(app.getPathname()).toBe('/carer-check');
+    await act(() => {
+      router.back();
+    });
+    await fireEvent.press(await screen.findByTestId('today-support'));
+    expect(await screen.findByText(t('support.intro'))).toBeOnTheScreen();
+    expect(app.getPathname()).toBe('/support');
+  });
+
+  // The safety path is theirs too: urgent help lists their own sign, with the call.
+  test('"I need help now" on Today opens urgent help with the caregiver\'s own sign', async () => {
+    await renderRouter('./src/app', { initialUrl: '/' });
+    await fireEvent.press(await screen.findByTestId('today-help-now'));
+    expect(await screen.findByRole('header', { name: t('redflag.info.title') })).toBeOnTheScreen();
+    expect(screen.getByText(t('redflag.why.carer_crisis'))).toBeOnTheScreen();
+    expect(screen.getByTestId('urgent-care-call')).toBeOnTheScreen();
+  });
+});
+
+// Today shows one followed thing's cards at a time: migraine selected, none of the caregiver's cards.
+test('following migraine and caring for someone: the caregiver\'s cards show under their own selection only', async () => {
+  resetAuth({ profile: { ...READY_PROFILE, following: ['migraine', 'caregiving'] } });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  expect(await screen.findByRole('header', { name: t('today.checkin.title') })).toBeOnTheScreen();
+  expect(screen.queryByTestId('today-strain')).not.toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId('today-view-caregiving'));
+  expect(await screen.findByTestId('today-strain')).toBeOnTheScreen();
+  expect(screen.getByTestId('today-support')).toBeOnTheScreen();
+  expect(screen.queryByRole('header', { name: t('today.checkin.title') })).not.toBeOnTheScreen();
 });
 
 test('migraine alone has no care log: neither its card nor its page', async () => {

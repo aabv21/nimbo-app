@@ -45,7 +45,8 @@ export type RedFlagKey =
   | 'long_attack'
   | 'stroke'
   | 'sudden_confusion'
-  | 'own_crisis';
+  | 'own_crisis'
+  | 'carer_crisis';
 
 export interface RedFlag {
   readonly key: RedFlagKey;
@@ -182,6 +183,18 @@ export interface CareLogSettings {
   readonly recordSigns: readonly RecordSign[];
 }
 
+/** The weekly check of someone who accompanies another person, and their short path to people who help. No score. */
+export interface StrainSettings {
+  /** The check's questions; each is a column of the week's row. */
+  readonly questions: readonly string[];
+  /** The answers, in order: stored as their place in this list (0, 1, 2). */
+  readonly answers: readonly string[];
+  /** The international directory of national associations, shown under its own name. */
+  readonly directoryUrl: string;
+  /** A crisis line by region, only where it was read on the service's own page with national coverage. */
+  readonly crisisLines: Readonly<Record<string, string>>;
+}
+
 /** Declared means on, absent means off. */
 export interface ConditionModules {
   readonly episodes?: EpisodeSettings;
@@ -193,6 +206,7 @@ export interface ConditionModules {
   readonly companion?: CompanionSettings;
   readonly habits?: HabitSettings;
   readonly carelog?: CareLogSettings;
+  readonly strain?: StrainSettings;
 }
 
 export type ModuleName = keyof ConditionModules;

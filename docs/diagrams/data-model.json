@@ -66,7 +66,7 @@
       "id": "checkins",
       "type": "database",
       "label": "public.checkins",
-      "sublabel": "+ habit_days, per local date",
+      "sublabel": "+ habit_days, carer_checks",
       "row": 1,
       "col": 0,
       "tag": "RLS",
@@ -79,7 +79,7 @@
       "id": "trackingRpcs",
       "type": "security",
       "label": "Tracking RPCs",
-      "sublabel": "10, save_habit_day too",
+      "sublabel": "+ save_carer_check",
       "row": 1,
       "col": 1
     },

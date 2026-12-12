@@ -176,6 +176,34 @@ test('a writer logs a difficult moment in the owner\'s care record, and only whi
   expect(events.data).toEqual([{ kind: 'share', granted: true, version: '2026-12-12' }, { kind: 'share', granted: true, version: '2026-12-12' }]);
 });
 
+// The caregiver's weekly check is theirs alone: not another account's, and not a trusted contact's of their own record.
+test("a caregiver's weekly check is read by nobody else, a trusted contact of theirs included", async () => {
+  const carer = await onboarded('care-carer', ['caregiving']);
+  const friend = await onboarded('care-friend', ['migraine']);
+  const utc = new Date();
+  const monday = new Date(Date.UTC(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate() - ((utc.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+
+  expect((await carer.client.rpc('save_carer_check', { p_local_date: monday, p_fields: { sleep: 2, own_time: 1, overwhelmed: 2, health: 0 } })).error).toBeNull();
+  expect((await carer.client.rpc('save_carer_check', { p_local_date: monday, p_fields: { sleep: 0, own_time: 1, overwhelmed: 1, health: 0 } })).error).toBeNull();
+  expect((await carer.client.from('carer_checks').select('local_date,sleep,own_time,overwhelmed,health')).data).toEqual([{ local_date: monday, sleep: 0, own_time: 1, overwhelmed: 1, health: 0 }]);
+  // Never a direct write, and never four answers short of four.
+  expect((await carer.client.from('carer_checks').insert({ user_id: carer.id, local_date: monday, sleep: 1, own_time: 1, overwhelmed: 1, health: 1 })).error).not.toBeNull();
+  expect((await carer.client.rpc('save_carer_check', { p_local_date: monday, p_fields: { sleep: 1 } })).error).not.toBeNull();
+
+  expect((await friend.client.from('carer_checks').select('local_date')).data).toEqual([]);
+  const invited = await inviteContact('A friend', 'Sam', 'writer', 'en', carer.client);
+  if (!invited.ok) throw new Error(`invite failed: ${invited.kind}`);
+  expect(await acceptInvite(invited.value.code, 'en', friend.client)).toEqual({ ok: true, value: 'accepted' });
+  expect((await friend.client.from('carer_checks').select('local_date')).data).toEqual([]);
+  const record = await fetchSharedRecord(invited.value.id, friend.client);
+  // Not even that the owner follows caring for someone: it has no part to share.
+  expect(record.ok && record.value).toMatchObject({ following: [], moments: null, episodes: null, habitDays: null });
+  // The answer as the server sent it, before the phone's parser drops what it does not know.
+  const raw = await friend.client.rpc('shared_record', { p_id: invited.value.id });
+  expect(raw.error).toBeNull();
+  expect(JSON.stringify(raw.data)).not.toMatch(/overwhelmed|own_time|carer|caregiving/);
+});
+
 // The app asks a contact to accept the terms and finish setup first; the server holds the same line.
 test('an account that has not finished setup can neither invite nor accept', async () => {
   const owner = await onboarded('contacts-owner3', ['brain_health']);

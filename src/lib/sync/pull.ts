@@ -8,7 +8,7 @@ import { toRequestErrorKind, toThrownErrorKind } from '../requestResult';
 import type { RequestResult } from '../requestResult';
 import { supabase } from '../supabase';
 
-type PulledTable = 'episodes' | 'medications' | 'doses' | 'checkins' | 'habit_days';
+type PulledTable = 'episodes' | 'medications' | 'doses' | 'checkins' | 'habit_days' | 'carer_checks';
 type Row = Record<string, unknown>;
 
 /** Explicit on purpose, never `*`: a column added on the server reaches the phone only once it is listed here. */
@@ -21,9 +21,10 @@ export const PULL_COLUMNS: Record<PulledTable, string> = {
   checkins:
     'user_id,local_date,sleep_band,sleep_quality,stress,low_water,extra_caffeine,alcohol,skipped_meal,screen_heavy,period_started,created_at,updated_at',
   habit_days: 'user_id,local_date,activity_minutes,vigorous,social,mental,alcohol,smoked,created_at,updated_at',
+  carer_checks: 'user_id,local_date,sleep,own_time,overwhelmed,health,created_at,updated_at',
 };
 
-const TABLES: readonly PulledTable[] = ['episodes', 'medications', 'doses', 'checkins', 'habit_days'];
+const TABLES: readonly PulledTable[] = ['episodes', 'medications', 'doses', 'checkins', 'habit_days', 'carer_checks'];
 
 /** The API's `max_rows` (supabase/config.toml): a shorter page is the last one. */
 const PAGE_SIZE = 1000;
@@ -44,6 +45,8 @@ function columnsText(table: PulledTable): string {
       return PULL_COLUMNS.checkins;
     case 'habit_days':
       return PULL_COLUMNS.habit_days;
+    case 'carer_checks':
+      return PULL_COLUMNS.carer_checks;
   }
 }
 

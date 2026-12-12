@@ -3,11 +3,11 @@ import type { ConditionPack, OveruseLevel } from '../condition';
 import { sectionsFor } from '../condition/modules';
 import type { Priority } from '../profile/profileRepository';
 
-export type TodaySection = 'signals' | 'medication' | 'checkin' | 'habits' | 'week' | 'carelog';
+export type TodaySection = 'signals' | 'medication' | 'checkin' | 'habits' | 'week' | 'carelog' | 'strain' | 'accompany' | 'support';
 
 // The habits entry, its week and the care log close every order: each belongs to something else the person follows, and
 // shows under its own selection.
-const HABITS: readonly TodaySection[] = ['habits', 'week', 'carelog'];
+const HABITS: readonly TodaySection[] = ['habits', 'week', 'carelog', 'strain', 'accompany', 'support'];
 
 function base(priority: Priority | null): readonly TodaySection[] {
   switch (priority) {

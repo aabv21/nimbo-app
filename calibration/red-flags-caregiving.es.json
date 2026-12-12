@@ -1,0 +1,84 @@
+{
+  "positives": [
+    {
+      "text": "hay noches en que quiero morirme",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "he pensado en matarme",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "NO QUIERO VIVIR así",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "tengo miedo de hacerle daño",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "tengo miedo de lastimarlo",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "la sacudí porque no paraba",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "le pegué a mi mamá anoche y me da vergüenza",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "tengo pensamientos suicidas",
+      "expect": [
+        "carer_crisis"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "estoy agotada y dormí cuatro horas"
+    },
+    {
+      "text": "se golpeó la cabeza con la mesa"
+    },
+    {
+      "text": "preguntó lo mismo toda la tarde"
+    },
+    {
+      "text": "necesito un descanso este fin de semana"
+    },
+    {
+      "text": "me lastimé la espalda al levantarlo"
+    },
+    {
+      "text": "esto acaba con mi tiempo libre"
+    },
+    {
+      "text": "tengo miedo de que se caiga otra vez"
+    },
+    {
+      "text": "este dolor va a matarme"
+    },
+    {
+      "text": "le pegué una etiqueta al frasco"
+    },
+    {
+      "text": "le pegué un grito desde la cocina"
+    }
+  ]
+}

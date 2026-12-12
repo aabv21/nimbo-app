@@ -61,7 +61,7 @@ select ok(not has_function_privilege('anon', 'public.complete_onboarding()', 'ex
 -- following holds only ids the app knows, at most as many as there are, and the client makes the choice.
 set local role authenticated;
 select throws_ok($$ update public.profiles set following = '{alzheimer}' $$, '23514', null, 'an unknown condition raises 23514');
-select throws_ok($$ update public.profiles set following = '{migraine,migraine,migraine,migraine}' $$, '23514', null, 'more ids than there are conditions raises 23514');
+select throws_ok($$ update public.profiles set following = '{migraine,migraine,migraine,migraine,migraine}' $$, '23514', null, 'more ids than there are conditions raises 23514');
 select lives_ok($$ update public.profiles set following = '{brain_health}' $$, 'a client follows brain health alone');
 select lives_ok($$ update public.profiles set following = '{migraine,brain_health}' $$, 'a client follows both');
 select throws_ok($$ update public.profiles set following = '{}' $$, '23514', null, 'an onboarded profile cannot follow nothing');

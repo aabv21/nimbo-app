@@ -1,0 +1,84 @@
+{
+  "positives": [
+    {
+      "text": "tem noites que eu quero morrer",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "já pensei em me matar",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "NÃO QUERO VIVER assim",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "tenho medo de machucá-la",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "tenho medo de machucar ele",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "sacudi ela porque não parava",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "bati nele ontem à noite e tenho vergonha",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "tenho pensamentos suicidas",
+      "expect": [
+        "carer_crisis"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "estou exausta e dormi quatro horas"
+    },
+    {
+      "text": "ela bateu a cabeça na mesa"
+    },
+    {
+      "text": "perguntou a mesma coisa a tarde toda"
+    },
+    {
+      "text": "preciso de um descanso neste fim de semana"
+    },
+    {
+      "text": "machuquei as costas ao levantá-lo"
+    },
+    {
+      "text": "isso acaba com meu tempo livre"
+    },
+    {
+      "text": "tenho medo de que ela caia de novo"
+    },
+    {
+      "text": "essa enxaqueca vai me matar"
+    },
+    {
+      "text": "colei uma etiqueta no frasco"
+    },
+    {
+      "text": "dei um grito da cozinha"
+    }
+  ]
+}

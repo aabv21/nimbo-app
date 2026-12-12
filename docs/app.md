@@ -24,7 +24,7 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   choice through `useFollowing`; the gate moves on when the saved choice comes back with the server's stamp, and a
   failed save shows an error and leaves the choice unmade) and `ai-consent` (the processors, the US transfer, the policy's AI
   section; `set_ai_consent` with the version and language; the "updated" line when a version is already stored), each
-  registered only while it is the one due (the boundary also again for a newer terms text), then, together, the setup steps the followed modules bring (`setupSteps`; migraine brings the five below, brain health and the care record none):
+  registered only while it is the one due (the boundary also again for a newer terms text), then, together, the setup steps the followed modules bring (`setupSteps`; migraine brings the five below, brain health, the care record and caring for someone none):
   `triggers` (pack trigger chips, `knownTriggers` in the order picked), `priority` (one of four, orders Today),
   `medications` (rows and Add, through the cabinet form), `notifications` (where a push travels, the lock-screen choice, the
   permission, and the hours and daily cap shown read-only) and `location` (an optional rough area). `useSetupStep` (`src/onboarding/`) gives each one its progress and its way on; the last one due finishes onboarding through the outbox's `complete_onboarding`. No
@@ -63,6 +63,9 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   declares it.
 - `care-log.tsx`: "Difficult moments", the person's care log ([Care log](#care-log-srccare-srcappcare-logtsx)),
   registered with the tabs and owned by the `carelog` module, so it opens only for someone who follows the care record.
+- `carer-check.tsx` and `support.tsx`: the caregiver's weekly check and "People who can help"
+  ([Caring for someone](#caring-for-someone-srcstrain-srcappcarer-checktsx-srcappsupporttsx)), registered with the
+  tabs and owned by the `strain` module, so they open only for someone who follows caring for someone.
 - `ai-consent.tsx`: the AI consent screen again, registered only while an onboarded user's AI answer predates this
   build's text (its own `Stack.Protected`), opened from the paused prompts on the Companion tab, Today and Profile; no
   setup progress, and an answer leaves for the chat (yes) or Today (no) before the patch unregisters the route.
@@ -356,15 +359,16 @@ Hermes has no `Intl.PluralRules`), falling back to `.other`, and fills `{n}` wit
 Health data is local-first: a screen writes the phone's copy and queues the RPC call in one SQLite
 transaction, shows the change at once, and the outbox sends it when it can.
 
-- `local/db.ts`: `localDb()` opens `nimbo.db` on first use and migrates it by `PRAGMA user_version`, now 4: version 1
+- `local/db.ts`: `localDb()` opens `nimbo.db` on first use and migrates it by `PRAGMA user_version`, now 5: version 1
   (`SCHEMA_V1`) creates the mirror tables `episodes`, `medications`, `doses` and `checkins`, with the server's columns
   (arrays as JSON text, booleans as 0 or 1), each row with its `user_id` and a `dirty` flag, and the `outbox`; version 2
   (`SCHEMA_V2`) adds the debrief columns (`episodes.helped`, `did_not_help` as JSON text defaulting to `'[]'`,
   `debriefed_at`, and `doses.helped` as 0, 1 or null) and the `chat_messages` table; version 3 adds
   `chat_messages.input` (`text` or `voice`, `text` for older rows); version 4 (`SCHEMA_V4`) creates the mirror table
-  `habit_days`, one row per local date as `checkins`. `DATE_KEY_PREFIX` names the mirror tables keyed by
-  `(user_id, local_date)` with the prefix of their outbox record key (`checkin:`, `habit:`), and `isDateKeyed` tells
-  them apart, so the purge, the outbox and the pull treat both alike. Every step a phone is missing runs in
+  `habit_days`, one row per local date as `checkins`; version 5 (`SCHEMA_V5`) creates `carer_checks`, the caregiver's
+  weekly check, one row per week under its Monday as `local_date`, each answer 0 to 2. `DATE_KEY_PREFIX` names the
+  mirror tables keyed by `(user_id, local_date)` with the prefix of their outbox record key (`checkin:`, `habit:`,
+  `carer:`), and `isDateKeyed` tells them apart, so the purge, the outbox and the pull treat them alike. Every step a phone is missing runs in
   one transaction, so a version 1 phone keeps its rows and its unsent outbox. A shipped step is frozen; a change is a new one.
   `notifyChanged(tables)` tells readers a committed write changed those tables. `purgeUser(userId)`
   deletes a user's mirror rows except those still waiting to be sent (dirty, or with an unsent or failed
@@ -379,13 +383,13 @@ transaction, shows the change at once, and the outbox sends it when it can.
 - `outbox/outbox.ts`: `enqueue(userId, kind, args)` is called inside the mirror write's transaction. It
   queues the call for one of the ten tracking RPCs (`log_episode`, `update_episode`, `end_episode`,
   `delete_episode`, `save_medication`, `log_dose`, `delete_dose`, `set_dose_helped`, `save_checkin`, `save_habit_day`)
-  and marks the row
+  or for `save_carer_check`, and marks the row
   dirty (`set_dose_helped` marks the dose). The chat is never queued. The
-  row stays dirty while any operation with its record key (the `p_id`, `checkin:<local_date>` or `habit:<local_date>`) is unsent,
+  row stays dirty while any operation with its record key (the `p_id`, `checkin:<local_date>`, `habit:<local_date>` or `carer:<local_date>`) is unsent,
   failed ones included. `listOutbox(userId)` returns that user's operations in order, and `resetFailed(userId)`
   puts them all back in line, due now, with fresh attempts. `clearOutbox(userId)` drops them all and marks their rows
   clean, only for a deleted account.
-- The eleventh kind, `complete_onboarding` (args `{}`, record key `profile:onboarding`, no mirror row), finishes
+- The twelfth kind, `complete_onboarding` (args `{}`, record key `profile:onboarding`, no mirror row), finishes
   onboarding. It is queued rather than called so that a user who left setup unfinished can still reach Today, and
   crisis mode, offline: `completeOnboarding(userId)` queues it and returns the stamp the screen shows through
   `patchProfile`, and the gate opens Today at once. The RPC is idempotent (`coalesce`), so a replay is harmless.
@@ -407,7 +411,7 @@ transaction, shows the change at once, and the outbox sends it when it can.
   `22023`, `23514`, `23502`, `22P02`, `22001`, `22003`, `P0002` and `42501` are permanent, checked before
   the status because PostgREST answers `P0002` with a 500. Any other error is retried.
 - `sync/pull.ts`: `pullAll(userId)` reads every row of the user, table by table (`episodes`, `medications`, `doses`,
-  `checkins`, `habit_days`), with an explicit column
+  `checkins`, `habit_days`, `carer_checks`), with an explicit column
   list (`PULL_COLUMNS`, the debrief columns included), paged at the API's 1000-row limit. It then writes them in one transaction, skipping dirty rows
   and rows with an unsent operation (so a local delete is not undone), deleting clean rows the server
   no longer has, and never touching another user's rows.
@@ -472,11 +476,12 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | Reader | Module | Without it |
 |---|---|---|
 | `visibleTabs` (`src/profile/tabs.ts`) | `episodes`, `companion` | No History tab; no Companion tab |
-| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits`, `carelog` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory`, `evidence` and `care-log` render a replace to the landing route, which lands on Today |
+| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits`, `carelog`, `strain` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory`, `evidence`, `care-log`, `carer-check` and `support` render a replace to the landing route, which lands on Today |
 | The root layout (`src/app/_layout.tsx`) | `cabinet`, `signals` | Without `cabinet`: no `ReminderSync`, so no reminder is scheduled and any left are cancelled. Without `signals`: no `PushSync`, so no push token is registered |
-| `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin`, `habits`, `carelog` | No signals, medication or check-in section; no habits entry or week; no care log card |
+| `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin`, `habits`, `carelog`, `strain` | No signals, medication or check-in section; no habits entry or week; no care log card; no weekly check, accompany or support card |
 | `(tabs)/today.tsx` | `episodes`, `companion`, `habits` | Without `episodes`: no status line, Start an attack, attack card, "is it over?" question or companion note. Without `companion`: no AI-off or paused card, no Reply on the note, and a debrief row opens the episode editor. Without `habits`: no habits entry or week. Following several, the status line, the note and the AI cards follow the selected condition (`useTodayView`) |
 | `CareLogCard` (`src/care/`), `care-log.tsx` | `carelog` | No card and no page; each renders nothing without it |
+| `carer-check.tsx`, `support.tsx` | `strain` | No page; each renders nothing without it (the guard keeps both out of reach first) |
 | `app/contacts.tsx`, `InviteForm` (`src/contacts/`) | `carelog` | No choice of what a contact can do, in the invitation or on a contact's row, and no line saying a grant is on an earlier text; every invitation is for a viewer |
 | `(tabs)/companion.tsx` | the `crisis` route | No attack button (the tab itself shows only with the companion, which needs every module) |
 | `(tabs)/profile.tsx` | the `cabinet` route, `companion`, `checkin`, `signals` or `cabinet` | No medicine cabinet row; no AI section (its title and switch) and no "What I know about you" row; no period switch; no notification settings with neither the signals nor the cabinet |
@@ -636,7 +641,8 @@ Dictation and spoken replies, copied from the Dressing Room demo's pattern and c
 
 A pack lists its red flags (`redFlags`). Migraine's are seven: `thunderclap`, `weakness`, `fever_stiff_neck`,
 `head_injury`, `pregnancy`, `long_aura` and `long_attack`; brain health's are two, `stroke` and `sudden_confusion`;
-the care record's is one, `own_crisis`; someone who follows all three has all ten in view. The care log's record
+the care record's is one, `own_crisis`, and caring for someone's is one, `carer_crisis`; someone who follows all four
+has all eleven in view. The care log's record
 signs (`recordSigns`, matched by `matchRecordSigns`) are not red flags: they are read only on a shared record
 ([Trusted contacts](#trusted-contacts-srccontacts-srcappcontactstsx-srcappsharedtsx)). Each has the message key of its "why"
 line, a yes/no question for a model screen, and whole-phrase keywords per language; `long_attack` has
@@ -804,11 +810,11 @@ Medications and doses live in the local mirrors and reach the server through the
   `onboarding/OnboardingStep.tsx` is the frame the intro and the setup steps share (progress bars, Skip, title, docked actions).
 - `today/todaySections.ts`: the section order. The priority sets the base (`fewer` and `triggers`: signals, check-in,
   medication; `overuse`: medication first; `logging` and none: signals, medication, check-in), a pending check-in moves up
-  first, and medication above `ok` moves above everything. The habits entry, its week and the care log's card
-  (`habits`, `week`, `carelog`) close every order. The new order snaps, with no layout animation. Last,
+  first, and medication above `ok` moves above everything. The habits entry, its week, the care log's card and
+  caring for someone's three cards (`habits`, `week`, `carelog`, `strain`, `accompany`, `support`) close every order. The new order snaps, with no layout animation. Last,
   `sectionsFor` keeps only the sections of the modules the pack it is given declares: signals with `signals`,
   medication with `overuse`, the check-in with `checkin`, the habits entry and the week with `habits`, the care log's
-  card with `carelog`.
+  card with `carelog`, the weekly check, the accompany card and the support card with `strain`.
 - `today/useTodayView.ts`: `useTodayView(userId, attackOpen)` gives `view`, the pack whose cards Today shows, with the
   followed packs, the selected id and `select`. Following one condition, or none this build knows, the view is the pack
   in view and nothing is selected. Following several, it is the condition last selected on this phone (kv
@@ -826,8 +832,9 @@ Medications and doses live in the local mirrors and reach the server through the
   The AI-off card and the note's Reply belong to the companion module, and the screen counts the AI as off without it,
   so a debrief row opens the episode editor. The habits entry and the week
   ([Habits and the evidence page](#habits-and-the-evidence-page-srchabits-srcappevidencetsx)) belong to the habits
-  module, and the care log's card (`CareLogCard`, [Care log](#care-log-srccare-srcappcare-logtsx)) to the `carelog`
-  module; the week card picks the day the entry opens on (a picked day that is no longer open to correct, after the
+  module, the care log's card (`CareLogCard`, [Care log](#care-log-srccare-srcappcare-logtsx)) to the `carelog`
+  module, and the weekly check, accompany and support cards
+  ([Caring for someone](#caring-for-someone-srcstrain-srcappcarer-checktsx-srcappsupporttsx)) to the `strain` module; the week card picks the day the entry opens on (a picked day that is no longer open to correct, after the
   date turned, falls back to today), and the entry asks about alcohol only when nothing followed
   has the check-in, which asks it already. Following several conditions, a segmented selector (`today.view.label`, the
   Maestro ids `today-view-<id>`) shows one condition's sections: the status line and the companion note show with the
@@ -1013,7 +1020,7 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   among them), that only what is followed is shared, that access can be removed at any time and that this is no legal
   document; then what the user calls the contact (`contacts-label`, seen only by the user), how the contact will see the
   user (`contacts-shared-name`, the same for every contact), while the user follows the care record what the contact
-  can do (`RoleChoice`: `contacts-role-viewer`, the default, or `contacts-role-writer`, with what writing means), and
+  can do (`RoleChoice`, its label shown as text above the group: `contacts-role-viewer`, the default, or `contacts-role-writer`, with what writing means), and
   the consent box (`contacts-consent`), whose words for a writer say that another person will write about the user's
   health; changing the choice clears the box. "Create code" (`contacts-create-code`) stays
   disabled until both names and the box are there, and first runs the red-flag check on the two names: a hit opens
@@ -1117,6 +1124,38 @@ person's own data, read online; a contact never reaches this module's repository
   list marks its newest moment as seen. Offline it shows the copy with a notice and no Delete; with no copy and no
   connection it says it could not load, with Try again.
 
+## Caring for someone (`src/strain/`, `src/app/carer-check.tsx`, `src/app/support.tsx`)
+
+The side of the one who accompanies a person ([`architecture.md`](architecture.md#caring-for-someone),
+[`database.md`](database.md#caring-for-someone)). The weekly check is the user's own data, local first like a habit
+day; the record they help with is someone else's and is only read online.
+
+- `carerCheckStore.ts`: `saveCarerCheck(userId, check)` writes the week's mirror row under its Monday and queues one
+  `save_carer_check` with the four answers under their column names, in one transaction, so a check answered offline
+  is sent later; answering the same week again replaces the row. A day that is not a Monday or an answer outside 0 to 2
+  is a `RangeError` that writes and queues nothing. `useCarerCheck(userId, weekStart)` reads that week's check for the
+  user, null when it is not answered, and follows a save. An answer is its place in the pack's list (`Answer`: 0 no, 1
+  sometimes, 2 often).
+- `CarerCheckCard.tsx`: Today's card (`today-strain`, "How are you, this week", "4 questions. Only you see them."):
+  "Answer" until this week's Monday has a check, then "Answered this week. You can change it."; a check from an earlier
+  week does not count.
+- `AccompanyCard.tsx`: "The record you help with": reads `fetchSharedWithMe` on every focus, keeps the answer in
+  component state and shows only the newest read; each record is a row (`today-accompany-open`) that opens
+  `/shared?id=<grant id>`, and with none, or offline, a line says so and "I have a code" (`today-accompany`) opens
+  `/contacts`. It imports no store and writes nothing.
+- `SupportCard.tsx`: "People who can help" (`today-support`), which opens `/support`.
+- `app/carer-check.tsx`: "How are you, this week" (`strain-back` to leave): the intro ("About you, not the person you
+  look after. Only you see your answers."), then each of the pack's questions shown above its three answers
+  (`strain-q-<question>-<answer>`); a question or answer this build has no words for is not asked. The week is the
+  phone's today's Monday; a week already answered opens with its answers, so changing one keeps the rest. Save
+  (`strain-save`) waits for all four; then `strain-done` shows one plain line, a button to the support page and "I need
+  help now" (`strain-help-now`), which is also on the questions before anything is answered and calls
+  `showUrgentInfo`. No number, score or band appears.
+- `app/support.tsx`: "People who can help" (`support-back` to leave): the intro, the international directory under its
+  own name (`support.source.directory`) with "Open the directory" (`support-directory`, `Linking.openURL` on the
+  pack's `directoryUrl`), a crisis line (`support-crisis`, dialled with `dial`) only when the phone's region
+  (`phoneRegion`) is in the pack's `crisisLines`, and "I need help now" (`strain-help-now`). No association is named.
+
 ## Premium (`src/premium/`)
 
 `usePremium()` asks `has_premium` for the signed-in user and keeps the last answer in the kv store under `premium.<userId>`, so an
@@ -1133,8 +1172,8 @@ keeps its props, so a test can call `onValueChange`), `episodeSeed.ts` makes att
 `dictation.ts` drives the mocked speech recognizer (its events, a heard transcript, a press that settles).
 `conditionFixture.ts` re-exports the fixture packs `checkinOnly` and `episodesAndCabinet` for
 `<ConditionProvider pack={…}>`, and exports `migraine` (the migraine pack narrowed to every module it declares),
-`migraineEpisodes` (its episode settings), `brainHealth` (the brain health pack narrowed to `habits`) and `careRecord`
-(the care record pack narrowed to `carelog`) for the
+`migraineEpisodes` (its episode settings), `brainHealth` (the brain health pack narrowed to `habits`), `careRecord`
+(the care record pack narrowed to `carelog`) and `caregiving` (caring for someone's pack narrowed to `strain`) for the
 helpers and store calls that take a pack or a module's settings.
 `renderFollowed.tsx` is Testing Library with migraine in view, for a suite that renders below the provider
 ([`testing.md`](testing.md#the-condition-seam)).

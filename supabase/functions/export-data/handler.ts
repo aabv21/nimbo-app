@@ -34,6 +34,7 @@ export const EXPORTED_TABLES = [
   'care_contacts',
   'care_access_log',
   'care_moments',
+  'carer_checks',
 ] as const;
 /** Transient security and delivery data (an hour, or two days): not the user's records. */
 export const EXCLUDED_TABLES = ['push_claims', 'push_claim_starts', 'push_tickets'] as const;
@@ -66,6 +67,8 @@ export interface DataExport {
   contactAccessLog: Row[];
   /** The difficult moments trusted contacts wrote in the user's care record, by the label of who wrote each. */
   careMoments: Row[];
+  /** The user's own weekly checks as someone who accompanies another person. */
+  carerChecks: Row[];
   /** The records others share with the user, by the name each owner chose to show; none of their data. */
   sharedWithMe: Row[];
 }
@@ -97,6 +100,7 @@ const READS = new Map<Table, { select: string; order: string; service?: true }>(
   ['care_contacts', { select: CONTACT_COLUMNS, order: 'invited_at,id' }],
   ['care_access_log', { select: '*', order: 'viewed_on,contact_id' }],
   ['care_moments', { select: MOMENT_COLUMNS, order: 'local_date,created_at,id' }],
+  ['carer_checks', { select: '*', order: 'local_date' }],
 ]);
 
 type Context = { env: SupabaseEnv; fetchFn: typeof fetch; auth: string; userId: string };
@@ -223,6 +227,7 @@ export async function handleExportData(request: Request, deps: ExportDataDeps): 
       trustedContacts: of('care_contacts'),
       contactAccessLog: of('care_access_log'),
       careMoments: of('care_moments'),
+      carerChecks: of('carer_checks'),
       sharedWithMe,
     };
     return reply('exported', 200, exported, {}, NO_STORE);

@@ -41,7 +41,7 @@ create temporary table pinned_user_tables on commit drop as
 select pg_catalog.unnest(array[
   'profiles', 'episodes', 'medications', 'doses', 'checkins', 'habit_days', 'agent_notes', 'entitlements',
   'usage_counters', 'signals', 'push_tokens', 'consent_events',
-  'push_claims', 'push_claim_starts', 'push_tickets', 'care_contacts', 'care_access_log', 'care_moments'
+  'push_claims', 'push_claim_starts', 'push_tickets', 'care_contacts', 'care_access_log', 'care_moments', 'carer_checks'
 ]::text[]) as name;
 
 select set_eq(
@@ -80,7 +80,7 @@ select is(
   'doses.medication_id references medications with NO ACTION'
 );
 
--- 3. Both users with a row in every one of the 18 tables (the profile comes from the signup trigger).
+-- 3. Both users with a row in every one of the 19 tables (the profile comes from the signup trigger).
 insert into public.episodes (id, user_id, started_at, ended_at) values
   ('aaaaaaaa-0000-4000-8000-00000000000a', '11111111-1111-1111-1111-111111111111', now() - interval '2 hours', null),
   ('bbbbbbbb-0000-4000-8000-00000000000b', '22222222-2222-2222-2222-222222222222', now() - interval '2 hours', null);
@@ -135,6 +135,9 @@ insert into public.care_access_log (contact_id, viewed_on, user_id) values
 insert into public.care_moments (id, user_id, author_contact_id, author_label, local_date, day_part, kinds, distress) values
   ('aaaaaaaa-4000-4000-8000-00000000000a', '11111111-1111-1111-1111-111111111111', 'aaaaaaaa-3000-4000-8000-00000000000a', 'My sister', current_date, 'evening', '{restlessness}', 2),
   ('bbbbbbbb-4000-4000-8000-00000000000b', '22222222-2222-2222-2222-222222222222', 'bbbbbbbb-3000-4000-8000-00000000000b', 'Mi hermano', current_date, 'morning', '{other}', 1);
+insert into public.carer_checks (user_id, local_date, sleep, own_time, overwhelmed, health) values
+  ('11111111-1111-1111-1111-111111111111', date '2026-12-07', 1, 1, 1, 1),
+  ('22222222-2222-2222-2222-222222222222', date '2026-12-07', 2, 0, 1, 0);
 
 create temporary view account_rows as
   select 'profiles' as tbl, user_id from public.profiles
@@ -154,12 +157,13 @@ create temporary view account_rows as
   union all select 'push_tickets', user_id from public.push_tickets
   union all select 'care_contacts', user_id from public.care_contacts
   union all select 'care_access_log', user_id from public.care_access_log
-  union all select 'care_moments', user_id from public.care_moments;
+  union all select 'care_moments', user_id from public.care_moments
+  union all select 'carer_checks', user_id from public.carer_checks;
 
 select is(
   (select count(distinct tbl)::integer from account_rows where user_id = '11111111-1111-1111-1111-111111111111'),
-  18,
-  'user A has rows in all 18 user tables before the deletion'
+  19,
+  'user A has rows in all 19 user tables before the deletion'
 );
 
 -- 4. Deleting A (what the admin API does) cascades through every table, the NO ACTION doses included.
@@ -170,12 +174,12 @@ select lives_ok(
 
 select is_empty(
   $$ select tbl from account_rows where user_id = '11111111-1111-1111-1111-111111111111' $$,
-  'no row of the deleted user is left in any of the 18 tables'
+  'no row of the deleted user is left in any of the 19 tables'
 );
 
 select results_eq(
   $$ select tbl, count(*)::integer from account_rows where user_id = '22222222-2222-2222-2222-222222222222' group by tbl order by tbl $$,
-  $$ values ('agent_notes', 1), ('care_access_log', 1), ('care_contacts', 1), ('care_moments', 1), ('checkins', 1), ('consent_events', 1), ('doses', 1), ('entitlements', 1), ('episodes', 1),
+  $$ values ('agent_notes', 1), ('care_access_log', 1), ('care_contacts', 1), ('care_moments', 1), ('carer_checks', 1), ('checkins', 1), ('consent_events', 1), ('doses', 1), ('entitlements', 1), ('episodes', 1),
             ('habit_days', 1), ('medications', 1), ('profiles', 1), ('push_claim_starts', 1), ('push_claims', 1), ('push_tickets', 1),
             ('push_tokens', 1), ('signals', 1), ('usage_counters', 1) $$,
   'user B keeps every row'

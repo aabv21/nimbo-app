@@ -112,3 +112,13 @@ test("log_moment locks the writer before it looks or counts, with the pack's win
   const shared = /create or replace function public\.shared_record[\s\S]*?\n\$\$;/.exec(CARE_SQL)?.[0] ?? '';
   expect(Number(/m\.local_date > v_today - (\d+)/.exec(shared)?.[1])).toBe(carelog.windowDays);
 });
+
+// The weekly check's answers are columns: the RPC's key list against the pack's questions.
+test("save_carer_check takes exactly the weekly check's questions", () => {
+  const { strain } = requireModules(packFor('caregiving'), 'strain').modules;
+  const sql = readFileSync(`${MIGRATIONS_DIR}20261213120000_caregiving.sql`, 'utf8');
+  const keys = /private\.check_keys\(p_fields, array\[([^\]]*)\]\)/.exec(sql)?.[1] ?? '';
+  expect([...keys.matchAll(/'(\w+)'/g)].map((match) => match[1])).toEqual([...strain.questions]);
+  // An answer is its place in the pack's list, and the table refuses any other.
+  expect(sql.match(/between 0 and (\d+)\)/g)?.map((bound) => Number(/(\d+)\)$/.exec(bound)?.[1]))).toEqual(strain.questions.map(() => strain.answers.length - 1));
+});

@@ -1,6 +1,7 @@
 # Trusted contacts with two accounts: the run's user follows the care record too, invites someone who may write and
-# gets a code, signs out; a second account signs up, follows brain health, accepts the code, reads the shared record and
-# writes a difficult moment in it; then the first user signs back in, finds the moment in their care log, sees that the
+# gets a code, signs out; a second account signs up, follows only "Caring for someone" (so it lands on Today with no
+# setup step), answers its weekly check, opens the page of people who can help, accepts the code from Today's card, reads
+# the shared record and writes a difficult moment in it; then the first user signs back in, finds the moment in their care log, sees that the
 # contact looked and removes the access. Ends signed in as the run's user, which privacy.yaml then deletes. Runs after
 # brain-health.yaml, so the shared record has a habit day to show.
 appId: com.aabv21.nimbo
@@ -118,7 +119,7 @@ appId: com.aabv21.nimbo
       id: "sign-in-email"
     timeout: 30000
 
-# The contact: a second account for this run, which follows brain health only, so no AI question and no setup step.
+# The contact: a second account for this run, which only accompanies someone, so no AI question and no setup step.
 - scrollUntilVisible:
     element:
       id: "sign-in-sign-up"
@@ -156,26 +157,99 @@ appId: com.aabv21.nimbo
     timeout: 15000
 - tapOn:
     id: "follow-migraine"
+- scrollUntilVisible:
+    element:
+      id: "follow-caregiving"
+    direction: DOWN
+    centerElement: true
 - tapOn:
-    id: "follow-brain_health"
+    id: "follow-caregiving"
+- scrollUntilVisible:
+    element:
+      id: "follow-continue"
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: "follow-continue"
 - extendedWaitUntil:
     visible:
-      id: "habits-minutes-30"
+      id: "today-strain"
     timeout: 30000
 
-# The contact accepts the code and reads the record: its title and the owner's habits week.
+# Their own weekly check: four answers, saved, then back to Today.
 - tapOn:
-    id: "tab-profile"
+    id: "today-strain"
 - scrollUntilVisible:
     element:
-      id: "profile-contacts"
+      id: "strain-q-sleep-sometimes"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "strain-q-sleep-sometimes"
+- scrollUntilVisible:
+    element:
+      id: "strain-q-own_time-no"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "strain-q-own_time-no"
+- scrollUntilVisible:
+    element:
+      id: "strain-q-overwhelmed-sometimes"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "strain-q-overwhelmed-sometimes"
+- scrollUntilVisible:
+    element:
+      id: "strain-q-health-no"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "strain-q-health-no"
+- scrollUntilVisible:
+    element:
+      id: "strain-save"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "strain-save"
+- extendedWaitUntil:
+    visible:
+      id: "strain-done"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "strain-back"
+    direction: UP
+- tapOn:
+    id: "strain-back"
+
+# The page of people who can help, and back.
+- scrollUntilVisible:
+    element:
+      id: "today-support"
     direction: DOWN
     centerElement: true
     timeout: 20000
 - tapOn:
-    id: "profile-contacts"
+    id: "today-support"
+- extendedWaitUntil:
+    visible:
+      id: "support-directory"
+    timeout: 15000
+- tapOn:
+    id: "support-back"
+
+# The contact accepts the code from Today's card and reads the record: its title and the owner's habits week.
+- scrollUntilVisible:
+    element:
+      id: "today-accompany"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "today-accompany"
 - scrollUntilVisible:
     element:
       id: "contacts-have-code"
@@ -280,6 +354,9 @@ appId: com.aabv21.nimbo
     direction: UP
 - tapOn:
     id: "contacts-back"
+# Back on Today, where the contact came from.
+- tapOn:
+    id: "tab-profile"
 - scrollUntilVisible:
     element:
       id: "profile-sign-out"

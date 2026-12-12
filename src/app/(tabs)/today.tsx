@@ -27,6 +27,9 @@ import { useOncePerFocus } from '../../lib/useOncePerFocus';
 import { SyncNotice } from '../../lib/sync/SyncNotice';
 import { CompanionNoteCard } from '../../signals/CompanionNoteCard';
 import { companionNote } from '../../signals/companionNote';
+import { AccompanyCard } from '../../strain/AccompanyCard';
+import { CarerCheckCard } from '../../strain/CarerCheckCard';
+import { SupportCard } from '../../strain/SupportCard';
 import type { Signal } from '../../signals';
 import type { SignalActionKind } from '../../signals/signalText';
 import { SignalsSection } from '../../signals/SignalsSection';
@@ -217,6 +220,12 @@ function TodayScreen({ userId }: { userId: string }): React.JSX.Element {
         );
       case 'carelog':
         return <CareLogCard userId={userId} today={day} />;
+      case 'strain':
+        return <CarerCheckCard userId={userId} today={day} />;
+      case 'accompany':
+        return <AccompanyCard />;
+      case 'support':
+        return <SupportCard />;
     }
   };
 

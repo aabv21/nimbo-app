@@ -2,8 +2,8 @@
 # .maestro/flows`). The flows share one fresh user per run, so they run in this order and stop at
 # the first failure: the first signs up and onboards, the second logs an attack, the third edits it, the
 # fourth turns the AI on and confirms a companion draft (it needs both mocks serving), the fifth follows brain health
-# instead of migraine and logs habit days, the sixth shares that record with a second account that writes a difficult
-# moment in it and removes the access again, and the last exports
+# instead of migraine and logs habit days, the sixth shares that record with a second account that only accompanies (its weekly check, the
+# support page), writes a difficult moment in it and removes the access again, and the last exports
 # the data and deletes the account, so it must stay last.
 flows:
   - "*"

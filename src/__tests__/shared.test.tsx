@@ -284,6 +284,8 @@ describe('the files', () => {
       'src/app/shared.tsx', 'src/contacts/SharedSections.tsx', 'src/contacts/sharedRecord.ts', 'src/contacts/contactsRepository.ts', 'src/contacts/format.ts', 'src/condition/SharedProvider.tsx',
       // Writing a moment: the form, the consent to write, the record's urgent help, and what draws a moment and its counts.
       'src/contacts/CareArea.tsx', 'src/contacts/MomentForm.tsx', 'src/contacts/WritingConsent.tsx', 'src/contacts/RecordUrgentHelp.tsx', 'src/care/MomentRow.tsx', 'src/care/PatternBlock.tsx', 'src/care/index.ts',
+      // Today's card for the records shared with someone who accompanies: a list read online, never kept.
+      'src/strain/AccompanyCard.tsx',
     ]) {
       const imports = [...read(path).matchAll(/from '([^']+)'/g)].map((match) => match[1] ?? '');
       expect(imports.length).toBeGreaterThan(0);
@@ -292,7 +294,7 @@ describe('the files', () => {
   });
 
   test('nothing the companion or the monitor runs names a contact table or function', () => {
-    const named = /care_contacts|care_access_log|care_moments|shared_record|shared_with_me|invite_contact|accept_invite|end_contact|set_contact_role|accept_writing|log_moment|remove_moment/;
+    const named = /care_contacts|care_access_log|care_moments|shared_record|shared_with_me|invite_contact|accept_invite|end_contact|set_contact_role|accept_writing|log_moment|remove_moment|carer_checks|save_carer_check/;
     const sources = ['supabase/functions/companion', 'supabase/functions/_shared/companion', 'supabase/functions/monitor'].flatMap(files);
     expect(sources.length).toBeGreaterThan(5);
     expect(sources.filter((path) => named.test(read(path)))).toEqual([]);
