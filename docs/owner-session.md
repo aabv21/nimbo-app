@@ -7,7 +7,7 @@ owner step, and links here for how to do it.
 
 Work through the sections in order: each one needs the one before it. Every step has its command or action, the
 condition that makes it pass, and a status. **Status words:** Done (with the date), Pending, Blocked (waiting on
-someone else), Skipped (with the reason). Statuses are as of 2026-12-10.
+someone else), Skipped (with the reason). Statuses are as of 2026-12-12.
 
 **Rules for the whole session:**
 
@@ -112,10 +112,10 @@ Once PRs #1–#5 are merged into `develop`, from an up-to-date `develop` checkou
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
 | 3.1 | `pnpm exec supabase login`, then `pnpm exec supabase link --project-ref <ref>` | `supabase projects list` marks the project linked | Done, 2026-12-03, with `SUPABASE_ACCESS_TOKEN` set to a token scoped to this project instead of `supabase login` |
-| 3.2 | `pnpm exec supabase db push` | Every migration in `supabase/migrations/` applied, no error | Done, 2026-12-03 (18 migrations); 2026-12-10: the two for what a person follows and brain health, 20 in all. Pending after the merge: the two for trusted contacts, 22 in all |
+| 3.2 | `pnpm exec supabase db push` | Every migration in `supabase/migrations/` applied, no error | Done, 2026-12-03 (18 migrations); 2026-12-10: the two for what a person follows and brain health, 20 in all; 2026-12-12: the two for trusted contacts, 22 in all |
 | 3.3 | Function secrets, each from an empty directory (above): `ANTHROPIC_API_KEY`, `TYPESAFE_API_KEY`, `MONITOR_SECRET` (one value from `openssl rand -hex 32`, 64 characters; under 32 the monitor refuses every run) | `secrets list` shows the three and none of the `*_BASE_URL`, `OPEN_METEO_URL` or `EXPO_PUSH_URL` names | Pending: `MONITOR_SECRET` is set (2026-12-03); `ANTHROPIC_API_KEY` and `TYPESAFE_API_KEY` are not |
 | 3.4 | The Vault, in the SQL editor: `select vault.create_secret('<the same MONITOR_SECRET>', 'monitor_secret');` and `select vault.create_secret('https://<ref>.supabase.co/functions/v1/monitor', 'monitor_url');` | `select name from vault.decrypted_secrets` lists both | Done, 2026-12-03 |
-| 3.5 | `pnpm exec supabase functions deploy companion`, then `push-claim`, `push-unregister`, `export-data`, `delete-account` and `monitor` (one command each; `config.toml` sets each `verify_jwt`) | The dashboard lists six functions; `verify_jwt` is on for `companion`, `push-claim`, `export-data` and `delete-account` and off for `push-unregister` and `monitor` | Done, 2026-12-03; `companion` and `monitor` again on 2026-12-10, from `4e6a756`, and with `export-data` the same day from `adc0df2`, after that day's `db push`. Pending after the merge: `export-data` again, after 3.2's push of the trusted-contacts migrations, since the new function reads their two tables and `shared_with_me`. `companion` answers 500 until 3.3 sets its two keys, which it requires to start |
+| 3.5 | `pnpm exec supabase functions deploy companion`, then `push-claim`, `push-unregister`, `export-data`, `delete-account` and `monitor` (one command each; `config.toml` sets each `verify_jwt`) | The dashboard lists six functions; `verify_jwt` is on for `companion`, `push-claim`, `export-data` and `delete-account` and off for `push-unregister` and `monitor` | Done, 2026-12-03; `companion` and `monitor` again on 2026-12-10, from `4e6a756`, and with `export-data` the same day from `adc0df2`, after that day's `db push`. `export-data` again on 2026-12-12, from `ad8c1f6`, after that day's `db push`, since it reads the two trusted-contacts tables and `shared_with_me`. `companion` answers 500 until 3.3 sets its two keys, which it requires to start |
 | 3.6 | Auth → Providers → Email: confirmations on, OTP length **6**, "Secure password change" on, minimum password length **8** with no character rules | The settings match `supabase/config.toml` | Done, 2026-12-03 |
 | 3.7 | Auth → URL Configuration: Site URL `nimbo://` | Saved | Done, 2026-12-03 |
 | 3.8 | Auth → SMTP: Brevo (`smtp-relay.brevo.com`, 587, the Nimbo key), sender name "Nimbo", sender `hello.aabv21@gmail.com`; then Auth → Rate limits: emails up to 30 per hour | A test sign-up's code arrives from Brevo | Pending |
@@ -233,7 +233,7 @@ APK against the hosted project unless the line says otherwise.
 ### Trusted contacts
 
 Two accounts, A (the owner, with records) and B (the contact), on two phones or one after the other on the same one,
-after the trusted-contacts migrations are pushed ([3.2](#3-after-the-merges-the-supabase-project)).
+against the hosted project, which has the trusted-contacts migrations since 2026-12-12 ([3.2](#3-after-the-merges-the-supabase-project)).
 
 | Check | Pass when | Status |
 |---|---|---|
