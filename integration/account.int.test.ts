@@ -1,6 +1,6 @@
 // export-data and delete-account on the local stack: two users with rows in every user table (tracking rows through the
 // app's RPCs, the server-only ones through the service client), A's export, paging, the daily export limit, the gateway's
-// JWT check, and A's deletion cascading through all 17 tables. Needs `pnpm db:start` and `pnpm env:local`.
+// JWT check, and A's deletion cascading through all 18 tables. Needs `pnpm db:start` and `pnpm env:local`.
 
 import { randomBytes, randomUUID } from 'node:crypto';
 
@@ -33,7 +33,7 @@ function call(name: 'export-data' | 'delete-account', authorization: string, bod
 const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 const today = (): string => new Date().toISOString().slice(0, 10);
 
-/** A signed-in user with a row in every one of the 17 user tables. */
+/** A signed-in user with a row in every one of the 18 user tables. */
 async function seed(label: string): Promise<Seeded> {
   const email = uniqueEmail(label);
   const id = await createUser(email, PASSWORD);
@@ -90,6 +90,10 @@ async function seed(label: string): Promise<Seeded> {
   });
   expect(contact.error).toBeNull();
   expect((await service.from('care_access_log').insert({ contact_id: contactId, viewed_on: today(), user_id: id })).error).toBeNull();
+  // A moment that grant wrote in the user's care record.
+  expect(
+    (await service.from('care_moments').insert({ id: randomUUID(), user_id: id, author_contact_id: contactId, author_label: 'A friend', local_date: today(), day_part: 'evening', kinds: ['restlessness'], distress: 2 })).error,
+  ).toBeNull();
   for (const { error } of writes) expect(error).toBeNull();
   return { id, email, client, token, rowIds: [id, medicationId, episodeId, signalId, ...doseIds], pushToken };
 }
@@ -111,7 +115,7 @@ afterAll(async () => {
 
 type Exported = Record<string, unknown> & { schemaVersion: number; termsVersion: string | null; account: { email: string; providers: string[] }; episodes: unknown[] };
 
-test('both users start with a row in each of the 17 user tables', async () => {
+test('both users start with a row in each of the 18 user tables', async () => {
   for (const user of [a, b]) {
     for (const table of USER_TABLES) expect([table, await rowCount(table, user.id)]).not.toEqual([table, 0]);
   }
@@ -129,7 +133,7 @@ test('A’s export has every section filled, the versions and the account, and n
   expect(body.account.email).toBe(a.email);
   expect(body.account.providers).toContain('email');
   const sections = new Map(Object.entries(body));
-  for (const section of ['episodes', 'medications', 'doses', 'checkins', 'habitDays', 'agentNotes', 'signals', 'usageCounters', 'consentEvents', 'pushDevices', 'trustedContacts', 'contactAccessLog']) {
+  for (const section of ['episodes', 'medications', 'doses', 'checkins', 'habitDays', 'agentNotes', 'signals', 'usageCounters', 'consentEvents', 'pushDevices', 'trustedContacts', 'contactAccessLog', 'careMoments']) {
     const rows = sections.get(section);
     expect([section, Array.isArray(rows) && rows.length > 0]).toEqual([section, true]);
   }
@@ -182,7 +186,7 @@ test('a garbage bearer gets 401 from both functions', async () => {
   }
 });
 
-test('A’s delete removes the account and every row of A in the 17 tables, and leaves B alone', async () => {
+test('A’s delete removes the account and every row of A in the 18 tables, and leaves B alone', async () => {
   const response = await call('delete-account', `Bearer ${a.token}`);
   expect([response.status, await response.json()]).toEqual([200, { outcome: 'deleted' }]);
 

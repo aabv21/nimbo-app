@@ -2,7 +2,8 @@
 
 The backend is Supabase (Postgres 17), run locally through the `db:*` scripts ([`local-stack.md`](local-stack.md)).
 This document covers what the migrations create: `public.profiles`, its policies and grants, the
-signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, what a person follows, the family answers and the habit days, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, the hourly monitor's RPCs, receipts queue and job, and the trusted contacts (the grants, the access log and their five functions). Schema changes are new migration files in
+signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, what a person follows, the family answers and the habit days, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, the hourly monitor's RPCs, receipts queue and job, the trusted contacts (the grants with their roles, the access log and their nine functions) and the care log
+(`care_moments`, written only by `log_moment`). Schema changes are new migration files in
 `supabase/migrations/`; a merged migration is never edited. The diagram [`diagrams/data-model.svg`](diagrams/data-model.svg) shows how the pieces relate, and [`architecture.md`](architecture.md#the-consent-model) explains why consent is RPC-only.
 
 ## `public.profiles`
@@ -13,7 +14,7 @@ the signup trigger. A client never inserts a row, so every client write is an up
 | Column | Type | Notes |
 | --- | --- | --- |
 | `user_id` | `uuid` | primary key, references `auth.users (id)` |
-| `following` | `text[]` | what the person follows, `not null default '{migraine}'`; `profiles_following_check` allows only registered condition ids (`migraine`, `brain_health`), and no more of them than there are conditions (pinned to the registry by `scripts/__tests__/schema-parity.test.ts`); readers treat it as a set; empty is allowed only until onboarding ends (`profiles_following_onboarded_check`); client-writable ([what is followed](architecture.md#conditions-and-modules)) |
+| `following` | `text[]` | what the person follows, `not null default '{migraine}'`; `profiles_following_check` allows only registered condition ids (`migraine`, `brain_health`, `care_record`), and no more of them than there are conditions (three) (pinned to the registry by `scripts/__tests__/schema-parity.test.ts`); readers treat it as a set; empty is allowed only until onboarding ends (`profiles_following_onboarded_check`); client-writable ([what is followed](architecture.md#conditions-and-modules)) |
 | `following_chosen_at` | `timestamptz` | nullable; when the user first chose what to follow, null until the choice screen is answered; set only by the `profiles_stamp_following_chosen` trigger, not client-writable ([brain health](#brain-health-what-is-followed-the-family-answers-and-habit-days)) |
 | `family_history` | `jsonb` | `not null default '{}'`; whether a parent, brother or sister had each condition, one key per registered condition's family question (`migraine`, `dementia`), each `yes`, `no` or `unsure` (`profiles_family_history_check`); shown back and exported, never used in a calculation; client-writable |
 | `language` | `app_language` | nullable (`en`, `es`, `pt`); null follows the device |
@@ -88,8 +89,8 @@ language ([`architecture.md`](architecture.md#the-consent-model)).
 
 | Table | Columns | Access |
 | --- | --- | --- |
-| `consent_texts` | `kind` (`terms`, `ai`, `share` or `share_member`), `version` (a `YYYY-MM-DD` date), `published_at date`; primary key `(kind, version)` | RLS on; `consent_texts_select_all` lets `authenticated` read every row; no client write; `anon` nothing. Seeded with `('terms', '2026-12-01')` and `('ai', '2026-12-01')`, and by the trusted-contacts migration with `('share', '2026-12-11')` and `('share_member', '2026-12-11')`. |
-| `consent_events` | `id uuid`, `user_id` (references `auth.users`, `on delete cascade`), `kind`, `version` (foreign key to `consent_texts`), `locale app_language`, `granted boolean`, `created_at`; indexes `(user_id, created_at)` and `(kind, version)` (the foreign key's, added by the database audit) | RLS on; `consent_events_select_own` with `(select auth.uid())`; select granted to `authenticated`, every write revoked; written only by the consent functions: `accept_terms`, `set_ai_consent`, `invite_contact`, `accept_invite` and `end_contact`. |
+| `consent_texts` | `kind` (`terms`, `ai`, `share` or `share_member`), `version` (a `YYYY-MM-DD` date), `published_at date`; primary key `(kind, version)` | RLS on; `consent_texts_select_all` lets `authenticated` read every row; no client write; `anon` nothing. Seeded with `('terms', '2026-12-01')` and `('ai', '2026-12-01')`, by the trusted-contacts migration with `('share', '2026-12-11')` and `('share_member', '2026-12-11')`, and by the care log's with `('share', '2026-12-12')` and `('share_member', '2026-12-12')`, the texts that name the care log and writing. |
+| `consent_events` | `id uuid`, `user_id` (references `auth.users`, `on delete cascade`), `kind`, `version` (foreign key to `consent_texts`), `locale app_language`, `granted boolean`, `created_at`; indexes `(user_id, created_at)` and `(kind, version)` (the foreign key's, added by the database audit) | RLS on; `consent_events_select_own` with `(select auth.uid())`; select granted to `authenticated`, every write revoked; written only by the consent functions: `accept_terms`, `set_ai_consent`, `invite_contact`, `accept_invite`, `end_contact`, `set_contact_role` and `accept_writing`. |
 
 A new text version is one migration that inserts its `consent_texts` row, plus the matching constant in
 `src/account/consent.ts` (`TERMS_VERSION`, `AI_CONSENT_VERSION`); the app's gate then asks every user with an older
@@ -98,10 +99,14 @@ including every switch of the AI in Profile.
 
 The two sharing kinds are answered per grant, not once per account, so no gate asks them again: `share` is the owner's
 consent to show their record to one contact and `share_member` the contact's to read it, with the constants
-`SHARE_VERSION` and `SHARE_MEMBER_VERSION`. `invite_contact` and `accept_invite` refuse a version `consent_texts` does
-not list for their kind and append the event; the grant's row keeps the version and the language each side agreed to;
-and `end_contact` appends the withdrawal (`granted = false`) under that kept version: a revocation or a cancelled
-invitation as `share`, a contact who leaves as `share_member` ([trusted contacts](#trusted-contacts)).
+`SHARE_VERSION` and `SHARE_MEMBER_VERSION` (both `2026-12-12` in this build). `invite_contact`, `accept_invite`,
+`set_contact_role` (the owner's `share` again for one contact) and `accept_writing` (the contact's `share_member` again,
+to write) refuse a version `consent_texts` does not list for their kind and append the event; the grant's row keeps the
+version and the language each side agreed to, and the last two refuse a version older than the one the row holds, so a
+grant never goes back to an earlier text; and `end_contact` appends the withdrawal (`granted = false`) under that kept
+version: a revocation or a cancelled invitation as `share`, a contact who leaves as `share_member`
+([trusted contacts](#trusted-contacts)). Unlike the terms and the AI consent, where only the newest text counts, a
+grant keeps the parts its own text covered (`private.part_since`, below).
 
 The server refuses an older version too ("latest" is the newest version `consent_texts` lists for the kind):
 `20261201120000_consent_enforcement.sql` replaces `monitor_targets()` so it skips a profile whose `terms_version` is
@@ -190,7 +195,8 @@ and `monitor` fail on a database without it, while the ones from before it ignor
 ([conditions and modules](architecture.md#conditions-and-modules)).
 
 - **What is followed.** `profiles_following_check` now accepts `migraine` and `brain_health`, at most two ids: the
-  registry's ids, which `scripts/__tests__/schema-parity.test.ts` holds equal to the check. `following` becomes
+  registry's ids, which `scripts/__tests__/schema-parity.test.ts` holds equal to the check (the care log's migration
+  adds `care_record`, three at most, [the care log](#the-care-log)). `following` becomes
   client-writable (`grant update (following, family_history)`), since a person now chooses.
   `profiles_following_onboarded_check` (`onboarding_completed_at is null or following <> '{}'`) keeps an onboarded
   profile from following nothing; before onboarding ends an empty list is still allowed.
@@ -231,9 +237,9 @@ An authenticated caller asking about another user gets `42501`; the service role
 ## AI quotas
 
 `20261128120000_quota.sql` adds the daily limits on the AI calls. `public.usage_counters(user_id, day, kind, count)` holds one
-counter per user, day and `public.quota_kind` (`companion`, `dictation`, `screen`, `export` and `invite_code`, each of the last three added
-alone, by `20261128120200_screen_quota.sql`, `20261201120100_export_quota.sql` and `20261211120000_invite_code_quota.sql`, since a new enum value cannot be used in
-the transaction that adds it; `export` is `export-data`'s daily limit and `invite_code` the wrong invitation codes `accept_invite` counts, neither an AI unit), with primary key `(user_id, day, kind)`, `count >= 0`
+counter per user, day and `public.quota_kind` (`companion`, `dictation`, `screen`, `export`, `invite_code` and `care_moment`, each of the last four added
+alone, by `20261128120200_screen_quota.sql`, `20261201120100_export_quota.sql`, `20261211120000_invite_code_quota.sql` and `20261212120000_care_moment_quota.sql`, since a new enum value cannot be used in
+the transaction that adds it; `export` is `export-data`'s daily limit, `invite_code` the wrong invitation codes `accept_invite` counts and `care_moment` the moments `log_moment` writes, none of them an AI unit), with primary key `(user_id, day, kind)`, `count >= 0`
 and `on delete cascade` from `auth.users`. RLS is on with no policy, and every privilege is revoked from `anon` and
 `authenticated`, so a client can neither read nor write a counter. Counters are kept 30 days
 ([account deletion and export](#account-deletion-and-export)); `export-data` reads them with the service role.
@@ -246,9 +252,11 @@ counter and returns true while the count is below `p_limit`, else false without 
 UTC day otherwise or when null, so the quota resets at the user's midnight. The day is a counter key, not a stored time, so
 it takes this rule rather than `private.client_time`.
 
-One caller is in the database: `accept_invite` counts each wrong invitation code as an `invite_code` unit, 5 a UTC day
-([trusted contacts](#trusted-contacts)). The 5 is written in its SQL and is `DAILY_LIMITS.invite_code` in `quota.ts`;
-`scripts/__tests__/schema-parity.test.ts` holds the two equal.
+Two callers are in the database: `accept_invite` counts each wrong invitation code as an `invite_code` unit, 5 a UTC
+day ([trusted contacts](#trusted-contacts)), and `log_moment` each moment a contact writes as a `care_moment` unit, 30
+a UTC day per writer ([the care log](#the-care-log)). Each limit is written in its SQL and is `DAILY_LIMITS.invite_code`
+or `DAILY_LIMITS.care_moment` in `quota.ts`; `scripts/__tests__/schema-parity.test.ts` holds each pair equal. Neither
+kind is one the companion's `429` can name (`ClientQuotaKind` leaves both out).
 
 ## Companion data
 
@@ -392,13 +400,18 @@ pushed one is not pushed as `quiet:never` either, which errs on the side of fewe
 ([`architecture.md`](architecture.md#trusted-contacts)). It adds two tables, one profile column
 ([`shared_name`](#publicprofiles)), two consent kinds ([consent versions](#consent-versions)) and five client
 functions, and changes no other table's policy: a contact reads another person's data only through `shared_record`.
+`20261212120100_care_log.sql` adds a role to each grant, the texts that cover writing, `set_contact_role`,
+`accept_writing`, a fifth argument to `invite_contact` and three keys to `shared_record`, besides the care log's table
+and its two functions ([the care log](#the-care-log)); nine client functions in all, and still no policy for a
+contact.
 
 | Object | Contract |
 | --- | --- |
-| `public.care_contacts` | One row per invitation. `id uuid` pk (`gen_random_uuid()`); `user_id`, the owner of the record (cascade from `auth.users`); `member_id`, the contact, null until they accept (cascade from `auth.users`; a check keeps it from being the owner); `owner_label`, what the owner calls the contact (1 to 40 characters, trimmed); `status` (`invited`, `active`, `revoked`, `left` or `cancelled`, default `invited`); `code_hash`, the SHA-256 of the code in hex (`^[0-9a-f]{64}$`), present exactly while the status is `invited`; `code_expires_at`; `invited_at`, `accepted_at`, `ended_at` and `last_viewed_at`; `owner_consent_version` with `owner_locale` and `member_consent_version` with `member_locale`, the text each side agreed to and its language. Three checks keep a row whole: a grant that was ever live (`active`, `revoked` or `left`) has its `member_id`, `accepted_at` and the contact's version and locale, the proof of their consent; an `invited` or `cancelled` row has no `member_id`; and a row that is neither `invited` nor `active` has `ended_at`, which the prune's 90 days count from. Indexes: `(user_id)`, `(member_id)`, unique `(code_hash) where code_hash is not null`, and unique `(user_id, member_id) where status = 'active'`, one live grant per pair. |
-| `care_contacts` access | RLS on with one policy, `care_contacts_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none, not even the grant they hold. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on twelve columns, every one but `code_hash`, `member_id` and `member_locale`, so the owner reads neither the code's hash nor what is the contact's own, their user id and their language (`42501`). No client write: the three functions below are its only writers. |
+| `public.care_contacts` | One row per invitation. `id uuid` pk (`gen_random_uuid()`); `user_id`, the owner of the record (cascade from `auth.users`); `member_id`, the contact, null until they accept (cascade from `auth.users`; a check keeps it from being the owner); `owner_label`, what the owner calls the contact (1 to 40 characters, trimmed); `status` (`invited`, `active`, `revoked`, `left` or `cancelled`, default `invited`); `code_hash`, the SHA-256 of the code in hex (`^[0-9a-f]{64}$`), present exactly while the status is `invited`; `code_expires_at`; `invited_at`, `accepted_at`, `ended_at` and `last_viewed_at`; `owner_consent_version` with `owner_locale` and `member_consent_version` with `member_locale`, the text each side agreed to and its language; `role`, `viewer` (the default) or `writer`, set only by `invite_contact` and `set_contact_role`. Three checks keep a row whole: a grant that was ever live (`active`, `revoked` or `left`) has its `member_id`, `accepted_at` and the contact's version and locale, the proof of their consent; an `invited` or `cancelled` row has no `member_id`; and a row that is neither `invited` nor `active` has `ended_at`, which the prune's 90 days count from. Indexes: `(user_id)`, `(member_id)`, unique `(code_hash) where code_hash is not null`, and unique `(user_id, member_id) where status = 'active'`, one live grant per pair. |
+| `care_contacts` access | RLS on with one policy, `care_contacts_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none, not even the grant they hold. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on thirteen columns, every one but `code_hash`, `member_id` and `member_locale` (`role` joined with the care log), so the owner reads neither the code's hash nor what is the contact's own, their user id and their language (`42501`). No client write: the functions below are its only writers. |
 | `public.care_access_log` | `contact_id` (references `care_contacts`, `on delete cascade`), `viewed_on date`, `user_id` (the owner, cascade from `auth.users`); primary key `(contact_id, viewed_on)`: one row per contact per day they looked, the day counted in the owner's time zone. Index `(user_id)`. RLS on with `care_access_log_select_own` on `user_id`; `select` granted to `authenticated`, every write revoked, `anon` nothing. Written only by `shared_record`. |
-| `private.shares_part(p_following text[], p_part text) returns boolean` | `immutable`, `search_path = ''`, no client execute. Whether a part of the summary goes with what the owner follows: `episodes`, `medications` and `checkins` with `migraine`, `habitDays` with `brain_health`, anything else false. It is the server's copy of which condition declares which module; `scripts/__tests__/schema-parity.test.ts` holds it equal to the registry. |
+| `private.shares_part(p_following text[], p_part text) returns boolean` | `immutable`, `search_path = ''`, no client execute. Whether a part of the summary goes with what the owner follows: `episodes`, `medications` and `checkins` with `migraine`, `habitDays` with `brain_health`, `moments` with `care_record` (re-created by the care log's migration), anything else false. It is the server's copy of which condition declares which module; `scripts/__tests__/schema-parity.test.ts` holds it equal to the registry. |
+| `private.part_since(p_part text) returns text` | `immutable`, no client execute. The `share` version that brought each part of the summary: `moments` is `2026-12-12`, every other part `2026-12-11`. A part is sent to a grant whose `owner_consent_version` is that version or later (versions are ISO dates and compare as text), so a grant keeps what its own text covered and a later text takes nothing away. |
 
 The functions are `security definer` with `search_path = ''`, raise `42501` with no signed-in user, are revoked from
 `public` and `anon` and granted to `authenticated`. Each reads the caller from `auth.uid()`: none takes or returns a
@@ -406,28 +419,33 @@ user id.
 
 | Function | Contract |
 | --- | --- |
-| `invite_contact(p_label text, p_shared_name text, p_version text, p_locale app_language) returns jsonb` | The owner invites. `22023` for a null locale, a `p_version` that is not a `share` row of `consent_texts`, a label or a shared name that is null or not 1 to 40 characters once trimmed, or a caller who has not finished onboarding. It locks the caller's `profiles` row, so two invitations at once cannot both pass the counts, and raises `P0003` when the caller already has 5 live grants and unexpired invitations together, and `P0004` when they have made 10 invitations in the last 24 hours, whatever became of them (inviting and cancelling in a loop would otherwise mint codes without end). Then it sets `profiles.shared_name`, draws the code (8 characters from the 30 of `ABCDEFGHJKMNPQRSTVWXYZ23456789`, which has no I, L, O, U, 0 or 1, each from a random byte below 240 so none is favoured), inserts the grant with the code's hash, an expiry 48 hours on and the owner's version and locale, and appends a `share` consent event. A code whose hash a live invitation already holds is caught inside the function and another is drawn, so the unique index never tells a caller that a hash exists. It answers `{ id, code, expiresAt }`: the one time the code leaves the database. |
+| `invite_contact(p_label text, p_shared_name text, p_version text, p_locale app_language, p_role text default 'viewer') returns jsonb` | The owner invites. The care log's migration replaced the four-argument form with this one, the role last with a default, so every earlier call still works. `22023` for a null locale, a `p_version` that is not a `share` row of `consent_texts`, a role other than `viewer` or `writer`, a `writer` under a text older than `private.part_since('moments')`, a label or a shared name that is null or not 1 to 40 characters once trimmed, or a caller who has not finished onboarding. It locks the caller's `profiles` row, so two invitations at once cannot both pass the counts, and raises `P0003` when the caller already has 5 live grants and unexpired invitations together, and `P0004` when they have made 10 invitations in the last 24 hours, whatever became of them (inviting and cancelling in a loop would otherwise mint codes without end). Then it sets `profiles.shared_name`, draws the code (8 characters from the 30 of `ABCDEFGHJKMNPQRSTVWXYZ23456789`, which has no I, L, O, U, 0 or 1, each from a random byte below 240 so none is favoured), inserts the grant with the code's hash, an expiry 48 hours on, the owner's version and locale and the role, and appends a `share` consent event. A code whose hash a live invitation already holds is caught inside the function and another is drawn, so the unique index never tells a caller that a hash exists. It answers `{ id, code, expiresAt }`: the one time the code leaves the database. |
 | `accept_invite(p_code text, p_version text, p_locale app_language) returns text` | The contact accepts. `22023` for a null locale, a `p_version` that is not a `share_member` row, or a caller who has not finished onboarding: a contact is someone who accepted the terms and finished setup, as `invite_contact` asks of the owner, and such a refusal spends neither the code nor a try. Past those it answers a word instead of raising, because a raise would roll back the count of a wrong code. It locks the caller's `profiles` row, so tries sent together run one at a time and each reads the count the one before left. `locked` when the caller's `invite_code` counter for the UTC day is already 5, whatever the code. The code is read as typed (anything but letters and digits dropped, then upper case), and matched by its hash against an `invited` row that has not expired, is not the caller's own and does not come from someone who already shares with the caller. No match answers `refused`, the same word for a wrong, used, expired, own or repeated code, after one `invite_code` unit through `consume_quota` ([AI quotas](#ai-quotas)). A match sets `member_id`, `status = 'active'`, `accepted_at`, the contact's version and locale, clears `code_hash`, appends a `share_member` consent event and answers `accepted`. |
 | `end_contact(p_id uuid) returns void` | Either side ends it. `P0002` when the row is not the caller's as owner or as contact. A row that is neither `invited` nor `active` is left as it is, so a repeat changes nothing. The owner's call makes an invitation `cancelled` and a live grant `revoked`, clears `code_hash` and appends a `share` event with `granted = false`; the contact's makes it `left` and appends a `share_member` event with `granted = false`. Both stamp `ended_at`, and the event carries the version and locale kept on the row. |
 | `shared_with_me() returns table (id uuid, shared_name text, since timestamptz)` | `stable`. The caller's active grants as a contact: the grant's id, the name the owner chose to show and `accepted_at`, oldest first. |
 | `shared_record(p_id uuid) returns jsonb` | The one way a contact reads another person's record. Null unless `p_id` is an `active` grant whose contact is the caller: a pending, revoked, left or cancelled grant, someone else's and an unknown id all read the same. The check and the `last_viewed_at` stamp are one `update … returning`, so a read that waits on a revocation sees the revoked row and answers null. It then inserts the day's `care_access_log` row (a second look the same day adds none) and answers the summary below. |
+| `set_contact_role(p_id uuid, p_role text, p_version text, p_locale app_language) returns void` | The owner sets what a contact can do, and agrees to the `share` text `p_version` for that contact. `22023` for a null locale, an unpublished `share` version, a role other than `viewer` or `writer`, a `writer` under a text older than `private.part_since('moments')`, or a version older than the one the grant holds (a grant never goes back to an earlier text); `P0002` unless the row is the caller's `invited` or `active` grant, which it locks. It sets the role, `owner_consent_version` and `owner_locale` and appends a `share` consent event, so it is also how a grant made under `2026-12-11` gains the moments. Lowering a writer to `viewer` holds from their next `log_moment`, which reads the grant under a lock this update holds. |
+| `accept_writing(p_id uuid, p_version text, p_locale app_language) returns void` | The contact agrees to the `share_member` text that says what writing means. `22023` for a null locale, an unpublished `share_member` version or one older than the grant holds; `P0002` unless the row is an `active` grant whose contact is the caller, which it locks. It sets `member_consent_version` and `member_locale` and appends a `share_member` consent event. A contact who accepted the code under `2026-12-12` already holds that text and is not asked. |
 
-`shared_record` answers exactly `{ sharedName, following, today, episodes, medications, checkins, habitDays }`. Every
+`shared_record` answers exactly `{ sharedName, following, today, role, writing, episodes, medications, checkins, habitDays, moments }`. Every
 date in it is already the owner's calendar day, counted in their profile's zone (`UTC` without one), and `today` is
 their local date; the zone itself and every instant stay in the database.
 
 | Field | Rows |
 | --- | --- |
 | `sharedName`, `following` | The owner's `shared_name` and what they follow, which the phone turns into the sections it shows. |
+| `role`, `writing` | The grant's role, and whether its contact can write now, by `private.care_writing`, the rule `log_moment` applies: `no` (a viewer, an owner's text older than the moments' or an owner who does not follow `care_record`), `consent` (a writer whose own text is older than the moments', who is asked to agree first) or `yes`. |
 | `episodes` | `{ localDate, minutes, intensity }` for attacks started in the last 90 days, newest first: the day it started, its length in whole minutes (null while it is open) and its intensity. |
 | `medications` | `{ name, doseDaysThisMonth }` for each medication not archived, by name; the count is the distinct local days with a dose of it this calendar month. |
 | `checkins` | `{ localDate, sleepBand, stress }` for the last 14 local days, today included, oldest first. |
 | `habitDays` | `{ localDate, activityMinutes, vigorous, social, mental }` from this week's Monday to today, oldest first. |
+| `moments` | `{ id, localDate, dayPart, kinds, distress, before, helped, length, note, mine }` for the moments of the last 90 local days, today included, newest first: the moment's own id (so its author can remove it), its catalog keys, the note its author wrote, and `mine`, true only for a moment this grant wrote. Never who wrote it, its label, the owner's id or an instant. Sent only while the owner follows `care_record` and the grant's `owner_consent_version` is `private.part_since('moments')` or later; null otherwise ([the care log](#the-care-log)). |
 
 A part is null while `private.shares_part` says the owner follows nothing it belongs to, and `[]` when they do and have
-no row, so what a person stops following stops being shared at the next read. The summary never holds a note, the
-`dose_text`, a medication's kind, a trigger or any other tag, alcohol or tobacco, an agent note, a signal, the area,
-the time zone, a clock time, the email or an id of any row or user.
+no row, so what a person stops following stops being shared at the next read; the moments are also null for a grant
+whose text predates them. The summary never holds the owner's notes, the `dose_text`, a medication's kind, a trigger or
+any other tag, alcohol or tobacco, an agent note, a signal, the area, the time zone, a clock time, the email, who wrote
+a moment, or an id of any row or user but a moment's own.
 
 `prune_expired_caches()` is redefined with the earlier deletes unchanged, plus `care_contacts` rows whose `ended_at`
 (or, for an invitation nobody used, `code_expires_at`) is over 90 days old and `care_access_log` rows whose
@@ -436,25 +454,67 @@ An invitation past its expiry keeps the status `invited` and its hash until that
 and no longer counts toward the 5.
 
 **The pins.** Both tables are in `account.test.sql`'s `pinned_user_tables` and in `export-data`'s `EXPORTED_TABLES`
-([account deletion and export](#account-deletion-and-export)). `api_audit.test.sql` pins the five functions among the
+([account deletion and export](#account-deletion-and-export)). `api_audit.test.sql` pins the nine functions among the
 client functions and `care_access_log SELECT` among the table grants; `care_contacts` is absent from that list because
-its `select` is a column grant, which `contacts.test.sql` pins by the three columns it leaves out.
+its `select` is a column grant, which `contacts.test.sql` pins by the three columns it leaves out and
+`care_log.test.sql` by `role`, which it includes. `contacts.test.sql` and `care_log.test.sql` pin the summary's keys.
+
+## The care log
+
+`20261212120000_care_moment_quota.sql` adds the `care_moment` quota kind alone, and `20261212120100_care_log.sql` the
+rest: the third condition, `care_record`, in `profiles_following_check` (three ids at most), the two consent texts of
+`2026-12-12`, the grants' role and its functions ([trusted contacts](#trusted-contacts)), and the difficult moments a
+contact writes in the owner's record ([`architecture.md`](architecture.md#the-care-log)). No existing table's policy
+changes: a contact writes only through `log_moment` and reads only through `shared_record`.
+
+| Object | Contract |
+| --- | --- |
+| `public.care_moments` | One row per moment, in the owner's record. `id uuid` pk, made by the writer's phone; `user_id`, the owner (cascade from `auth.users`); `author_contact_id`, the grant that wrote it (references `care_contacts`, `on delete set null`); `author_label`, the owner's label for that contact, copied at writing (1 to 40 characters); `local_date`, the owner's calendar day; `day_part` (a key of `care_keys('day_parts')`); `kinds`, one to three keys of `care_keys('kinds')`, none twice; `distress` 1 to 3, as observed in the person; `before` and `helped`, zero or more keys of their catalogs, none twice (default `{}`); `length` (null or a key of `care_keys('lengths')`); `note` (null, or 1 to 280 characters with no leading or trailing space); `created_at`. Indexes `(user_id, local_date desc)` and `(author_contact_id)`. |
+| `care_moments` access | RLS on with one policy, `care_moments_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on twelve columns, every one but `author_contact_id`, so not even the owner reads which grant wrote a moment (`42501`). No client write: `log_moment` inserts, `remove_moment` and the cascade delete. |
+| `public.care_keys(p_catalog text) returns text[]` | `immutable`, `search_path = ''`. The care log's five catalogs (`kinds`, `before`, `helped`, `day_parts`, `lengths`), the server's copy of the pack's, which `scripts/__tests__/schema-parity.test.ts` holds equal key for key and in order. A catalog change is a migration that replaces it. |
+| `public.care_subset(p_values text[], p_catalog text) returns boolean` | `immutable`. True when every value is in the catalog and none is repeated. Both live in `public`, executable by the service role only and by no client: the table's checks call them, and a check runs as the role that writes, which is `log_moment`'s owner or the service role, and the service role cannot reach `private`. |
+| `private.care_writing(p_role text, p_owner_version text, p_member_version text, p_following text[]) returns text` | `immutable`, no client execute. `no` unless the role is `writer`, the owner's version is `private.part_since('moments')` or later and the owner follows `care_record`; then `consent` while the contact's version is older than that, else `yes`. `log_moment` writes only on `yes`, and `shared_record` reports the same word as `writing`. |
+
+The two functions are `security definer` with `search_path = ''`, raise `42501` with no signed-in user, are revoked
+from `public` and `anon` and granted to `authenticated`.
+
+| Function | Contract |
+| --- | --- |
+| `log_moment(p_id uuid, p_moment jsonb) returns text` | The one way a contact writes. `p_moment`'s keys are checked with `private.check_keys` (`id`, `local_date`, `day_part`, `kinds`, `distress`, `before`, `helped`, `length`, `note`); an unknown key is `22023`. It locks the caller's `profiles` row, so saves sent together run one at a time, and answers `refused` for a caller who has not finished onboarding. It reads the grant `for share`, so it waits on a revocation or a role change and then reads the row as it is: `refused` unless `p_id` is an `active` grant whose contact is the caller and `private.care_writing` says `yes`. A moment the care log does not accept raises `22023`: no id, day, part or distress, a day after the owner's today (in their profile's zone) or 90 days before it or earlier, a key outside its catalog or repeated, no kind or more than three, a distress outside 1 to 3, an unknown length or a note over 280 characters once trimmed (a blank note is stored as null). An id that already exists answers `saved` when this grant wrote it, with nothing written and no unit spent, and `refused` otherwise, so an id says nothing about another grant's moment. Then one `care_moment` unit through `consume_quota`, 30 a UTC day (`DAILY_LIMITS.care_moment`), `limit` past it; then the insert with the owner's label for the author, and `saved`. |
+| `remove_moment(p_moment_id uuid) returns boolean` | Deletes the moment when the caller is its owner, or the contact of the `active` grant that wrote it; true when a row went. Anyone else, a contact whose grant ended and an unknown id get false. |
+
+**What stays.** `author_contact_id` is set null when the grant it names is deleted: by the 90-day prune of an ended
+grant, or by the cascade when the contact deletes their account. The moment stays in the owner's record with its
+`author_label`. The owner's deletion takes every moment (cascade on `user_id`).
+
+**The pins.** `care_moments` is the 18th table in `account.test.sql`'s `pinned_user_tables` and in `export-data`'s
+`EXPORTED_TABLES`, exported without `author_contact_id` ([account deletion and export](#account-deletion-and-export)).
+`api_audit.test.sql` pins `log_moment` among the client functions and the `jsonb` RPCs, and `set_contact_role`,
+`accept_writing` and `remove_moment` among the client functions; `care_moments` is absent from its table grants
+because its `select` is a column grant, which `care_log.test.sql` pins. `schema-parity.test.ts` pins `care_keys` to the
+pack, the `moments` row of `private.shares_part` to the condition that declares `carelog`, and `log_moment`'s lock
+before its look and its count, its limit, its window and its note length, and `shared_record`'s window, to the pack's
+`windowDays` and `noteMax` and `DAILY_LIMITS.care_moment`.
 
 ## Account deletion and export
 
 `export-data` and `delete-account` need no table of their own ([`api.md`](api.md#export-data)). Deletion is Auth's admin
 delete of the `auth.users` row; every `public` table with a `user_id` has an `on delete cascade` foreign key to it, so the
-rows go in the same statement. Those tables are exactly 17: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
-`habit_days`, `agent_notes`, `entitlements`, `usage_counters`, `signals`, `push_tokens`, `consent_events`, `care_contacts`
-and `care_access_log`, which `export-data` exports, and `push_claims`, `push_claim_starts` and `push_tickets`, which it
+rows go in the same statement. Those tables are exactly 18: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
+`habit_days`, `agent_notes`, `entitlements`, `usage_counters`, `signals`, `push_tokens`, `consent_events`, `care_contacts`,
+`care_access_log` and `care_moments`, which `export-data` exports, and `push_claims`, `push_claim_starts` and `push_tickets`, which it
 leaves out (transient security and delivery data). `doses.medication_id` references `medications` with NO ACTION, not cascade: its check runs at the end of the
 statement, after the cascade has removed the doses too, so the deletion succeeds; RESTRICT would refuse it.
 `consent_events` cascade too: consent records are kept as long as the account, and the policy says so.
 `care_contacts` cascades from both of its keys to `auth.users`: the owner's deletion takes every grant and invitation
 of theirs with its log, and a contact's deletion takes the grants they held out of each owner's list and log.
+`care_moments` cascades from its owner, so the owner's deletion takes every moment, while its link to the grant that
+wrote it is `on delete set null`: a contact's deletion, or the prune of an ended grant, leaves what they wrote in the
+owner's record under its label ([the care log](#the-care-log)). A contact's export holds nothing they wrote in another
+person's record.
 
 `supabase/tests/account.test.sql` pins all of it. A query over `pg_constraint` finds no `public` table with a `user_id`
-lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 17 names of its `pinned_user_tables`
+lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 18 names of its `pinned_user_tables`
 list; every `public` foreign key to `auth.users` (an `owner_id`, or a second key such as `care_contacts.member_id`) must cascade and sit on a pinned table; and
 deleting a user with a row in every table leaves none of theirs and every row of another user. `export-data`'s unit test
 reads `pinned_user_tables` from that file and requires `EXPORTED_TABLES` plus `EXCLUDED_TABLES` to equal it, so the two
@@ -487,10 +547,10 @@ privacy policy discloses it as the sign-in security logs.
 
 ## Tests
 
-pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (32), `habits.test.sql` (21), `entitlements.test.sql` (29), `quota.test.sql` (26), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (58), `account.test.sql` (17), `api_audit.test.sql` (41), `database_audit.test.sql` (20) and `contacts.test.sql` (84). `profiles.test.sql` covers
+pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (32), `habits.test.sql` (21), `entitlements.test.sql` (29), `quota.test.sql` (26), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (58), `account.test.sql` (17), `api_audit.test.sql` (41), `database_audit.test.sql` (20), `contacts.test.sql` (84) and `care_log.test.sql` (111): 820 in 18 files. `profiles.test.sql` covers
 the signup row and its defaults, own-row visibility, the update grants and each refused column,
 both RPCs including the repeat and withdrawal cases, the value checks, function privileges for
-`anon` and `authenticated`, and the refused insert and delete. `consent.test.sql` covers both consent tables (RLS, the seeded versions, the two sharing ones included, the
+`anon` and `authenticated`, and the refused insert and delete. `consent.test.sql` covers both consent tables (RLS, the seeded versions, the sharing ones of both dates included, the
 version and kind checks, the history index), the dropped old signatures, the RPCs' `security definer` and empty
 `search_path`, every refused `accept_terms` (a missing box, an unpublished version, no locale) leaving no version and no
 event, one event per call, the stamps kept within a version and set again for a new one, a downgrade refused for terms and for an AI grant with
@@ -530,7 +590,7 @@ minutes old but not 5 minutes or 25 hours, forgotten once checked), `push_ticket
 monitor function refused to `anon` and `authenticated`, granted to the service role and a definer with an empty
 `search_path`, `request_monitor()` owned by `postgres`, without the Vault secrets doing nothing and with them posting once with the header and the
 30 s timeout, the job at `5 * * * *`, and the prune (signals 30 days stale go, pushed or not, but the newest pushed quiet
-stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 17 user tables, every foreign key to `auth.users` cascading from a pinned table,
+stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 18 user tables, every foreign key to `auth.users` cascading from a pinned table,
 `doses` → `medications` staying NO ACTION, a deletion of a user with doses on a medication, an open episode and a row in
 every table leaving none of theirs and all of another user's, `save_signals` for a deleted user answering and storing
 nothing while another foreign key error (a probe key added in the test's transaction) still raises `23503` (still
@@ -552,7 +612,7 @@ it is accepted, a contact seeing no row, nothing shared and a null summary; the 
 when wrong or used, accepted in lower case with a hyphen and spaces, and each refusal counted; a second grant from the
 same person refused, and a cancelled invitation reading `cancelled` with its code erased, its end stamped and its
 code refused; an active contact still seeing no row of the table, and `shared_with_me` naming only the grant, the
-shared name and since when; the summary's seven keys and no other (attacks of 90 days as their day, their length in
+shared name and since when; the summary's ten keys and no other (attacks of 90 days as their day, their length in
 whole minutes and their intensity, medications in use by name with their dose days and the archived one left out,
 check-ins of 14 days with sleep and stress, habit days of this week only without alcohol or tobacco) and no note,
 dose text, agent note, trigger, id, email, area, time zone or instant anywhere in it; the tables and `record_inputs`
@@ -564,7 +624,28 @@ and the cancellation and the revocation each recorded once; the limit of five li
 (`P0003`), an expired invitation freeing its place while its code is refused, a new invitation accepted after a
 revoked one, and a contact leaving; the eleventh invitation of a day refused (`P0004`) whatever was cancelled since; the prune
 dropping a grant ended, and an invitation expired, over 90 days ago with log rows of that age and keeping younger
-ones; and both cascades, the contact's deletion and the owner's.
+ones; and both cascades, the contact's deletion and the owner's. `care_log.test.sql` covers the
+[care log](#the-care-log) with an owner who follows migraine and the care record, a writer, a viewer, a stranger and a
+contact on the first text: RLS on `care_moments`, no client write and no read of `author_contact_id`, the owner's read
+of `role`, and `part_since`; an invitation's role (a viewer unless said, an unknown role and a writer under the first
+text refused); a writer who accepted under the first contact text asked to agree (`writing` `consent`, nothing written
+before), an unpublished version and another contact's grant refused, and the agreement recorded; one moment written
+with exactly the listed columns, the owner's label and the note trimmed, and one with only the required answers and a
+blank note stored as null; the same id sent twice saved once and counted once; each malformed moment (a day after the
+owner's today or older than the window, while the window's first day is accepted; an unknown, missing, fourth or
+repeated kind; a distress of 0 or 4; an unknown part, catalog answer or length; a 281-character note, while 280 is
+accepted; an unknown key; a missing distress) raised as `22023`; the owner's day at UTC+14 and UTC−11; a viewer, a
+stranger with the grant's id, the owner and another contact with an existing moment's id writing nothing; what each
+grant reads (a moment's ten keys, newest first by the owner's day, `mine` only for the writer's own, the summary's ten
+keys, and nothing of the moments on a grant made under the first text, which keeps what that text covered); the table
+giving a contact nothing; `set_contact_role` refusing an unpublished text, a writer under the first text, an unknown
+role, a step back to an earlier text and another account's grant, and recording the owner's consent and raising the
+grant's text; a lowered writer writing nothing from the next call; a writer whose owner is on the first text, or who
+has not finished setup, writing nothing; an owner who stops following the care record ending writing and sharing, and
+the kept moments back when they follow it again; the thirty-first moment of a day answering `limit` while a saved one
+still answers `saved`; `remove_moment` for the owner (any) and the author (their own, once), and for nobody else; a
+contact who left or was removed writing and removing nothing, and unable to set a role; and the moments outliving the
+grant's prune and the contact's deletion, unlinked, and going with the owner's deletion.
 
 ## New table checklist
 

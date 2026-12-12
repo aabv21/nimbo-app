@@ -123,7 +123,7 @@ export default defineConfig(
       'src/ui/__tests__/ThemeProvider.test.tsx',
       'src/__tests__/{boundary,ai-consent,consent-gate,smoke,profile,profile-follow,follow,evidence}.test.tsx',
       'src/__tests__/{cabinet,crisis,checkin,history,episode,onboarding,today,today-stagger,today-follow,sign-out,companion,memory}.test.tsx',
-      'src/__tests__/{export,delete-account,condition-fixture,follow-app,contacts,shared}.test.tsx',
+      'src/__tests__/{export,delete-account,condition-fixture,follow-app,contacts,shared,care-log}.test.tsx',
       'src/account/__tests__/*.test.{ts,tsx}',
       'src/cabinet/__tests__/*.test.{ts,tsx}',
       'src/checkin/__tests__/*.test.{ts,tsx}',

@@ -43,8 +43,10 @@ const ROWS: Record<Table, Row[]> = {
   push_tokens: [{ user_id: USER_ID, token: 'ExponentPushToken[secret]', platform: 'android', updated_at: '2026-12-01T08:00:00Z', device_secret_hash: 'f'.repeat(64) }],
   consent_events: [{ id: idOf(6), user_id: USER_ID, kind: 'terms', version: '2026-12-01', locale: 'es', granted: true, created_at: '2026-12-01T07:00:00Z' }],
   // The stored row holds the code's hash and the contact's id; the export must carry neither.
-  care_contacts: [{ id: idOf(7), user_id: USER_ID, owner_label: 'Mi hija', status: 'active', invited_at: '2026-12-01T07:30:00Z', code_hash: 'e'.repeat(64), member_id: OTHER_ID }],
+  care_contacts: [{ id: idOf(7), user_id: USER_ID, owner_label: 'Mi hija', status: 'active', role: 'writer', invited_at: '2026-12-01T07:30:00Z', code_hash: 'e'.repeat(64), member_id: OTHER_ID }],
   care_access_log: [{ contact_id: idOf(7), viewed_on: '2026-12-02', user_id: USER_ID }],
+  // The stored row names the grant that wrote it; the export must not.
+  care_moments: [{ id: idOf(9), user_id: USER_ID, author_label: 'Mi hija', local_date: '2026-12-02', day_part: 'evening', kinds: ['restlessness'], distress: 2, author_contact_id: idOf(7) }],
 };
 const FOREIGN: Record<Table, Row> = {
   profiles: { user_id: OTHER_ID, language: 'pt' },
@@ -61,6 +63,7 @@ const FOREIGN: Record<Table, Row> = {
   consent_events: { id: idOf(96), user_id: OTHER_ID, kind: 'ai', version: '2026-12-01', locale: 'pt', granted: true },
   care_contacts: { id: idOf(97), user_id: OTHER_ID, owner_label: 'Someone' },
   care_access_log: { contact_id: idOf(97), viewed_on: '2026-12-02', user_id: OTHER_ID },
+  care_moments: { id: idOf(98), user_id: OTHER_ID, author_label: 'Someone', local_date: '2026-12-02' },
 };
 // What another person shares with the caller; anything more the function answered would be dropped.
 const SHARED: Row[] = [{ id: idOf(8), shared_name: 'Mamá', since: '2026-12-01T10:00:00Z', user_id: OTHER_ID }];
@@ -160,7 +163,7 @@ describe('export-data', () => {
     const sql = readFileSync(new URL('../../../tests/account.test.sql', import.meta.url), 'utf8');
     const pinned = /create temporary table pinned_user_tables[\s\S]*?array\[([\s\S]*?)\]/.exec(sql)?.[1] ?? '';
     const names = [...pinned.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-    expect(names).toHaveLength(17);
+    expect(names).toHaveLength(18);
     expect([...names].sort()).toEqual([...EXPORTED_TABLES, ...EXCLUDED_TABLES].sort());
     expect(new Set([...EXPORTED_TABLES, ...EXCLUDED_TABLES]).size).toBe(EXPORTED_TABLES.length + EXCLUDED_TABLES.length);
     expect(EXCLUDED_TABLES).toEqual(['push_claims', 'push_claim_starts', 'push_tickets']);
@@ -191,8 +194,10 @@ describe('export-data', () => {
       usageCounters: ROWS.usage_counters,
       consentEvents: ROWS.consent_events,
       pushDevices: [{ user_id: USER_ID, platform: 'android', updated_at: '2026-12-01T08:00:00Z' }],
-      trustedContacts: [{ id: idOf(7), user_id: USER_ID, owner_label: 'Mi hija', status: 'active', invited_at: '2026-12-01T07:30:00Z' }],
+      // What each contact can do is the user's own setting, so it is in their file.
+      trustedContacts: [{ id: idOf(7), user_id: USER_ID, owner_label: 'Mi hija', status: 'active', role: 'writer', invited_at: '2026-12-01T07:30:00Z' }],
       contactAccessLog: ROWS.care_access_log,
+      careMoments: [{ id: idOf(9), user_id: USER_ID, author_label: 'Mi hija', local_date: '2026-12-02', day_part: 'evening', kinds: ['restlessness'], distress: 2 }],
       sharedWithMe: [{ id: idOf(8), shared_name: 'Mamá', since: '2026-12-01T10:00:00Z' }],
     });
   });
@@ -244,6 +249,13 @@ describe('export-data', () => {
       consent_events: 'created_at,id',
       push_tokens: 'updated_at,platform,token',
     });
+  });
+
+  test('asks care_moments for every column but the grant that wrote each', async () => {
+    const { calls } = await run(world());
+
+    const select = calls.find(({ url }) => url.pathname === '/rest/v1/care_moments')?.url.searchParams.get('select') ?? '';
+    expect(select).toBe('id,user_id,author_label,local_date,day_part,kinds,distress,before,helped,length,note,created_at');
   });
 
   test('asks push_tokens for neither the token nor the secret hash, and the file carries neither', async () => {

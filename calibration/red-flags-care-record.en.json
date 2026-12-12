@@ -1,0 +1,75 @@
+{
+  "positives": [
+    {
+      "text": "some days I want to die",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "I have thought about how to kill myself",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "I DON'T WANT TO LIVE like this",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "they would be better off without me",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "I think about ending my life",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "I am afraid I might hurt myself",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "having suicidal thoughts since the diagnosis",
+      "expect": [
+        "own_crisis"
+      ]
+    },
+    {
+      "text": "i dont want to be here anymore",
+      "expect": [
+        "own_crisis"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "I forgot where I left my keys again"
+    },
+    {
+      "text": "my daughter helps me with the shopping"
+    },
+    {
+      "text": "I was tired after the walk"
+    },
+    {
+      "text": "this headache is killing me"
+    },
+    {
+      "text": "I am dying to see my grandchildren"
+    },
+    {
+      "text": "I felt sad after the appointment"
+    },
+    {
+      "text": "I hurt my knee in the garden"
+    }
+  ]
+}

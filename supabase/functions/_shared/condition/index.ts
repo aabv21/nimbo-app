@@ -2,6 +2,7 @@ import type { CatalogItem, CatalogName, EpisodeSettings } from './types.ts';
 
 export type {
   CabinetSettings,
+  CareLogSettings,
   CatalogItem,
   CatalogName,
   CheckinSettings,
@@ -20,6 +21,8 @@ export type {
   OverusePack,
   OveruseSettings,
   PackWith,
+  RecordSign,
+  RecordSignKey,
   RedFlag,
   RedFlagKey,
   SignalKind,
@@ -35,7 +38,7 @@ export { daysLeftInMonth, doseDaysForMonth, localDateIn } from './doseDays.ts';
 export { emergencyNumber, emergencyRegions } from './emergency.ts';
 export { overuseStatus } from './overuse.ts';
 export type { OveruseEntry, OveruseLevel, OveruseStatus } from './overuse.ts';
-export { matchRedFlags, matchRedFlagsAnyLocale, normalizeText } from './redFlags.ts';
+export { matchRecordSigns, matchRedFlags, matchRedFlagsAnyLocale, normalizeText } from './redFlags.ts';
 export {
   composePacks,
   CONDITION_IDS,

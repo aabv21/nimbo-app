@@ -12,6 +12,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { useLocalQuery } from '../local/useLocalQuery';
 import { purgeOtherUsers, purgeUser } from '../local/db';
 import { removeDebriefsDone } from '../../companion/debriefDone';
+import { removeCachedCareLog } from '../../care/careLogRepository';
 import { removeCachedNotes } from '../../memory/agentNotesRepository';
 import { removeCachedProfile } from '../../profile/profileRepository';
 import { flushPendingUnregister, forgetPushTokenLater } from '../../push/pushRegistration';
@@ -24,12 +25,13 @@ import { useOnResume } from '../useOnResume';
 import { pullAll } from './pull';
 
 /**
- * The agent's notes (the user's words about themselves, never queued), the debriefs marked done, today's pressure
+ * The agent's notes (the user's words about themselves, never queued), the care log's copy, the debriefs marked done, today's pressure
  * row, this phone's push token, unregistered through `push-unregister` with the device secret since the session
  * is gone, and any export file (it holds health data).
  */
 function forgetUserCaches(userId: string): void {
   removeCachedNotes(userId);
+  removeCachedCareLog(userId);
   removeCachedSignals(userId);
   removeDebriefsDone(userId);
   forgetPushTokenLater(userId);

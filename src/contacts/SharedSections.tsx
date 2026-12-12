@@ -3,6 +3,8 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { MomentRow } from '../care/MomentRow';
+import { PatternBlock } from '../care/PatternBlock';
 import { useModule } from '../condition/ConditionProvider';
 import { weekOf } from '../habits/week';
 import { useI18n } from '../i18n';
@@ -10,6 +12,7 @@ import type { MessageKey } from '../i18n';
 import { formatDuration } from '../i18n/format';
 import { fonts, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
+import { removeMoment } from './contactsRepository';
 import { formatDay } from './format';
 import type { SharedRecord } from './sharedRecord';
 
@@ -25,7 +28,8 @@ function Section({ title, empty, children }: { title: string; empty: string | nu
   );
 }
 
-export function SharedSections({ record }: { record: SharedRecord }): React.JSX.Element {
+/** `onChanged` runs after the reader removed a moment of their own, so the record is read again. */
+export function SharedSections({ record, onChanged }: { record: SharedRecord; onChanged: () => void }): React.JSX.Element {
   const { t, tp, locale } = useI18n();
   const { color } = useTheme();
   const episodes = useModule('episodes') === null ? null : record.episodes;
@@ -33,6 +37,8 @@ export function SharedSections({ record }: { record: SharedRecord }): React.JSX.
   const checkins = useModule('checkin') === null ? null : record.checkins;
   const habitSettings = useModule('habits');
   const habitDays = habitSettings === null ? null : record.habitDays;
+  const careSettings = useModule('carelog');
+  const moments = careSettings === null ? null : record.moments;
   // Alcohol and tobacco are not shared, so the week counts neither.
   const week = useMemo(
     () => (habitSettings === null || habitDays === null ? null : weekOf(habitDays.map((day) => ({ ...day, alcohol: false, smoked: false })), record.today, habitSettings).current),
@@ -40,7 +46,7 @@ export function SharedSections({ record }: { record: SharedRecord }): React.JSX.
   );
   const body = [styles.body, { color: color.text }];
 
-  if (episodes === null && medications === null && checkins === null && week === null) {
+  if (episodes === null && medications === null && checkins === null && week === null && moments === null) {
     return <Text style={[styles.body, { color: color.textMuted }]}>{t('shared.nothing')}</Text>;
   }
 
@@ -92,6 +98,35 @@ export function SharedSections({ record }: { record: SharedRecord }): React.JSX.
             {t(week.atLeast ? 'habits.week.total.atLeast' : 'habits.week.total', { minutes: week.minutes, goal: habitSettings.weeklyMinutes })}
           </Text>
           <Text style={body}>{[tp('habits.week.social', week.social), tp('habits.week.mental', week.mental)].join(' · ')}</Text>
+        </Section>
+      )}
+      {careSettings === null || moments === null ? null : (
+        <Section title={t('shared.moments.title')} empty={moments.length === 0 ? t('shared.moments.none') : null}>
+          <PatternBlock moments={moments} settings={careSettings} own={false} testID="shared-pattern" />
+          {moments.map((moment) => (
+            <MomentRow
+              key={moment.id}
+              testID="shared-moment"
+              moment={moment}
+              // A contact never learns who the other contacts are.
+              author={t(moment.mine ? 'care.moment.author.you' : 'care.moment.author.other')}
+              settings={careSettings}
+              {...(moment.mine
+                ? {
+                    remove: {
+                      testID: 'shared-moment-remove',
+                      confirmTestID: 'shared-moment-remove-confirm',
+                      onRemove: async (): Promise<boolean> => {
+                        const result = await removeMoment(moment.id);
+                        if (!result.ok) return false;
+                        onChanged();
+                        return true;
+                      },
+                    },
+                  }
+                : {})}
+            />
+          ))}
         </Section>
       )}
     </>

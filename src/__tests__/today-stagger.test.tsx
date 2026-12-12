@@ -13,6 +13,8 @@ import { clearLocalDb } from '../test/localDbTest';
 jest.mock('expo-sqlite', () => require('../test/sqliteNode'));
 jest.mock('expo-crypto', () => ({ randomUUID: () => (require('node:crypto') as typeof import('node:crypto')).randomUUID() }));
 jest.mock('../auth/AuthProvider', () => require('../test/authMock'));
+// Today mounts the care log's card, whose repository imports the client; nothing here follows the care record.
+jest.mock('../lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
   useFocusEffect: (effect: () => void) => {

@@ -4,11 +4,13 @@ import { fireEvent, render, screen, waitFor } from '../test/renderFollowed';
 import { router } from 'expo-router';
 
 import Contacts from '../app/contacts';
-import { acceptInvite, endContact, fetchContacts, fetchSharedWithMe, inviteContact } from '../contacts/contactsRepository';
+import { ConditionProvider } from '../condition/ConditionProvider';
+import { acceptInvite, endContact, fetchContacts, fetchSharedWithMe, inviteContact, setContactRole } from '../contacts/contactsRepository';
 import type { Contact } from '../contacts/contactsRepository';
 import { translate } from '../i18n';
 import type { MessageKey, Params } from '../i18n';
 import { showUrgentCare } from '../redflags/urgentCare';
+import { careRecord } from '../test/conditionFixture';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
@@ -25,13 +27,14 @@ jest.mock('../contacts/contactsRepository', () => ({
   inviteContact: jest.fn(),
   acceptInvite: jest.fn(),
   endContact: jest.fn(),
+  setContactRole: jest.fn(),
 }));
 jest.mock('../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../redflags/urgentCare', () => ({ showUrgentCare: jest.fn() }));
 
 const t = (key: MessageKey, params?: Params): string => translate('en', key, params);
-const ACTIVE: Contact = { id: 'c1', label: 'My daughter', status: 'active', codeExpiresAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T10:00:00Z', lastViewedAt: '2026-12-09T15:00:00Z' };
-const PENDING: Contact = { id: 'c2', label: 'My brother', status: 'invited', codeExpiresAt: '2026-12-12T12:00:00Z', acceptedAt: null, lastViewedAt: null };
+const ACTIVE: Contact = { id: 'c1', label: 'My daughter', status: 'active', codeExpiresAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T10:00:00Z', lastViewedAt: '2026-12-09T15:00:00Z', role: 'viewer', current: true };
+const PENDING: Contact = { id: 'c2', label: 'My brother', status: 'invited', codeExpiresAt: '2026-12-12T12:00:00Z', acceptedAt: null, lastViewedAt: null, role: 'viewer', current: true };
 
 function lists(contacts: Contact[] = [], shared: { id: string; sharedName: string; since: string }[] = []): void {
   jest.mocked(fetchContacts).mockResolvedValue({ ok: true, value: contacts });
@@ -42,6 +45,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   lists();
   jest.mocked(endContact).mockResolvedValue({ ok: true, value: undefined });
+  jest.mocked(setContactRole).mockResolvedValue({ ok: true, value: undefined });
 });
 
 test('with nobody, each part says so and offers its one action', async () => {
@@ -56,7 +60,7 @@ describe('inviting', () => {
   test('says what the contact will and will not see before anything is created', async () => {
     await render(<Contacts />);
     await fireEvent.press(await screen.findByTestId('contacts-invite'));
-    for (const key of ['contacts.consent.sees.episodes', 'contacts.consent.sees.medications', 'contacts.consent.sees.checkins', 'contacts.consent.sees.habits'] as const) {
+    for (const key of ['contacts.consent.sees.episodes', 'contacts.consent.sees.medications', 'contacts.consent.sees.checkins', 'contacts.consent.sees.habits', 'contacts.consent.sees.moments'] as const) {
       expect(screen.getByText(`• ${t(key)}`)).toBeOnTheScreen();
     }
     for (const key of ['contacts.consent.never', 'contacts.consent.only_followed', 'contacts.consent.revoke', 'contacts.consent.not_legal'] as const) {
@@ -80,7 +84,7 @@ describe('inviting', () => {
     lists([PENDING]);
     await fireEvent.press(create);
     expect(await screen.findByTestId('contacts-code')).toHaveTextContent('K7QM-2XRD');
-    expect(inviteContact).toHaveBeenCalledWith('My brother', 'Mum', 'en');
+    expect(inviteContact).toHaveBeenCalledWith('My brother', 'Mum', 'viewer', 'en');
     expect(screen.getByTestId('contacts-code').props.accessibilityLabel).toBe(t('contacts.code.a11y', { code: 'K 7 Q M - 2 X R D' }));
 
     await fireEvent.press(screen.getByTestId('contacts-code-done'));
@@ -195,7 +199,8 @@ describe('accepting a code', () => {
 
   test('says what it means to read another person\'s data, and needs the code and the consent', async () => {
     await openForm();
-    for (const key of ['contacts.accept.title', 'contacts.accept.body', 'contacts.accept.revoke', 'contacts.accept.logged'] as const) {
+    // The contact's text also says what writing means: accepting under it is the consent a writer needs.
+    for (const key of ['contacts.accept.title', 'contacts.accept.body', 'contacts.accept.writing', 'contacts.accept.revoke', 'contacts.accept.logged'] as const) {
       expect(screen.getByText(t(key))).toBeOnTheScreen();
     }
     const accept = screen.getByTestId('contacts-accept');
@@ -241,5 +246,90 @@ describe('accepting a code', () => {
     await fireEvent.press(screen.getByTestId('contacts-accept-consent'));
     await fireEvent.press(screen.getByTestId('contacts-accept'));
     expect(await screen.findByText(t('contacts.error'))).toBeOnTheScreen();
+  });
+});
+
+// What a contact can do belongs to the care record: someone who does not follow it is never asked.
+describe('what a contact can do', () => {
+  const withCareRecord = (): Promise<unknown> => render(<Contacts />, { wrapper: ({ children }) => <ConditionProvider pack={careRecord}>{children}</ConditionProvider> });
+
+  test('without the care record there is no role to choose, in the list or in the invitation', async () => {
+    lists([ACTIVE]);
+    await render(<Contacts />);
+    expect(await screen.findByText('My daughter')).toBeOnTheScreen();
+    expect(screen.queryByTestId('contacts-role-open')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('contacts-invite'));
+    expect(screen.queryByTestId('contacts-role-writer')).not.toBeOnTheScreen();
+  });
+
+  test('an invitation carries the role chosen, a viewer unless said', async () => {
+    jest.mocked(inviteContact).mockResolvedValue({ ok: true, value: { id: 'c2', code: 'K7QM2XRD', expiresAt: '2026-12-12T12:00:00Z' } });
+    await withCareRecord();
+    await fireEvent.press(await screen.findByTestId('contacts-invite'));
+    expect(screen.getByTestId('contacts-role-viewer')).toBeChecked();
+    await fireEvent.changeText(screen.getByTestId('contacts-label'), 'My brother');
+    await fireEvent.changeText(screen.getByTestId('contacts-shared-name'), 'Mum');
+    await fireEvent.press(screen.getByTestId('contacts-role-writer'));
+    // Choosing to let someone write is said in the consent itself.
+    expect(screen.getByText(t('contacts.role.about'))).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('contacts-consent'));
+    await fireEvent.press(screen.getByTestId('contacts-create-code'));
+    await screen.findByTestId('contacts-code');
+    expect(inviteContact).toHaveBeenCalledWith('My brother', 'Mum', 'writer', 'en');
+  });
+
+  test('a row says what the contact can do; changing it needs the consent again and reloads the list', async () => {
+    lists([ACTIVE]);
+    await withCareRecord();
+    expect(await screen.findByText(t('contacts.status.active'))).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('contacts-role-open'));
+    expect(screen.getByTestId('contacts-role-viewer')).toBeChecked();
+    const save = screen.getByTestId('contacts-role-save');
+    expect(save).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('contacts-role-writer'));
+    expect(screen.getByText(t('contacts.role.about'))).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('contacts-role-consent'));
+    expect(save).toBeEnabled();
+
+    lists([{ ...ACTIVE, role: 'writer' }]);
+    await fireEvent.press(save);
+    expect(await screen.findByText(t('contacts.status.writer'))).toBeOnTheScreen();
+    expect(setContactRole).toHaveBeenCalledWith('c1', 'writer', 'en');
+    expect(screen.queryByTestId('contacts-role-save')).not.toBeOnTheScreen();
+  });
+
+  test('ticking the consent and then changing the choice asks for it again', async () => {
+    lists([ACTIVE]);
+    await withCareRecord();
+    await fireEvent.press(await screen.findByTestId('contacts-role-open'));
+    await fireEvent.press(screen.getByTestId('contacts-role-consent'));
+    await fireEvent.press(screen.getByTestId('contacts-role-writer'));
+    expect(screen.getByTestId('contacts-role-save')).toBeDisabled();
+  });
+
+  test('a grant made under an earlier text says so, and reviewing it confirms the new text as it is', async () => {
+    lists([{ ...ACTIVE, current: false }]);
+    await withCareRecord();
+    expect(await screen.findByText(t('contacts.role.outdated'))).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: t('contacts.role.review') })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('contacts-role-open'));
+    expect(screen.getByText(`• ${t('contacts.consent.sees.moments')}`)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('contacts-role-consent'));
+    await fireEvent.press(screen.getByTestId('contacts-role-save'));
+    await waitFor(() => {
+      expect(setContactRole).toHaveBeenCalledWith('c1', 'viewer', 'en');
+    });
+  });
+
+  test('a failed save says so and keeps the choice open', async () => {
+    lists([ACTIVE]);
+    jest.mocked(setContactRole).mockResolvedValue({ ok: false, kind: 'network' });
+    await withCareRecord();
+    await fireEvent.press(await screen.findByTestId('contacts-role-open'));
+    await fireEvent.press(screen.getByTestId('contacts-role-writer'));
+    await fireEvent.press(screen.getByTestId('contacts-role-consent'));
+    await fireEvent.press(screen.getByTestId('contacts-role-save'));
+    expect(await screen.findByText(t('contacts.error'))).toBeOnTheScreen();
+    expect(screen.getByTestId('contacts-role-save')).toBeOnTheScreen();
   });
 });

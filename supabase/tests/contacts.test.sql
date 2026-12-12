@@ -127,7 +127,7 @@ select is((select jsonb_array_length(value::jsonb -> 'checkins') from kept where
 select is((select array(select jsonb_object_keys(value::jsonb -> 'checkins' -> 0) order by 1)::text from kept where name = 'record'), '{localDate,sleepBand,stress}', 'a check-in is its sleep and stress');
 select is((select jsonb_array_length(value::jsonb -> 'habitDays') from kept where name = 'record'), 1, 'habit days of this week only');
 select is((select array(select jsonb_object_keys(value::jsonb -> 'habitDays' -> 0) order by 1)::text from kept where name = 'record'), '{activityMinutes,localDate,mental,social,vigorous}', 'a habit day without alcohol or tobacco');
-select is((select array(select jsonb_object_keys(value::jsonb) order by 1)::text from kept where name = 'record'), '{checkins,episodes,following,habitDays,medications,sharedName,today}', 'the summary has these parts and no other');
+select is((select array(select jsonb_object_keys(value::jsonb) order by 1)::text from kept where name = 'record'), '{checkins,episodes,following,habitDays,medications,moments,role,sharedName,today,writing}', 'the summary has these parts and no other');
 select ok(
   (select value !~* 'PRIVATE|stress"?: ?\[|11111111-1111|aaaaaaaa-|owner@example|4\.7|-74\.1|smoked|alcohol|triggers|notes|bogota|america|\d\dT\d\d:|"kind"' from kept where name = 'record'),
   'no note, dose text, agent note, trigger, id, email, area, time zone or instant is anywhere in the summary');

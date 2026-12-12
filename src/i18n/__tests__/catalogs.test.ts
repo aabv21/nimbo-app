@@ -1,5 +1,5 @@
 import { emergencyRegions } from '../../condition';
-import { migraine as pack } from '../../test/conditionFixture';
+import { careRecord, migraine as pack } from '../../test/conditionFixture';
 import { catalogs, isMessageKey, resolveLocale, translate } from '../index';
 
 test.each(['es', 'pt'] as const)('%s has exactly the keys of en', (locale) => {
@@ -38,4 +38,13 @@ test('params are interpolated', () => {
 test('every red flag why line and every emergency region name is in the catalog', () => {
   for (const flag of pack.redFlags) expect(isMessageKey(flag.whyKey)).toBe(true);
   for (const region of emergencyRegions) expect(isMessageKey(`region.${region.toLowerCase()}`)).toBe(true);
+});
+
+test("every care-log catalog item, every sign for someone who accompanies and the care record's own red flag has its words", () => {
+  const { carelog } = careRecord.modules;
+  for (const catalog of [carelog.kinds, carelog.before, carelog.helped, carelog.dayParts, carelog.lengths]) {
+    for (const item of catalog) expect({ key: item.labelKey, known: isMessageKey(item.labelKey) }).toEqual({ key: item.labelKey, known: true });
+  }
+  for (const sign of carelog.recordSigns) expect({ key: sign.whyKey, known: isMessageKey(sign.whyKey) }).toEqual({ key: sign.whyKey, known: true });
+  for (const flag of careRecord.redFlags) expect({ key: flag.whyKey, known: isMessageKey(flag.whyKey) }).toEqual({ key: flag.whyKey, known: true });
 });

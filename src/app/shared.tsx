@@ -1,9 +1,11 @@
-// A record someone shares with the user, read-only. Read from the server each time it opens and kept in memory only:
-// nothing of another person is written to this phone, and a removed access shows from the next read.
+// A record someone shares with the user: read-only, or with difficult moments to write when the owner said so. Read
+// from the server each time it opens and kept in memory only: nothing of another person is written to this phone, and
+// a removed access shows from the next read.
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { CareArea } from '../contacts/CareArea';
 import { endContact, fetchSharedRecord } from '../contacts/contactsRepository';
 import type { SharedRecord } from '../contacts/sharedRecord';
 import { SharedSections } from '../contacts/SharedSections';
@@ -11,6 +13,7 @@ import { SharedProvider } from '../condition/SharedProvider';
 import { useI18n } from '../i18n';
 import { UUID } from '../lib/guards';
 import { useOnResume } from '../lib/useOnResume';
+import { useRedFlagCheck } from '../redflags/useRedFlagCheck';
 import { BackButton } from '../ui/BackButton';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
@@ -18,7 +21,9 @@ import { Screen } from '../ui/Screen';
 import { fonts, radius, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
 
-type State = { kind: 'loading' } | { kind: 'failed'; offline: boolean } | { kind: 'gone' } | { kind: 'record'; record: SharedRecord };
+// `kept`: the record a moment was being written in when a read failed. It is never drawn; it only says what the owner
+// follows, for the form, which holds the writer's own words.
+type State = { kind: 'loading' } | { kind: 'failed'; offline: boolean; kept: SharedRecord | null } | { kind: 'gone' } | { kind: 'record'; record: SharedRecord };
 
 export default function Shared(): React.JSX.Element {
   const { t } = useI18n();
@@ -28,9 +33,17 @@ export default function Shared(): React.JSX.Element {
   const id = typeof params.id === 'string' && UUID.test(params.id) ? params.id : null;
   const [state, setState] = useState<State>(id === null ? { kind: 'gone' } : { kind: 'loading' });
   const reads = useRef(0);
+  // Whether the consent to write or the moment form is open, told by the care area.
+  const writing = useRef(false);
+  const onOpenChange = useCallback((open: boolean): void => {
+    writing.current = open;
+  }, []);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
+  // The reader's own signs, from what they follow: called here, outside the owner's pack.
+  const checkRedFlags = useRedFlagCheck();
+  const checkOwn = useCallback((text: string): boolean => checkRedFlags(text, 'text'), [checkRedFlags]);
 
   // On every visit and on Refresh. Only the newest read is shown.
   const load = useCallback((): void => {
@@ -39,8 +52,16 @@ export default function Shared(): React.JSX.Element {
     const read = reads.current;
     void fetchSharedRecord(id).then((result) => {
       if (read !== reads.current) return;
-      // A failed read never leaves an earlier answer on screen: access may have ended since.
-      if (!result.ok) setState({ kind: 'failed', offline: result.kind === 'network' });
+      // A failed read never leaves an earlier answer on screen: access may have ended since. A moment being written is
+      // the writer's own and stays; saving it asks the server again.
+      if (!result.ok) {
+        const offline = result.kind === 'network';
+        setState((previous) => ({
+          kind: 'failed',
+          offline,
+          kept: !writing.current ? null : previous.kind === 'record' ? previous.record : previous.kind === 'failed' ? previous.kept : null,
+        }));
+      }
       else if (result.value === null) setState({ kind: 'gone' });
       else setState({ kind: 'record', record: result.value });
     });
@@ -62,6 +83,8 @@ export default function Shared(): React.JSX.Element {
       setBusy(false);
     }
   };
+
+  const shown = state.kind === 'record' ? state.record : state.kind === 'failed' ? state.kept : null;
 
   return (
     <Screen>
@@ -87,17 +110,23 @@ export default function Shared(): React.JSX.Element {
         />
       ) : null}
       {state.kind === 'record' ? (
+        <View style={styles.head}>
+          <Text accessibilityRole="header" testID="shared-title" style={[styles.title, { color: color.text }]}>
+            {t('shared.title', { name: state.record.sharedName })}
+          </Text>
+          <Text style={[styles.pill, { color: color.textMuted, borderColor: color.border }]}>{t(state.record.writing === 'no' ? 'shared.readonly' : 'shared.can_write')}</Text>
+        </View>
+      ) : null}
+      {/* One place in the tree for both, so a form open when a read fails keeps what was typed. What the owner follows
+          decides the sections and their numbers, not what the viewer follows. */}
+      {shown === null || id === null ? null : (
+        <SharedProvider following={shown.following}>
+          <CareArea grantId={id} record={shown} checkOwn={checkOwn} onChanged={load} recordShown={state.kind === 'record'} onOpenChange={onOpenChange} />
+          {state.kind === 'record' ? <SharedSections record={state.record} onChanged={load} /> : null}
+        </SharedProvider>
+      )}
+      {state.kind === 'record' ? (
         <>
-          <View style={styles.head}>
-            <Text accessibilityRole="header" testID="shared-title" style={[styles.title, { color: color.text }]}>
-              {t('shared.title', { name: state.record.sharedName })}
-            </Text>
-            <Text style={[styles.pill, { color: color.textMuted, borderColor: color.border }]}>{t('shared.readonly')}</Text>
-          </View>
-          {/* What the owner follows decides the sections and their numbers, not what the viewer follows. */}
-          <SharedProvider following={state.record.following}>
-            <SharedSections record={state.record} />
-          </SharedProvider>
           <Button
             testID="shared-refresh"
             variant="secondary"

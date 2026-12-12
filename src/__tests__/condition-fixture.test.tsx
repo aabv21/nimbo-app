@@ -130,6 +130,7 @@ const PATHS: ReadonlyMap<string, readonly Href[]> = new Map<string, readonly Hre
   ['checkin', ['/checkin']],
   ['memory', ['/memory']],
   ['evidence', ['/evidence']],
+  ['care-log', ['/care-log']],
 ]);
 
 // The root layout guards every screen through the manifest; this walks the manifest, not a copy of the layout's list.

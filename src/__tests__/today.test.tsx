@@ -24,6 +24,8 @@ import { clearLocalDb } from '../test/localDbTest';
 jest.mock('expo-sqlite', () => require('../test/sqliteNode'));
 jest.mock('expo-crypto', () => ({ randomUUID: () => (require('node:crypto') as typeof import('node:crypto')).randomUUID() }));
 jest.mock('../auth/AuthProvider', () => require('../test/authMock'));
+// Today mounts the care log's card, whose repository imports the client; nothing here follows the care record.
+jest.mock('../lib/supabase', () => ({ supabase: {} }));
 // A screen is focused once, on mount; `mockFocus.again()` focuses it again, as coming back to it does.
 const mockFocus: { effects: Set<() => void>; again: () => void } = {
   effects: new Set(),

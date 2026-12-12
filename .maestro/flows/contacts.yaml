@@ -1,5 +1,6 @@
-# Trusted contacts with two accounts: the run's user invites and gets a code, signs out, a second account signs up,
-# follows brain health, accepts the code and reads the shared record; then the first user signs back in, sees that the
+# Trusted contacts with two accounts: the run's user follows the care record too, invites someone who may write and
+# gets a code, signs out; a second account signs up, follows brain health, accepts the code, reads the shared record and
+# writes a difficult moment in it; then the first user signs back in, finds the moment in their care log, sees that the
 # contact looked and removes the access. Ends signed in as the run's user, which privacy.yaml then deletes. Runs after
 # brain-health.yaml, so the shared record has a habit day to show.
 appId: com.aabv21.nimbo
@@ -11,9 +12,20 @@ appId: com.aabv21.nimbo
       id: "tab-profile"
     timeout: 60000
 
-# The owner invites: both names, the consent, then the code shown once.
+# The owner follows the care record as well: what a contact can do is asked only then.
 - tapOn:
     id: "tab-profile"
+- scrollUntilVisible:
+    element:
+      id: "follow-care_record"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "follow-care_record"
+- waitForAnimationToEnd
+
+# The owner invites: both names, a contact who may write, the consent, then the code shown once.
 - scrollUntilVisible:
     element:
       id: "profile-contacts"
@@ -46,6 +58,13 @@ appId: com.aabv21.nimbo
     id: "contacts-shared-name"
 - inputText: "Mama"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "contacts-role-writer"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "contacts-role-writer"
 - scrollUntilVisible:
     element:
       id: "contacts-consent"
@@ -205,6 +224,49 @@ appId: com.aabv21.nimbo
     direction: DOWN
     centerElement: true
 
+# The contact writes a difficult moment: the three required answers, then it shows in the record.
+- scrollUntilVisible:
+    element:
+      id: "shared-write"
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: "shared-write"
+- scrollUntilVisible:
+    element:
+      id: "moment-part-evening"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "moment-part-evening"
+- scrollUntilVisible:
+    element:
+      id: "moment-kind-restlessness"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "moment-kind-restlessness"
+- scrollUntilVisible:
+    element:
+      id: "moment-distress-2"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "moment-distress-2"
+- scrollUntilVisible:
+    element:
+      id: "moment-save"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "moment-save"
+- scrollUntilVisible:
+    element:
+      id: "shared-moment"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+
 # The contact signs out; the owner signs back in.
 - scrollUntilVisible:
     element:
@@ -246,6 +308,28 @@ appId: com.aabv21.nimbo
     visible:
       id: "tab-profile"
     timeout: 60000
+
+# The owner finds the moment in their care log, under the care record's cards on Today.
+- tapOn:
+    id: "today-view-care_record"
+- scrollUntilVisible:
+    element:
+      id: "today-carelog"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "today-carelog"
+- extendedWaitUntil:
+    visible:
+      id: "care-log-moment"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "care-log-back"
+    direction: UP
+- tapOn:
+    id: "care-log-back"
 
 # The owner sees that the contact looked, and removes the access.
 - tapOn:

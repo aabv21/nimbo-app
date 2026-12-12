@@ -44,7 +44,8 @@ export type RedFlagKey =
   | 'long_aura'
   | 'long_attack'
   | 'stroke'
-  | 'sudden_confusion';
+  | 'sudden_confusion'
+  | 'own_crisis';
 
 export interface RedFlag {
   readonly key: RedFlagKey;
@@ -148,6 +149,39 @@ export interface HabitSettings {
   readonly pastWeeks: number;
 }
 
+/** A sign for someone who accompanies another person: read on that person's shared record, never a core red flag. */
+export type RecordSignKey = 'sudden_change' | 'fall_head' | 'missing' | 'harm_risk';
+
+export interface RecordSign {
+  readonly key: RecordSignKey;
+  /** Message key of the line that says why this needs care now, in the third person. */
+  readonly whyKey: string;
+  readonly keywords: Readonly<Record<Locale, readonly string[]>>;
+  readonly allOf: readonly Readonly<Record<Locale, readonly string[]>>[];
+}
+
+/** The care log: difficult moments a trusted contact writes in a person's record, and what repeats in them. */
+export interface CareLogSettings {
+  readonly kinds: readonly CatalogItem[];
+  readonly before: readonly CatalogItem[];
+  readonly helped: readonly CatalogItem[];
+  readonly dayParts: readonly CatalogItem[];
+  readonly lengths: readonly CatalogItem[];
+  /** Answers that mean "nothing": chosen like any other, never a pattern line. */
+  readonly quietKeys: readonly string[];
+  readonly noteMax: number;
+  /** Days of moments shown and counted. */
+  readonly windowDays: number;
+  readonly patterns: {
+    /** Moments in the window before any pattern shows. */
+    readonly minMoments: number;
+    /** Times a key appears before it gets a line. */
+    readonly minCount: number;
+    readonly maxPerGroup: number;
+  };
+  readonly recordSigns: readonly RecordSign[];
+}
+
 /** Declared means on, absent means off. */
 export interface ConditionModules {
   readonly episodes?: EpisodeSettings;
@@ -158,6 +192,7 @@ export interface ConditionModules {
   readonly signals?: SignalSettings;
   readonly companion?: CompanionSettings;
   readonly habits?: HabitSettings;
+  readonly carelog?: CareLogSettings;
 }
 
 export type ModuleName = keyof ConditionModules;
