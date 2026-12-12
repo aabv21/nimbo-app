@@ -211,14 +211,16 @@ unread, and an older build's `{}`, no body or anything else counts on the UTC da
 
 The order: Auth confirms the session (`GET /auth/v1/user` with the caller's token), then one `export` unit is spent through
 `consume_quota` (five a day, `DAILY_LIMITS.export` in `supabase/functions/_shared/quota.ts`, on the phone's day by the same
-rule as the companion's units, [`database.md`](database.md#ai-quotas)), then the tables are read in parallel. A refused
-session spends no unit, and a refused unit reads no table.
+rule as the companion's units, [`database.md`](database.md#ai-quotas)), then the tables are read in parallel, then
+`shared_with_me()` is called. A refused session spends no unit, and a refused unit reads no table.
 
 Each table is read page by page (`limit=1000`, then the next `offset`, until a page comes back empty, so a hosted
 `max_rows` under 1000 still reads every row) with `user_id=eq.<the JWT's sub>`, and a row whose `user_id` is anyone
 else's is dropped even if a read returned it. Every read goes with the caller's token, so RLS applies, except
 `usage_counters`, which no client may read: that one goes with the service role, filtered by the same verified uid. The
-account comes from `GET /auth/v1/user` with the caller's token and must name the caller.
+account comes from `GET /auth/v1/user` with the caller's token and must name the caller. The records others share
+with the caller come from the `shared_with_me()` RPC with the caller's token, since the caller can select no row of
+another person's grant; the function keeps three fields of each row and reads nothing of those records.
 
 | Key | Content |
 | --- | --- |
@@ -226,10 +228,13 @@ account comes from `GET /auth/v1/user` with the caller's token and must name the
 | `exportedAt` | The server time, ISO 8601. |
 | `termsVersion`, `aiConsentVersion` | The profile's accepted versions, or null. |
 | `account` | `{ email, createdAt, lastSignInAt, providers }`; `providers` is Auth's `app_metadata.providers` (`email`, `google`, `apple`). |
-| `profile`, `entitlement` | The `profiles` row (`*`: the coarse area, what is followed with `following_chosen_at`, and the family answers included) and the `entitlements` row, or null. |
+| `profile`, `entitlement` | The `profiles` row (`*`: the coarse area, what is followed with `following_chosen_at`, the family answers and `shared_name` included) and the `entitlements` row, or null. |
 | `episodes`, `medications`, `doses`, `checkins`, `habitDays`, `agentNotes`, `signals`, `consentEvents` | Every row (`*`, archived medications included), ordered by `started_at,id`; `created_at,id`; `taken_at,id`; `local_date`; `local_date`; `created_at,id`; `computed_at,id`; `created_at,id`. `habitDays` is the `habit_days` table. |
 | `usageCounters` | Every `usage_counters` row still kept (30 days), ordered by `day,kind`. |
 | `pushDevices` | `push_tokens` read as `user_id,platform,updated_at` only, ordered by `updated_at,platform,token` (the token orders the pages, unique per user, but is never selected): never the token or `device_secret_hash`, which never leave the database. |
+| `trustedContacts` | Who the caller shares their record with: `care_contacts` read by the twelve columns the owner is granted (`id`, `user_id`, `owner_label`, `status`, `code_expires_at`, `invited_at`, `accepted_at`, `ended_at`, `last_viewed_at`, both consent versions and the owner's locale), ordered by `invited_at,id`, ended grants of the last 90 days included. Never `code_hash`, `member_id` or `member_locale`: a contact appears by the label the caller gave them, without their id or their language. |
+| `contactAccessLog` | The days each trusted contact read the record: every `care_access_log` row (`contact_id`, `viewed_on`, `user_id`), ordered by `viewed_on,contact_id`. |
+| `sharedWithMe` | The records others share with the caller, as `shared_with_me()` answers: `{ id, shared_name, since }` per active grant, the grant's id and the name its owner chose. Anything else in a row is dropped, and none of the owner's data is read. |
 
 `push_claims`, `push_claim_starts` and `push_tickets` are left out on purpose: transient security and delivery data,
 kept an hour or two days. `EXPORTED_TABLES` and `EXCLUDED_TABLES` in the handler list them; the unit test requires them
@@ -242,7 +247,8 @@ a user token (the gateway answers a malformed or expired one first) or when Auth
 `session_not_found`; `session_expired`; `bad_jwt`), logged `refused`, `413 { "error": "payload_too_large" }` for a body over
 256 bytes (declared or counted while streaming), `400 { "error": "invalid_body" }` for one that broke off while streaming,
 `429 { "error": "over_quota", "quota": "export", "limit": 5 }` for the day's sixth export, logged `over_quota`, and
-`500 { "error": "internal" }`, with no detail, when Auth, the quota call or any read fails: a partial file is never sent,
+`500 { "error": "internal" }`, with no detail, when Auth, the quota call, any read or `shared_with_me()` fails (an
+answer that is not a list included): a partial file is never sent,
 an export is never unmetered, and a unit already spent stays spent (a read that fails after it still costs the
 unit). The phone reads a `401` as "sign in again", as for a deletion, and signs out locally,
 and a `429` as "try again tomorrow". The log line is `{"outcome":"exported"}`, `{"outcome":"refused"}`,

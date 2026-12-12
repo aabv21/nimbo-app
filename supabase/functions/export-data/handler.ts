@@ -31,6 +31,8 @@ export const EXPORTED_TABLES = [
   'signals',
   'push_tokens',
   'consent_events',
+  'care_contacts',
+  'care_access_log',
 ] as const;
 /** Transient security and delivery data (an hour, or two days): not the user's records. */
 export const EXCLUDED_TABLES = ['push_claims', 'push_claim_starts', 'push_tickets'] as const;
@@ -57,10 +59,19 @@ export interface DataExport {
   consentEvents: Row[];
   /** Each registered phone without its push token or device secret hash, which are delivery credentials. */
   pushDevices: Row[];
+  /** Who the user shares their record with, by the label they gave; never the contact's id or the code. */
+  trustedContacts: Row[];
+  /** The days each trusted contact read the record. */
+  contactAccessLog: Row[];
+  /** The records others share with the user, by the name each owner chose to show; none of their data. */
+  sharedWithMe: Row[];
 }
 
 // The select string never names `token` or `device_secret_hash`, so neither leaves the database.
 const PUSH_DEVICE_COLUMNS = 'user_id,platform,updated_at';
+// The columns the owner is granted: neither the code's hash nor what is the contact's own (their id, their language).
+const CONTACT_COLUMNS =
+  'id,user_id,owner_label,status,code_expires_at,invited_at,accepted_at,ended_at,last_viewed_at,owner_consent_version,owner_locale,member_consent_version';
 
 /** Each table's columns and stable order; `usage_counters` is the one read with the service role. */
 const READS = new Map<Table, { select: string; order: string; service?: true }>([
@@ -77,6 +88,8 @@ const READS = new Map<Table, { select: string; order: string; service?: true }>(
   // `token` only orders (unique per user), so paging is stable; it is never selected.
   ['push_tokens', { select: PUSH_DEVICE_COLUMNS, order: 'updated_at,platform,token' }],
   ['consent_events', { select: '*', order: 'created_at,id' }],
+  ['care_contacts', { select: CONTACT_COLUMNS, order: 'invited_at,id' }],
+  ['care_access_log', { select: '*', order: 'viewed_on,contact_id' }],
 ]);
 
 type Context = { env: SupabaseEnv; fetchFn: typeof fetch; auth: string; userId: string };
@@ -103,6 +116,20 @@ async function readAll(context: Context, table: Table): Promise<Row[]> {
 }
 
 const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+/**
+ * The records shared with the caller, as `shared_with_me()` answers their own token: the grant's id, the name the
+ * owner chose and since when. The caller cannot select those rows, and nothing of the owner's record is read.
+ */
+async function readSharedWithMe(context: Context): Promise<Row[]> {
+  const rows = await restJson(context.fetchFn, `${context.env.supabaseUrl}/rest/v1/rpc/shared_with_me`, {
+    method: 'POST',
+    headers: { ...userHeaders(context.env, context.auth), 'content-type': 'application/json' },
+    body: '{}',
+  });
+  if (!Array.isArray(rows)) throw new UpstreamError('shared_with_me: not a list');
+  return (rows as unknown[]).filter(isRecord).map((row) => ({ id: row.id, shared_name: row.shared_name, since: row.since }));
+}
 
 /** The caller's auth record, as Auth answers it for their own token; `RefusedSession` when Auth refuses that session. */
 async function accountOf(context: Context): Promise<DataExport['account']> {
@@ -164,6 +191,7 @@ export async function handleExportData(request: Request, deps: ExportDataDeps): 
       return reply('over_quota', 429, { error: 'over_quota', quota: kind, limit });
     }
     const tables = await Promise.all(EXPORTED_TABLES.map(async (table) => [table, await readAll(context, table)] as const));
+    const sharedWithMe = await readSharedWithMe(context);
     const rows = new Map<Table, Row[]>(tables);
     const of = (table: Table): Row[] => rows.get(table) ?? [];
     const profile = of('profiles')[0] ?? null;
@@ -185,6 +213,9 @@ export async function handleExportData(request: Request, deps: ExportDataDeps): 
       usageCounters: of('usage_counters'),
       consentEvents: of('consent_events'),
       pushDevices: of('push_tokens'),
+      trustedContacts: of('care_contacts'),
+      contactAccessLog: of('care_access_log'),
+      sharedWithMe,
     };
     return reply('exported', 200, exported, {}, NO_STORE);
   } catch (error) {

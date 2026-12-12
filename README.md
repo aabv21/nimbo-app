@@ -1,6 +1,6 @@
 # Nimbo
 
-**Demo** · status: v1.0.0 release candidate for closed testing (the tracking core, an AI companion that answers from your own records, insights, signals with push notifications, versioned consent, data export and account deletion, eight audits, and a second condition, brain health, that you can follow instead of migraine or beside it). The live accounts, deployments and builds are the owner's session: [`docs/owner-session.md`](docs/owner-session.md).
+**Demo** · status: v1.0.0 release candidate for closed testing (the tracking core, an AI companion that answers from your own records, insights, signals with push notifications, versioned consent, data export and account deletion, eight audits, a second condition, brain health, that you can follow instead of migraine or beside it, and trusted contacts, who can see a summary of your record while you let them). The live accounts, deployments and builds are the owner's session: [`docs/owner-session.md`](docs/owner-session.md).
 
 A health diary for iPhone and Android, in English, Spanish or Portuguese, for two conditions you follow one at a time or together: migraine (log attacks, spot your patterns and get calm guidance) and brain health (log the day's habits and see your week). Built with Expo and Supabase as a portfolio demo.
 
@@ -22,9 +22,10 @@ Nimbo is not a medical device. It does not diagnose, prescribe or replace a clin
 - Dictation: hold the mic in the Companion tab, or "Tell me" in crisis mode, with short replies you can have read aloud.
 - An hourly server check that computes the same signals and sends at most one neutral notification a run, inside your notification hours and under your daily cap (0 to 2); the details show on the lock screen only if you turn them on. Push needs the owner's EAS and Firebase setup before it reaches a phone, and the weather uses Open-Meteo's free API until the commercial plan (or another provider) before the store launch.
 - Your data: Export my data gives a JSON file of everything the server keeps about you, through the share sheet; Delete my account removes the account and every record on the server and on the phone, and finishes even if the app is closed halfway.
+- Trusted contacts: let someone you choose see your record, read-only. You give them a one-time code in person or by phone; they see a summary (your attacks by day, length and intensity, your medications by name with how many days this month you took each, sleep and stress, this week's habit days) of what you follow, and never your notes, the dose you wrote, your triggers, alcohol or tobacco, the conversation with the AI, your area, your time zone or your email. You see when they last looked and remove their access at any moment; their phone keeps nothing of your record.
 - Premium access the owner can grant; no feature is gated yet.
 - Four tabs (Today, Companion, History, Profile) with a Liquid Glass tab bar, of which you see those of what you follow (brain health alone: Today and Profile); English, Spanish and Portuguese; three appearances (Day, Dark, Dim) plus Automatic.
-- A local Supabase stack with row-level security on every table and RPC-only health writes, tested with pgTAP and integration suites, and Maestro flows for onboarding, crisis mode, a red flag, a companion draft, brain health and the export and deletion.
+- A local Supabase stack with row-level security on every table and RPC-only health writes, tested with pgTAP and integration suites, and Maestro flows for onboarding, crisis mode, a red flag, a companion draft, brain health, trusted contacts with two accounts, and the export and deletion.
 - Eight audits before release (security, API, agent guardrails with an AI red team, database, accessibility, motion, React Native performance, over-engineering), each with its findings and fixes: [`docs/audits/`](docs/audits/README.md).
 
 ## Privacy
@@ -68,7 +69,7 @@ pnpm start
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md): where it runs, the gate flow, the conditions and their modules (and how to add one), consent, offline logging and sync, crisis mode, red flags, the overuse guard, the habits and the evidence page, reminders, premium, privacy and data rights, security and the design decisions, with diagrams.
+- [`docs/architecture.md`](docs/architecture.md): where it runs, the gate flow, the conditions and their modules (and how to add one), consent, offline logging and sync, crisis mode, red flags, the overuse guard, the habits and the evidence page, reminders, premium, trusted contacts, privacy and data rights, security and the design decisions, with diagrams.
 - [`docs/ai.md`](docs/ai.md): the companion's models, prompts, guards and costs. [`docs/red-team.md`](docs/red-team.md): the attacks the guards cover. [`docs/api.md`](docs/api.md): each Edge Function's request and statuses.
 - [`docs/app.md`](docs/app.md): the modules under `src/`. [`docs/database.md`](docs/database.md): the schema. [`docs/local-stack.md`](docs/local-stack.md): the local stack.
 - [`docs/testing.md`](docs/testing.md): the test suites. [`docs/native-config.md`](docs/native-config.md): native config. [`docs/owner-runbook.md`](docs/owner-runbook.md): the owner's steps. [`docs/owner-session.md`](docs/owner-session.md): the live session for v1.0.0. [`docs/audits/`](docs/audits/README.md): the audits.

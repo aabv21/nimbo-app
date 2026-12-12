@@ -11,9 +11,9 @@ export type { QuotaKind };
 export { isRecord };
 /**
  * The kinds the companion's 429 can name: the screening unit never refuses a request, it only leaves the screen to
- * the keywords, and `export` belongs to `export-data`.
+ * the keywords, `export` belongs to `export-data`, and `invite_code` is counted in the database, away from this function.
  */
-export type ClientQuotaKind = Exclude<QuotaKind, 'screen' | 'export'>;
+export type ClientQuotaKind = Exclude<QuotaKind, 'screen' | 'export' | 'invite_code'>;
 
 export const MODES = ['chat', 'crisis', 'debrief'] as const;
 export type Mode = (typeof MODES)[number];

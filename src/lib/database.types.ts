@@ -37,6 +37,40 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"care_access_log": {
+                  Row: {
+                    "contact_id": string,"user_id": string,"viewed_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "contact_id": string,"user_id": string,"viewed_on": string
+                  }
+                  Update: {
+                    "contact_id"?: string,"user_id"?: string,"viewed_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "care_access_log_contact_id_fkey"
+      columns: ["contact_id"]
+isOneToOne: false
+      referencedRelation: "care_contacts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"care_contacts": {
+                  Row: {
+                    "accepted_at": string | null,"code_expires_at": string,"code_hash": string | null,"ended_at": string | null,"id": string,"invited_at": string,"last_viewed_at": string | null,"member_consent_version": string | null,"member_id": string | null,"member_locale": Database["public"]['Enums']["app_language"] | null,"owner_consent_version": string,"owner_label": string,"owner_locale": Database["public"]['Enums']["app_language"],"status": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"code_expires_at": string,"code_hash"?: string | null,"ended_at"?: string | null,"id"?: string,"invited_at"?: string,"last_viewed_at"?: string | null,"member_consent_version"?: string | null,"member_id"?: string | null,"member_locale"?: Database["public"]['Enums']["app_language"] | null,"owner_consent_version": string,"owner_label": string,"owner_locale": Database["public"]['Enums']["app_language"],"status"?: string,"user_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"code_expires_at"?: string,"code_hash"?: string | null,"ended_at"?: string | null,"id"?: string,"invited_at"?: string,"last_viewed_at"?: string | null,"member_consent_version"?: string | null,"member_id"?: string | null,"member_locale"?: Database["public"]['Enums']["app_language"] | null,"owner_consent_version"?: string,"owner_label"?: string,"owner_locale"?: Database["public"]['Enums']["app_language"],"status"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"checkins": {
                   Row: {
                     "alcohol": boolean,"created_at": string,"extra_caffeine": boolean,"local_date": string,"low_water": boolean,"period_started": boolean,"screen_heavy": boolean,"skipped_meal": boolean,"sleep_band": Database["public"]['Enums']["sleep_band"] | null,"sleep_quality": Database["public"]['Enums']["sleep_quality"] | null,"stress": Database["public"]['Enums']["stress_level"] | null,"updated_at": string,"user_id": string
@@ -169,14 +203,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "adult_confirmed_at": string | null,"ai_consent_answered_at": string | null,"ai_consent_at": string | null,"ai_consent_version": string | null,"ai_enabled": boolean,"boundary_accepted_at": string | null,"coarse_lat": number | null,"coarse_lon": number | null,"created_at": string,"family_history": NonNullable<Json>,"following": (string)[],"following_chosen_at": string | null,"known_triggers": (string)[],"language": Database["public"]['Enums']["app_language"] | null,"lock_screen_detail": boolean,"notify_daily_cap": number,"notify_end": string,"notify_start": string,"onboarding_completed_at": string | null,"priority": string | null,"reduce_motion": boolean,"terms_version": string | null,"theme": Database["public"]['Enums']["app_theme"],"timezone": string | null,"track_period": boolean,"updated_at": string,"user_id": string
+                    "adult_confirmed_at": string | null,"ai_consent_answered_at": string | null,"ai_consent_at": string | null,"ai_consent_version": string | null,"ai_enabled": boolean,"boundary_accepted_at": string | null,"coarse_lat": number | null,"coarse_lon": number | null,"created_at": string,"family_history": NonNullable<Json>,"following": (string)[],"following_chosen_at": string | null,"known_triggers": (string)[],"language": Database["public"]['Enums']["app_language"] | null,"lock_screen_detail": boolean,"notify_daily_cap": number,"notify_end": string,"notify_start": string,"onboarding_completed_at": string | null,"priority": string | null,"reduce_motion": boolean,"shared_name": string | null,"terms_version": string | null,"theme": Database["public"]['Enums']["app_theme"],"timezone": string | null,"track_period": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "adult_confirmed_at"?: string | null,"ai_consent_answered_at"?: string | null,"ai_consent_at"?: string | null,"ai_consent_version"?: string | null,"ai_enabled"?: boolean,"boundary_accepted_at"?: string | null,"coarse_lat"?: number | null,"coarse_lon"?: number | null,"created_at"?: string,"family_history"?: NonNullable<Json>,"following"?: (string)[],"following_chosen_at"?: string | null,"known_triggers"?: (string)[],"language"?: Database["public"]['Enums']["app_language"] | null,"lock_screen_detail"?: boolean,"notify_daily_cap"?: number,"notify_end"?: string,"notify_start"?: string,"onboarding_completed_at"?: string | null,"priority"?: string | null,"reduce_motion"?: boolean,"terms_version"?: string | null,"theme"?: Database["public"]['Enums']["app_theme"],"timezone"?: string | null,"track_period"?: boolean,"updated_at"?: string,"user_id": string
+                    "adult_confirmed_at"?: string | null,"ai_consent_answered_at"?: string | null,"ai_consent_at"?: string | null,"ai_consent_version"?: string | null,"ai_enabled"?: boolean,"boundary_accepted_at"?: string | null,"coarse_lat"?: number | null,"coarse_lon"?: number | null,"created_at"?: string,"family_history"?: NonNullable<Json>,"following"?: (string)[],"following_chosen_at"?: string | null,"known_triggers"?: (string)[],"language"?: Database["public"]['Enums']["app_language"] | null,"lock_screen_detail"?: boolean,"notify_daily_cap"?: number,"notify_end"?: string,"notify_start"?: string,"onboarding_completed_at"?: string | null,"priority"?: string | null,"reduce_motion"?: boolean,"shared_name"?: string | null,"terms_version"?: string | null,"theme"?: Database["public"]['Enums']["app_theme"],"timezone"?: string | null,"track_period"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "adult_confirmed_at"?: string | null,"ai_consent_answered_at"?: string | null,"ai_consent_at"?: string | null,"ai_consent_version"?: string | null,"ai_enabled"?: boolean,"boundary_accepted_at"?: string | null,"coarse_lat"?: number | null,"coarse_lon"?: number | null,"created_at"?: string,"family_history"?: NonNullable<Json>,"following"?: (string)[],"following_chosen_at"?: string | null,"known_triggers"?: (string)[],"language"?: Database["public"]['Enums']["app_language"] | null,"lock_screen_detail"?: boolean,"notify_daily_cap"?: number,"notify_end"?: string,"notify_start"?: string,"onboarding_completed_at"?: string | null,"priority"?: string | null,"reduce_motion"?: boolean,"terms_version"?: string | null,"theme"?: Database["public"]['Enums']["app_theme"],"timezone"?: string | null,"track_period"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "adult_confirmed_at"?: string | null,"ai_consent_answered_at"?: string | null,"ai_consent_at"?: string | null,"ai_consent_version"?: string | null,"ai_enabled"?: boolean,"boundary_accepted_at"?: string | null,"coarse_lat"?: number | null,"coarse_lon"?: number | null,"created_at"?: string,"family_history"?: NonNullable<Json>,"following"?: (string)[],"following_chosen_at"?: string | null,"known_triggers"?: (string)[],"language"?: Database["public"]['Enums']["app_language"] | null,"lock_screen_detail"?: boolean,"notify_daily_cap"?: number,"notify_end"?: string,"notify_start"?: string,"onboarding_completed_at"?: string | null,"priority"?: string | null,"reduce_motion"?: boolean,"shared_name"?: string | null,"terms_version"?: string | null,"theme"?: Database["public"]['Enums']["app_theme"],"timezone"?: string | null,"track_period"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -285,7 +319,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "accept_terms":
+            "accept_invite":
+{ Args: { "p_code": string,"p_locale": Database["public"]['Enums']["app_language"],"p_version": string }; Returns: string
+                           },
+"accept_terms":
 { Args: { "p_adult": boolean,"p_boundary": boolean,"p_health": boolean,"p_locale": Database["public"]['Enums']["app_language"],"p_version": string }; Returns: undefined
                            },
 "catalog_keys":
@@ -311,6 +348,9 @@ isOneToOne: false
 "delete_episode":
 { Args: { "p_id": string }; Returns: undefined
                            },
+"end_contact":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
 "end_episode":
 { Args: { "p_ended_at": string,"p_id": string }; Returns: undefined
                            },
@@ -322,6 +362,9 @@ isOneToOne: false
                            },
 "has_premium":
 { Args: { "p_user": string }; Returns: boolean
+                           },
+"invite_contact":
+{ Args: { "p_label": string,"p_locale": Database["public"]['Enums']["app_language"],"p_shared_name": string,"p_version": string }; Returns: Json
                            },
 "is_catalog_subset":
 { Args: { "p_catalog": string,"p_values": (string)[] }; Returns: boolean
@@ -386,6 +429,14 @@ isOneToOne: false
 "set_dose_helped":
 { Args: { "p_helped"?: boolean,"p_id": string }; Returns: undefined
                            },
+"shared_record":
+{ Args: { "p_id": string }; Returns: Json
+                           },
+"shared_with_me":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "id": string,"shared_name": string,"since": string
+            }[]
+                           },
 "start_push_claim":
 { Args: { "p_code_hash": string,"p_nonce_hash": string,"p_token": string,"p_user_id": string }; Returns: boolean
                            },
@@ -394,7 +445,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "app_language": "en"|"es"|"pt","app_theme": "system"|"day"|"dark"|"dim","episode_source": "manual"|"voice"|"chat","medication_class": "simple_analgesic"|"triptan"|"ergot"|"opioid"|"combination_analgesic"|"gepant"|"other","medication_form": "oral"|"injection"|"nasal"|"other","medication_kind": "preventive"|"acute","medication_schedule": "daily"|"monthly"|"quarterly","quota_kind": "companion"|"dictation"|"screen"|"export","sleep_band": "lt5"|"5_6"|"6_7"|"7_8"|"gt8","sleep_quality": "bad"|"ok"|"good","stress_level": "low"|"mid"|"high"
+            "app_language": "en"|"es"|"pt","app_theme": "system"|"day"|"dark"|"dim","episode_source": "manual"|"voice"|"chat","medication_class": "simple_analgesic"|"triptan"|"ergot"|"opioid"|"combination_analgesic"|"gepant"|"other","medication_form": "oral"|"injection"|"nasal"|"other","medication_kind": "preventive"|"acute","medication_schedule": "daily"|"monthly"|"quarterly","quota_kind": "companion"|"dictation"|"screen"|"export"|"invite_code","sleep_band": "lt5"|"5_6"|"6_7"|"7_8"|"gt8","sleep_quality": "bad"|"ok"|"good","stress_level": "low"|"mid"|"high"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -514,7 +565,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "app_language": ["en", "es", "pt"],"app_theme": ["system", "day", "dark", "dim"],"episode_source": ["manual", "voice", "chat"],"medication_class": ["simple_analgesic", "triptan", "ergot", "opioid", "combination_analgesic", "gepant", "other"],"medication_form": ["oral", "injection", "nasal", "other"],"medication_kind": ["preventive", "acute"],"medication_schedule": ["daily", "monthly", "quarterly"],"quota_kind": ["companion", "dictation", "screen", "export"],"sleep_band": ["lt5", "5_6", "6_7", "7_8", "gt8"],"sleep_quality": ["bad", "ok", "good"],"stress_level": ["low", "mid", "high"]
+            "app_language": ["en", "es", "pt"],"app_theme": ["system", "day", "dark", "dim"],"episode_source": ["manual", "voice", "chat"],"medication_class": ["simple_analgesic", "triptan", "ergot", "opioid", "combination_analgesic", "gepant", "other"],"medication_form": ["oral", "injection", "nasal", "other"],"medication_kind": ["preventive", "acute"],"medication_schedule": ["daily", "monthly", "quarterly"],"quota_kind": ["companion", "dictation", "screen", "export", "invite_code"],"sleep_band": ["lt5", "5_6", "6_7", "7_8", "gt8"],"sleep_quality": ["bad", "ok", "good"],"stress_level": ["low", "mid", "high"]
           }
         }
 } as const

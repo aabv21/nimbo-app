@@ -449,27 +449,27 @@ rect.c-bg-rect { fill: var(--bg); }
         <path data-edge-from="app" data-edge-to="profiles" data-edge-label="update 15 columns" data-edge-key="2" data-edge-id="app-profiles" data-composition-points="500,184;500,140" d="M 500 184 L 500 140" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="app" data-edge-to="profileRpcs" data-edge-key="3" data-edge-id="app-profileRpcs" data-composition-points="560,200;600,200;600,117;640,117" d="M 560 200 L 592 200 Q 600 200 600 192 L 600 125 Q 600 117 608 117 L 640 117" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="profileRpcs" data-edge-to="profiles" data-edge-label="server time" data-edge-key="4" data-edge-id="profileRpcs-profiles" data-composition-points="640,103;560,103" d="M 640 103 L 560 103" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="app" data-edge-to="premium" data-edge-key="5" data-edge-id="app-premium" data-composition-points="560,214;640,214" d="M 560 214 L 640 214" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="premium" data-edge-to="entitlements" data-edge-label="reads" data-edge-key="6" data-edge-id="premium-entitlements" data-composition-points="760,214;840,214" d="M 760 214 L 840 214" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="app" data-edge-to="trackingRpcs" data-edge-label="outbox" data-edge-key="7" data-edge-id="app-trackingRpcs" data-composition-points="440,214;360,214" d="M 440 214 L 360 214" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="trackingRpcs" data-edge-to="checkins" data-edge-key="8" data-edge-id="rpcs-checkins" data-composition-points="240,214;210,214" d="M 240 214 L 210 214" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="trackingRpcs" data-edge-to="episodes" data-edge-key="9" data-edge-id="rpcs-episodes" data-composition-points="286,244;286,266;100,266;100,288" d="M 286 244 L 286 258 Q 286 266 278 266 L 108 266 Q 100 266 100 274 L 100 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="trackingRpcs" data-edge-to="doses" data-edge-key="10" data-edge-id="rpcs-doses" data-composition-points="300,244;300,288" d="M 300 244 L 300 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="trackingRpcs" data-edge-to="medications" data-edge-key="11" data-edge-id="rpcs-medications" data-composition-points="314,244;314,266;500,266;500,288" d="M 314 244 L 314 258 Q 314 266 322 266 L 492 266 Q 500 266 500 274 L 500 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="doses" data-edge-to="episodes" data-edge-label="set null" data-edge-key="12" data-edge-id="doses-episodes" data-composition-points="240,318;160,318" d="M 240 318 L 160 318" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
-        <path data-edge-from="doses" data-edge-to="medications" data-edge-label="references" data-edge-key="13" data-edge-id="doses-medications" data-composition-points="360,318;440,318" d="M 360 318 L 440 318" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="app" data-edge-to="noteRpcs" data-edge-key="14" data-edge-id="app-noteRpcs" data-composition-points="560,228;584,228;584,264;720,264;720,288" d="M 560 228 L 576 228 Q 584 228 584 236 L 584 256 Q 584 264 592 264 L 712 264 Q 720 264 720 272 L 720 288" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="noteRpcs" data-edge-to="agentNotes" data-edge-key="15" data-edge-id="noteRpcs-agentNotes" data-composition-points="800,318;840,318" d="M 800 318 L 840 318" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="companion" data-edge-to="consumeQuota" data-edge-label="per message" data-edge-key="16" data-edge-id="companion-consumeQuota" data-composition-points="560,422;640,422" d="M 560 422 L 640 422" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="consumeQuota" data-edge-to="usage" data-edge-key="17" data-edge-id="consumeQuota-usage" data-composition-points="760,415;840,415" d="M 760 415 L 840 415" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="cron" data-edge-to="monitorFn" data-edge-label="Vault secret" data-edge-key="18" data-edge-id="cron-monitor" data-composition-points="160,415;240,415" d="M 160 415 L 240 415" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="monitorFn" data-edge-to="weather" data-edge-label="by cell" data-edge-key="19" data-edge-id="monitor-weather" data-composition-points="240,429;200,429;200,526;160,526" d="M 240 429 L 208 429 Q 200 429 200 437 L 200 518 Q 200 526 192 526 L 160 526" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="monitorFn" data-edge-to="recordInputs" data-edge-label="90 days" data-edge-key="20" data-edge-id="monitor-records" data-composition-points="300,452;300,496" d="M 300 452 L 300 496" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="monitorFn" data-edge-to="monitorRpcs" data-edge-key="21" data-edge-id="monitor-rpcs" data-composition-points="360,422;400,422;400,526;440,526" d="M 360 422 L 392 422 Q 400 422 400 430 L 400 518 Q 400 526 408 526 L 440 526" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="monitorRpcs" data-edge-to="signals" data-edge-label="upsert, claim" data-edge-key="22" data-edge-id="rpcs-signals" data-composition-points="560,526;640,526" d="M 560 526 L 640 526" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="monitorRpcs" data-edge-to="tickets" data-edge-label="receipts" data-edge-key="23" data-edge-id="rpcs-tickets" data-composition-points="500,556;500,580;1125,580;1125,556" d="M 500 556 L 500 572 Q 500 580 508 580 L 1117 580 Q 1125 580 1125 572 L 1125 556" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="prune" data-edge-to="tickets" data-edge-label="2 days" data-edge-key="24" data-edge-id="prune-tickets" data-composition-points="1125,452;1125,496" d="M 1125 452 L 1125 496" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="tokenRpcs" data-edge-to="tokens" data-edge-key="25" data-edge-id="tokenRpcs-tokens" data-composition-points="1125,244;1125,288" d="M 1125 244 L 1125 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="app" data-edge-to="entitlements" data-edge-key="5" data-edge-id="app-entitlements" data-composition-points="560,214;640,214" d="M 560 214 L 640 214" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="app" data-edge-to="trackingRpcs" data-edge-label="outbox" data-edge-key="6" data-edge-id="app-trackingRpcs" data-composition-points="440,214;360,214" d="M 440 214 L 360 214" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="trackingRpcs" data-edge-to="checkins" data-edge-key="7" data-edge-id="rpcs-checkins" data-composition-points="240,214;210,214" d="M 240 214 L 210 214" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="trackingRpcs" data-edge-to="episodes" data-edge-key="8" data-edge-id="rpcs-episodes" data-composition-points="286,244;286,266;100,266;100,288" d="M 286 244 L 286 258 Q 286 266 278 266 L 108 266 Q 100 266 100 274 L 100 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="trackingRpcs" data-edge-to="doses" data-edge-key="9" data-edge-id="rpcs-doses" data-composition-points="300,244;300,288" d="M 300 244 L 300 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="trackingRpcs" data-edge-to="medications" data-edge-key="10" data-edge-id="rpcs-medications" data-composition-points="314,244;314,266;500,266;500,288" d="M 314 244 L 314 258 Q 314 266 322 266 L 492 266 Q 500 266 500 274 L 500 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="doses" data-edge-to="episodes" data-edge-label="set null" data-edge-key="11" data-edge-id="doses-episodes" data-composition-points="240,318;160,318" d="M 240 318 L 160 318" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="doses" data-edge-to="medications" data-edge-label="references" data-edge-key="12" data-edge-id="doses-medications" data-composition-points="360,318;440,318" d="M 360 318 L 440 318" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="app" data-edge-to="agentNotes" data-edge-key="13" data-edge-id="app-agentNotes" data-composition-points="560,228;584,228;584,264;700,264;700,288" d="M 560 228 L 576 228 Q 584 228 584 236 L 584 256 Q 584 264 592 264 L 692 264 Q 700 264 700 272 L 700 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="companion" data-edge-to="consumeQuota" data-edge-label="per message" data-edge-key="14" data-edge-id="companion-consumeQuota" data-composition-points="560,422;640,422" d="M 560 422 L 640 422" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="consumeQuota" data-edge-to="usage" data-edge-key="15" data-edge-id="consumeQuota-usage" data-composition-points="760,415;840,415" d="M 760 415 L 840 415" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="cron" data-edge-to="monitorFn" data-edge-label="Vault secret" data-edge-key="16" data-edge-id="cron-monitor" data-composition-points="160,415;240,415" d="M 160 415 L 240 415" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="monitorFn" data-edge-to="weather" data-edge-label="by cell" data-edge-key="17" data-edge-id="monitor-weather" data-composition-points="240,429;200,429;200,526;160,526" d="M 240 429 L 208 429 Q 200 429 200 437 L 200 518 Q 200 526 192 526 L 160 526" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="monitorFn" data-edge-to="recordInputs" data-edge-label="90 days" data-edge-key="18" data-edge-id="monitor-records" data-composition-points="300,452;300,496" d="M 300 452 L 300 496" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="monitorFn" data-edge-to="monitorRpcs" data-edge-key="19" data-edge-id="monitor-rpcs" data-composition-points="360,422;400,422;400,526;440,526" d="M 360 422 L 392 422 Q 400 422 400 430 L 400 518 Q 400 526 408 526 L 440 526" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="monitorRpcs" data-edge-to="signals" data-edge-label="upsert, claim" data-edge-key="20" data-edge-id="rpcs-signals" data-composition-points="560,526;640,526" d="M 560 526 L 640 526" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="monitorRpcs" data-edge-to="tickets" data-edge-label="receipts" data-edge-key="21" data-edge-id="rpcs-tickets" data-composition-points="500,556;500,580;1125,580;1125,556" d="M 500 556 L 500 572 Q 500 580 508 580 L 1117 580 Q 1125 580 1125 572 L 1125 556" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="prune" data-edge-to="tickets" data-edge-label="2 days" data-edge-key="22" data-edge-id="prune-tickets" data-composition-points="1125,452;1125,496" d="M 1125 452 L 1125 496" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="tokenRpcs" data-edge-to="tokens" data-edge-key="23" data-edge-id="tokenRpcs-tokens" data-composition-points="1125,244;1125,288" d="M 1125 244 L 1125 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="contactRpcs" data-edge-to="careContacts" data-edge-label="grants, looks" data-edge-key="24" data-edge-id="contactRpcs-careContacts" data-composition-points="900,244;900,288" d="M 900 244 L 900 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="contactRpcs" data-edge-to="consentEvents" data-edge-label="appends" data-edge-key="25" data-edge-id="contactRpcs-events" data-composition-points="900,184;900,140" d="M 900 184 L 900 140" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="profileRpcs" data-edge-to="consentEvents" data-edge-label="appends" data-edge-key="26" data-edge-id="consentRpcs-events" data-composition-points="760,110;840,110" d="M 760 110 L 840 110" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="consentEvents" data-edge-to="consentTexts" data-edge-label="known version" data-edge-key="27" data-edge-id="events-texts" data-composition-points="960,110;1040,110" d="M 960 110 L 1040 110" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="prune" data-edge-to="usage" data-edge-label="30 days" data-edge-key="28" data-edge-id="prune-usage" data-composition-points="1040,422;960,422" d="M 1040 422 L 960 422" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
@@ -525,17 +525,17 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="700" y="124" class="t-muted" font-size="8.8" text-anchor="middle">+ complete_onboarding</text>
         </g>
 
-        <g id="node-entitlements" data-node-id="entitlements" data-node-label="public.entitlements" tabindex="0" role="button" aria-label="Focus public.entitlements, grant and purchase, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="grant and purchase" data-node-tag="RLS" data-node-context="Architecture component">
-          <title>public.entitlements · grant and purchase · Architecture component · RLS</title>
-          <rect x="840" y="184" width="120" height="60" rx="6" class="c-mask"/>
-          <rect x="840" y="184" width="120" height="60" rx="6" class="c-database" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(846 190) scale(0.6875)">
+        <g id="node-entitlements" data-node-id="entitlements" data-node-label="public.entitlements" tabindex="0" role="button" aria-label="Focus public.entitlements, read by has_premium(), Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="read by has_premium()" data-node-tag="RLS" data-node-context="Architecture component">
+          <title>public.entitlements · read by has_premium() · Architecture component · RLS</title>
+          <rect x="640" y="184" width="120" height="60" rx="6" class="c-mask"/>
+          <rect x="640" y="184" width="120" height="60" rx="6" class="c-database" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(646 190) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" x="900" y="212" class="t-primary" font-size="9.8" font-weight="600" text-anchor="middle">public.entitlements</text>
-        <text x="900" y="228" class="t-muted" font-size="9" text-anchor="middle">grant and purchase</text>
-        <text x="900" y="236" class="t-database" font-size="7" text-anchor="middle">RLS</text>
+          <text data-node-label="" x="700" y="212" class="t-primary" font-size="9.8" font-weight="600" text-anchor="middle">public.entitlements</text>
+        <text x="700" y="228" class="t-muted" font-size="8.8" text-anchor="middle">read by has_premium()</text>
+        <text x="700" y="236" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
         <g id="node-checkins" data-node-id="checkins" data-node-label="public.checkins" tabindex="0" role="button" aria-label="Focus public.checkins, + habit_days, per local date, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="+ habit_days, per local date" data-node-tag="RLS" data-node-context="Architecture component">
@@ -577,18 +577,6 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="500" y="228" class="t-muted" font-size="9" text-anchor="middle">role authenticated</text>
         </g>
 
-        <g id="node-premium" data-node-id="premium" data-node-label="has_premium()" tabindex="0" role="button" aria-label="Focus has_premium(), own row only, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="own row only" data-node-context="Architecture component">
-          <title>has_premium() · own row only · Architecture component</title>
-          <rect x="640" y="184" width="120" height="60" rx="6" class="c-mask"/>
-          <rect x="640" y="184" width="120" height="60" rx="6" class="c-security" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(646 190) scale(0.6875)">
-            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
-            <path d="m5.8 8 1.5 1.5 3-3"/>
-          </g>
-          <text data-node-label="" x="700" y="212" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">has_premium()</text>
-        <text x="700" y="228" class="t-muted" font-size="9" text-anchor="middle">own row only</text>
-        </g>
-
         <g id="node-episodes" data-node-id="episodes" data-node-label="public.episodes" tabindex="0" role="button" aria-label="Focus public.episodes, attacks, debrief, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="attacks, debrief" data-node-tag="RLS" data-node-context="Architecture component">
           <title>public.episodes · attacks, debrief · Architecture component · RLS</title>
           <rect x="40" y="288" width="120" height="60" rx="6" class="c-mask"/>
@@ -628,29 +616,17 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="500" y="340" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
-        <g id="node-noteRpcs" data-node-id="noteRpcs" data-node-label="Note RPCs" tabindex="0" role="button" aria-label="Focus Note RPCs, save_ / delete_agent_note, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="save_ / delete_agent_note" data-node-context="Architecture component">
-          <title>Note RPCs · save_ / delete_agent_note · Architecture component</title>
-          <rect x="640" y="288" width="160" height="60" rx="6" class="c-mask"/>
-          <rect x="640" y="288" width="160" height="60" rx="6" class="c-security" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(646 294) scale(0.6875)">
-            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
-            <path d="m5.8 8 1.5 1.5 3-3"/>
-          </g>
-          <text data-node-label="" x="720" y="316" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Note RPCs</text>
-        <text x="720" y="332" class="t-muted" font-size="9" text-anchor="middle">save_ / delete_agent_note</text>
-        </g>
-
-        <g id="node-agentNotes" data-node-id="agentNotes" data-node-label="public.agent_notes" tabindex="0" role="button" aria-label="Focus public.agent_notes, 20 per user, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="20 per user" data-node-tag="RLS" data-node-context="Architecture component">
-          <title>public.agent_notes · 20 per user · Architecture component · RLS</title>
-          <rect x="840" y="288" width="120" height="60" rx="6" class="c-mask"/>
-          <rect x="840" y="288" width="120" height="60" rx="6" class="c-database" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(846 294) scale(0.6875)">
+        <g id="node-agentNotes" data-node-id="agentNotes" data-node-label="public.agent_notes" tabindex="0" role="button" aria-label="Focus public.agent_notes, note RPCs, 20 per user, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="note RPCs, 20 per user" data-node-tag="RLS" data-node-context="Architecture component">
+          <title>public.agent_notes · note RPCs, 20 per user · Architecture component · RLS</title>
+          <rect x="640" y="288" width="120" height="60" rx="6" class="c-mask"/>
+          <rect x="640" y="288" width="120" height="60" rx="6" class="c-database" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(646 294) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" x="900" y="316" class="t-primary" font-size="10.3" font-weight="600" text-anchor="middle">public.agent_notes</text>
-        <text x="900" y="332" class="t-muted" font-size="9" text-anchor="middle">20 per user</text>
-        <text x="900" y="340" class="t-database" font-size="7" text-anchor="middle">RLS</text>
+          <text data-node-label="" x="700" y="316" class="t-primary" font-size="10.3" font-weight="600" text-anchor="middle">public.agent_notes</text>
+        <text x="700" y="332" class="t-muted" font-size="8.4" text-anchor="middle">note RPCs, 20 per user</text>
+        <text x="700" y="340" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
         <g id="node-companion" data-node-id="companion" data-node-label="companion" tabindex="0" role="button" aria-label="Focus companion, Edge Function, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Edge Function" data-node-context="Architecture component">
@@ -807,6 +783,31 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="1125" y="332" class="t-muted" font-size="8.4" text-anchor="middle">+ push_claims, push_claim_starts</text>
         </g>
 
+        <g id="node-contactRpcs" data-node-id="contactRpcs" data-node-label="Contact RPCs" tabindex="0" role="button" aria-label="Focus Contact RPCs, 5, shared_record too, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="5, shared_record too" data-node-context="Architecture component">
+          <title>Contact RPCs · 5, shared_record too · Architecture component</title>
+          <rect x="840" y="184" width="120" height="60" rx="6" class="c-mask"/>
+          <rect x="840" y="184" width="120" height="60" rx="6" class="c-security" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(846 190) scale(0.6875)">
+            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
+            <path d="m5.8 8 1.5 1.5 3-3"/>
+          </g>
+          <text data-node-label="" x="900" y="212" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Contact RPCs</text>
+        <text x="900" y="228" class="t-muted" font-size="9" text-anchor="middle">5, shared_record too</text>
+        </g>
+
+        <g id="node-careContacts" data-node-id="careContacts" data-node-label="care_contacts" tabindex="0" role="button" aria-label="Focus care_contacts, + care_access_log, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="+ care_access_log" data-node-tag="RLS" data-node-context="Architecture component">
+          <title>care_contacts · + care_access_log · Architecture component · RLS</title>
+          <rect x="840" y="288" width="120" height="60" rx="6" class="c-mask"/>
+          <rect x="840" y="288" width="120" height="60" rx="6" class="c-database" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(846 294) scale(0.6875)">
+            <ellipse cx="8" cy="4" rx="5" ry="2"/>
+            <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
+          </g>
+          <text data-node-label="" x="900" y="316" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">care_contacts</text>
+        <text x="900" y="332" class="t-muted" font-size="9" text-anchor="middle">+ care_access_log</text>
+        <text x="900" y="340" class="t-database" font-size="7" text-anchor="middle">RLS</text>
+        </g>
+
         <g id="node-consentEvents" data-node-id="consentEvents" data-node-label="consent_events" tabindex="0" role="button" aria-label="Focus consent_events, append-only history, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="append-only history" data-node-tag="RLS" data-node-context="Architecture component">
           <title>consent_events · append-only history · Architecture component · RLS</title>
           <rect x="840" y="80" width="120" height="60" rx="6" class="c-mask"/>
@@ -863,11 +864,7 @@ rect.c-bg-rect { fill: var(--bg); }
           <text x="600" y="93" class="t-security" font-size="8" text-anchor="middle">server time</text>
         </g>
 
-        <g data-edge-from="premium" data-edge-to="entitlements" data-edge-label="reads" data-edge-key="6" data-edge-id="premium-entitlements">
-          <rect x="783" y="194" width="34" height="14" rx="3" class="c-mask"/>
-          <text x="800" y="204" class="t-muted" font-size="8" text-anchor="middle">reads</text>
-        </g>
-        <g data-edge-from="app" data-edge-to="trackingRpcs" data-edge-label="outbox" data-edge-key="7" data-edge-id="app-trackingRpcs">
+        <g data-edge-from="app" data-edge-to="trackingRpcs" data-edge-label="outbox" data-edge-key="6" data-edge-id="app-trackingRpcs">
           <rect x="380.6" y="194" width="38.8" height="14" rx="3" class="c-mask"/>
           <text x="400" y="204" class="t-backend" font-size="8" text-anchor="middle">outbox</text>
         </g>
@@ -875,47 +872,54 @@ rect.c-bg-rect { fill: var(--bg); }
 
 
 
-        <g data-edge-from="doses" data-edge-to="episodes" data-edge-label="set null" data-edge-key="12" data-edge-id="doses-episodes">
+        <g data-edge-from="doses" data-edge-to="episodes" data-edge-label="set null" data-edge-key="11" data-edge-id="doses-episodes">
           <rect x="175.8" y="298" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="200" y="308" class="t-messagebus" font-size="8" text-anchor="middle">set null</text>
         </g>
-        <g data-edge-from="doses" data-edge-to="medications" data-edge-label="references" data-edge-key="13" data-edge-id="doses-medications">
+        <g data-edge-from="doses" data-edge-to="medications" data-edge-label="references" data-edge-key="12" data-edge-id="doses-medications">
           <rect x="371" y="298" width="58" height="14" rx="3" class="c-mask"/>
           <text x="400" y="308" class="t-muted" font-size="8" text-anchor="middle">references</text>
         </g>
 
-
-        <g data-edge-from="companion" data-edge-to="consumeQuota" data-edge-label="per message" data-edge-key="16" data-edge-id="companion-consumeQuota">
+        <g data-edge-from="companion" data-edge-to="consumeQuota" data-edge-label="per message" data-edge-key="14" data-edge-id="companion-consumeQuota">
           <rect x="568.6" y="402" width="62.8" height="14" rx="3" class="c-mask"/>
           <text x="600" y="412" class="t-backend" font-size="8" text-anchor="middle">per message</text>
         </g>
 
-        <g data-edge-from="cron" data-edge-to="monitorFn" data-edge-label="Vault secret" data-edge-key="18" data-edge-id="cron-monitor">
+        <g data-edge-from="cron" data-edge-to="monitorFn" data-edge-label="Vault secret" data-edge-key="16" data-edge-id="cron-monitor">
           <rect x="166.2" y="395" width="67.6" height="14" rx="3" class="c-mask"/>
           <text x="200" y="405" class="t-backend" font-size="8" text-anchor="middle">Vault secret</text>
         </g>
-        <g data-edge-from="monitorFn" data-edge-to="weather" data-edge-label="by cell" data-edge-key="19" data-edge-id="monitor-weather">
+        <g data-edge-from="monitorFn" data-edge-to="weather" data-edge-label="by cell" data-edge-key="17" data-edge-id="monitor-weather">
           <rect x="178.2" y="457.5" width="43.6" height="14" rx="3" class="c-mask"/>
           <text x="200" y="467.5" class="t-muted" font-size="8" text-anchor="middle">by cell</text>
         </g>
-        <g data-edge-from="monitorFn" data-edge-to="recordInputs" data-edge-label="90 days" data-edge-key="20" data-edge-id="monitor-records">
+        <g data-edge-from="monitorFn" data-edge-to="recordInputs" data-edge-label="90 days" data-edge-key="18" data-edge-id="monitor-records">
           <rect x="278.2" y="456" width="43.6" height="14" rx="3" class="c-mask"/>
           <text x="300" y="466" class="t-muted" font-size="8" text-anchor="middle">90 days</text>
         </g>
 
-        <g data-edge-from="monitorRpcs" data-edge-to="signals" data-edge-label="upsert, claim" data-edge-key="22" data-edge-id="rpcs-signals">
+        <g data-edge-from="monitorRpcs" data-edge-to="signals" data-edge-label="upsert, claim" data-edge-key="20" data-edge-id="rpcs-signals">
           <rect x="563.8" y="506" width="72.4" height="14" rx="3" class="c-mask"/>
           <text x="600" y="516" class="t-security" font-size="8" text-anchor="middle">upsert, claim</text>
         </g>
-        <g data-edge-from="monitorRpcs" data-edge-to="tickets" data-edge-label="receipts" data-edge-key="23" data-edge-id="rpcs-tickets">
+        <g data-edge-from="monitorRpcs" data-edge-to="tickets" data-edge-label="receipts" data-edge-key="21" data-edge-id="rpcs-tickets">
           <rect x="788.3" y="560" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="812.5" y="570" class="t-security" font-size="8" text-anchor="middle">receipts</text>
         </g>
-        <g data-edge-from="prune" data-edge-to="tickets" data-edge-label="2 days" data-edge-key="24" data-edge-id="prune-tickets">
+        <g data-edge-from="prune" data-edge-to="tickets" data-edge-label="2 days" data-edge-key="22" data-edge-id="prune-tickets">
           <rect x="1105.6" y="456" width="38.8" height="14" rx="3" class="c-mask"/>
           <text x="1125" y="466" class="t-security" font-size="8" text-anchor="middle">2 days</text>
         </g>
 
+        <g data-edge-from="contactRpcs" data-edge-to="careContacts" data-edge-label="grants, looks" data-edge-key="24" data-edge-id="contactRpcs-careContacts">
+          <rect x="863.8" y="248" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="900" y="258" class="t-security" font-size="8" text-anchor="middle">grants, looks</text>
+        </g>
+        <g data-edge-from="contactRpcs" data-edge-to="consentEvents" data-edge-label="appends" data-edge-key="25" data-edge-id="contactRpcs-events">
+          <rect x="878.2" y="140" width="43.6" height="14" rx="3" class="c-mask"/>
+          <text x="900" y="150" class="t-security" font-size="8" text-anchor="middle">appends</text>
+        </g>
         <g data-edge-from="profileRpcs" data-edge-to="consentEvents" data-edge-label="appends" data-edge-key="26" data-edge-id="consentRpcs-events">
           <rect x="778.2" y="90" width="43.6" height="14" rx="3" class="c-mask"/>
           <text x="800" y="100" class="t-security" font-size="8" text-anchor="middle">appends</text>

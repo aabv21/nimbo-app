@@ -206,7 +206,7 @@ select set_eq(
   $$,
   $$
     values ('profiles SELECT'), ('episodes SELECT'), ('medications SELECT'), ('doses SELECT'), ('checkins SELECT'),
-      ('habit_days SELECT'), ('agent_notes SELECT'), ('entitlements SELECT'), ('signals SELECT'), ('consent_texts SELECT'), ('consent_events SELECT'),
+      ('habit_days SELECT'), ('care_access_log SELECT'), ('agent_notes SELECT'), ('entitlements SELECT'), ('signals SELECT'), ('consent_texts SELECT'), ('consent_events SELECT'),
       ('push_tokens DELETE')
   $$,
   'BOPLA: authenticated holds only these table grants'
@@ -281,7 +281,8 @@ select set_eq(
     values ('keep_alive'), ('catalog_keys'), ('is_catalog_subset'), ('log_episode'), ('update_episode'), ('end_episode'),
       ('delete_episode'), ('save_medication'), ('log_dose'), ('delete_dose'), ('save_checkin'), ('save_habit_day'), ('complete_onboarding'),
       ('has_premium'), ('set_dose_helped'), ('save_agent_note'), ('delete_agent_note'), ('record_inputs'),
-      ('register_push_token'), ('accept_terms'), ('set_ai_consent')
+      ('register_push_token'), ('accept_terms'), ('set_ai_consent'),
+      ('invite_contact'), ('accept_invite'), ('end_contact'), ('shared_with_me'), ('shared_record')
   $$,
   'BFLA: authenticated executes exactly the reviewed client functions'
 );

@@ -30,6 +30,7 @@ const packImports = (path: string, text: string): string[] =>
 /** The files that turn what a person follows into a pack: the phone's provider and its re-export, and the two handlers' `deps`. */
 const SEAM: ReadonlySet<string> = new Set([
   'src/condition/FollowedProvider.tsx',
+  'src/condition/SharedProvider.tsx',
   'src/condition/index.ts',
   'supabase/functions/companion/handler.ts',
   'supabase/functions/monitor/handler.ts',

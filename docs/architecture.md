@@ -3,7 +3,7 @@
 This page covers where Nimbo runs, what each part does, how the app decides which screen to show, the bot check before sign-in,
 the conditions and their modules (and how to add one), how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
 the red-flag paths, the companion and its guards, the overuse guard, the insights, the habits and the evidence page, the signals and the hourly monitor,
-Today's companion note, the weather, push notifications, reminders, premium, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
+Today's companion note, the weather, push notifications, reminders, premium, trusted contacts, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
 the owner's setup are drawn dashed.
 
 ![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, to Cloudflare Turnstile for the bot check before a sign-in call that Auth guards with a captcha (dashed, like Auth verifying that token with Cloudflare: both wait on the owner's setup), and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the app's FollowedProvider (what the person follows) and monitor's per-user lookup read the condition registry, the shared code whose packFor fails on an unknown id; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
@@ -57,15 +57,16 @@ not a medical device and never diagnoses or prescribes.
 | Local store and outbox | Phone | `nimbo.db`: mirrors of the five tracking tables, which every screen reads, the queue of RPC calls that carries each change to the server, and the companion chat, kept only on this phone ([Health data offline](#health-data-offline)). |
 | Local reminders | Phone | Preventive medication reminders scheduled on the phone, with no server ([Reminders and lock-screen privacy](#reminders-and-lock-screen-privacy)). |
 | Auth | Supabase | Email and password with a 6-digit email code to confirm and to reset, and Sign in with Apple and Google through native ID tokens. |
-| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses`, `checkins` and `habit_days` (with the debrief columns), `entitlements`, `agent_notes` and `usage_counters` ([`database.md`](database.md)). |
-| `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns, the consent versions and history, and the onboarding stamp; they stamp the server clock. |
+| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses`, `checkins` and `habit_days` (with the debrief columns), `entitlements`, `agent_notes`, `usage_counters`, and the trusted contacts' `care_contacts` and `care_access_log` ([`database.md`](database.md)). |
+| `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns, the consent versions and the onboarding stamp, and, with the contact functions below, of the consent history; they stamp the server clock. |
+| `invite_contact`, `accept_invite`, `end_contact`, `shared_with_me`, `shared_record` | Postgres | Trusted contacts: the only writers of a grant and its access log, and the one way a contact reads another person's record, as a bounded summary ([Trusted contacts](#trusted-contacts)). |
 | Tracking RPCs | Postgres | The ten `security definer` writers of the tracking tables (`set_dose_helped` and `save_habit_day` included), called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
 | `save_agent_note`, `delete_agent_note` | Postgres | The only writers of the agent's notes, at most 20 per user ([`database.md`](database.md#companion-data)). |
-| `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units and `export-data`'s `export` unit; only the service role may call it ([`database.md`](database.md#ai-quotas)). |
+| `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units, `export-data`'s `export` unit and, from `accept_invite`, each wrong invitation code; no client may call it ([`database.md`](database.md#ai-quotas)). |
 | `has_premium` | Postgres | Whether the caller has premium, from their own `entitlements` row ([Premium](#premium)). |
 | `keep_alive` | Postgres | A no-op the anon key may call. |
 | Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, and brain health's habit settings and red flags, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
-| `FollowedProvider` and the module manifest | Phone | What the signed-in person follows, as one pack for every screen and as each followed pack on its own, and the table of the tabs, routes, Today sections and setup steps each module brings (`src/condition/`). |
+| `FollowedProvider` and the module manifest | Phone | What the signed-in person follows, as one pack for every screen and as each followed pack on its own, and the table of the tabs, routes, Today sections and setup steps each module brings (`src/condition/`). `SharedProvider` does the same for the owner of a shared record, around that one screen's sections. |
 | `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
 | `push-claim`, `push-unregister` | Edge Functions | Reclaim a push token another account holds, by a code pushed to it; forget a token after a sign-out, with the device secret ([Push notifications](#push-notifications)). |
 | `export-data`, `delete-account` | Edge Functions | Answer everything the server keeps about the caller as one JSON file, read with their token (the service role only for `usage_counters` and the daily `export` unit); delete the caller's auth user, whose cascade removes every row of theirs ([`api.md`](api.md#export-data), [`database.md`](database.md#account-deletion-and-export)). |
@@ -80,7 +81,7 @@ not a medical device and never diagnoses or prescribes.
 
 ## Data model
 
-![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates fifteen settings columns of profiles directly, what the person follows and the family answers among them (a trigger stamps the first choice of what to follow), and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications, checkins and habit_days only through the ten tracking RPCs that the outbox calls, set_dose_helped and save_habit_day included, where a dose references its medication and loses its episode when the episode is deleted; has_premium reads the caller's own entitlements row; the note RPCs write agent_notes; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims and cached forecasts); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
+![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates fifteen settings columns of profiles directly, what the person follows and the family answers among them (a trigger stamps the first choice of what to follow), and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications, checkins and habit_days only through the ten tracking RPCs that the outbox calls, set_dose_helped and save_habit_day included, where a dose references its medication and loses its episode when the episode is deleted; it reads its own entitlements row through has_premium and writes agent_notes only through the note RPCs; the contact RPCs (invite_contact, accept_invite, end_contact, shared_with_me and shared_record) are the only writers of care_contacts and its care_access_log, append each side's consent to consent_events, and invite_contact sets profiles.shared_name, while a contact reads another person's record only through shared_record; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims, cached forecasts, and grants ended over 90 days ago with their log); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
 
 Data model: [interactive page](diagrams/data-model.html) · [source](diagrams/data-model.json)
 
@@ -101,7 +102,9 @@ writes it (`export-data` reads the caller's rows with the service role). This wa
 `push_tokens` (written only through `register_push_token` with the device secret, with `push_claims` and
 `push_claim_starts` behind `push-claim`), and the server-only `weather_cache` and `push_tickets`. `record_inputs`
 reads a user's records for the rules, and `profiles_check_timezone` refuses a zone `private.is_time_zone` does not
-know. `consent_texts` lists the published consent versions and `consent_events` keeps every answer
+know. `care_contacts` holds who a person shares their record with and `care_access_log` the days each contact
+looked; the owner reads their own rows, a contact reads neither table, and the five contact functions are their only
+writers ([Trusted contacts](#trusted-contacts)). `consent_texts` lists the published consent versions and `consent_events` keeps every answer
 ([The consent model](#the-consent-model)). Every table with a `user_id` cascades from `auth.users`, which is how
 `delete-account` removes an account ([Privacy and data rights](#privacy-and-data-rights)). `prune_expired_caches()` runs
 hourly at minute 17. The columns, policies, grants and RPC contracts are in [`database.md`](database.md).
@@ -310,6 +313,10 @@ red flags with `flag()` in `redFlags.ts`. `__tests__/fixtureCondition.ts` holds 
 packs used only by tests and registered nowhere, `checkinOnly` and `episodesAndCabinet`
 ([The condition seam](testing.md#the-condition-seam)).
 
+In the app and the functions, five files turn what someone follows into a pack, and `conditionScan.test.ts` lets no
+other file read the registry: `src/condition/FollowedProvider.tsx` and `src/condition/SharedProvider.tsx` on the
+phone, the re-export `src/condition/index.ts`, and the `companion` and `monitor` handlers.
+
 An unknown condition is an error. `packFor` throws on an id the registry lacks, and `followedPack` gives `null` for a
 list with no id it knows; nothing turns either into migraine. `companion` answers 503, `monitor` counts that user as
 failed, and the phone shows the shell, where Today says to update Nimbo. An id from a newer app beside one this code
@@ -336,6 +343,11 @@ throws instead of showing a condition nobody chose. Three hooks read it:
 Code that is not a component (a store, a repository, a pure helper) never reads the provider: the hook or screen that
 calls it passes the pack or the module's settings down.
 
+One screen shows another person's record, and there the pack in view is that person's. `SharedProvider`
+(`src/condition/SharedProvider.tsx`) wraps the sections of a shared record in a `ConditionProvider` built from the
+`following` the record carries (`followedPack` and `followedPacks`, or `NOTHING_FOLLOWED`), so the same three hooks
+answer for the owner inside it and for the viewer everywhere else ([Trusted contacts](#trusted-contacts)).
+
 The module manifest, `MANIFEST` in `src/condition/modules.ts`, says which entry points each module brings. A route is a
 root screen's name, which is its first path segment:
 
@@ -358,8 +370,8 @@ Four readers of the manifest decide what a person sees, so the shell holds no `i
 - **Routes.** The root layout (`src/app/_layout.tsx`) registers every root screen through one helper, which wraps it in
   `Stack.Protected` guarded by `routeAllowed(pack, name)`. A guarded screen renders a replace to the landing route
   instead of itself, so its own component never mounts and the user lands on Today. `urgent-care`, the landing route,
-  the sign-in and setup groups, the data rights (`export`, `delete-account`) and the AI consent screen (`ai-consent`)
-  belong to no row, so no condition can switch them off. `src/__tests__/conditionScan.test.ts` fails on a
+  the sign-in and setup groups, the data rights (`export`, `delete-account`), the trusted contacts' two screens
+  (`contacts`, `shared`) and the AI consent screen (`ai-consent`) belong to no row, so no condition can switch them off. `src/__tests__/conditionScan.test.ts` fails on a
   `<Stack.Screen` registered beside the helper, and on a root route the helper does not register.
 - **Today.** `todaySections` in `src/today/todaySections.ts` lists a section only when `sectionsFor` leaves it on. The
   habits entry and its week close every order.
@@ -593,7 +605,7 @@ A module is a row in the manifest plus the wiring below; the shell gains no `if`
 
 ## The consent model
 
-Two consents are recorded on the profile. The boundary screen's terms consent has three required boxes: 18 or
+Two consents are recorded on the profile, and two more on each grant to a trusted contact (below). The boundary screen's terms consent has three required boxes: 18 or
 older, not a medical device, and storing health data. The health-data box sits apart under its own header, because
 health data is sensitive data that needs specific, highlighted consent (LGPD art. 11), and the screen links to the
 privacy policy (`policyUrl(locale)`, opened in the browser). `accept_terms` stamps the answer. The AI consent
@@ -613,9 +625,18 @@ The phone's gate re-asks for a newer text, and the server refuses an older versi
 A boundary screen opened for a newer text says so above the boxes (`boundary.updated`). Declining AI leaves the app complete: `visibleTabs` in `src/profile/tabs.ts` drops the
 Companion tab, and the Profile switch can turn it on later.
 
+Sharing a record adds two consents of another shape: they belong to one grant, not to the account. The owner's
+(`share`) is given at each invitation, under the list of what the contact will and will not see, and the contact's
+(`share_member`) when they accept a code, under a text that says the data is another person's and that the owner sees
+when they last looked and the days they looked. `invite_contact` and `accept_invite` take the version and the language like the other two,
+refuse a version that is not published, append the event and keep the version on the grant's row; ending the grant
+appends the withdrawal, for whichever side ended it. No gate asks these again: a grant keeps the text it was given
+under ([Trusted contacts](#trusted-contacts)). So five functions write `consent_events`: `accept_terms`,
+`set_ai_consent`, `invite_contact`, `accept_invite` and `end_contact`.
+
 Consent is RPC-only because a column the client can update is a column a hand-made request can set:
 a user could stamp their own timestamps, skip the gate or claim consent they never gave. The
-consent columns have no `update` grant, the two functions are `security definer` with an empty
+consent columns have no `update` grant, the consent functions are `security definer` with an empty
 `search_path`, and they use the server clock. The pgTAP suite and the integration suite both try
 the forbidden writes ([`testing.md`](testing.md)).
 
@@ -1093,6 +1114,77 @@ premium with `pnpm premium` (the service role, from `scripts/` only) or in the d
 offline launch shows it, and `PremiumGate` shows a quiet invitation without a price to everyone else.
 No feature is gated yet; the server check is the authority.
 
+## Trusted contacts
+
+A person can let someone they choose see their record: a daughter, a partner, a friend. The contact has an account of
+their own and only looks; nothing they do changes the record. Both sides manage it in Profile → "Trusted contacts"
+([`app.md`](app.md#trusted-contacts-srccontacts-srcappcontactstsx-srcappsharedtsx)), and the tables and functions are in
+[`database.md`](database.md#trusted-contacts).
+
+- **The grant is the person's own consent.** Sharing starts only when the owner invites, after a screen that lists
+  what the contact will and will not see, and ends when either side says so: the owner removes the access or the
+  contact stops seeing the record, and the next read answers nothing. It is the owner's choice about their own data,
+  not a legal document, and the invitation says so: it gives the contact no authority over the owner's decisions.
+  Each side's agreement is a consent event of its own kind ([The consent model](#the-consent-model)), and the owner
+  sees when each contact last looked.
+- **One function is the access rule.** A contact reads through `shared_record` and nothing else: no table's policy
+  changed, so a contact's token still selects none of the owner's rows, in `care_contacts` included. Widening the
+  read-own policies to "the owner or an active contact" would have opened every column of every row to every path
+  that reads those tables: the notes, the dose text, the triggers, the companion's tools, the insights' read and the
+  export. A function decides instead what leaves, field by field and window by window, and it is the one place to
+  audit. It checks the grant and stamps the look in one statement on every call, so a read racing a revocation
+  answers nothing. No contact function takes or returns a user id:
+  a grant is named by its own id, and the owner by the name they chose to show.
+- **A code handed over, not an email.** The owner gets an 8-character code, shown once, to give in person or by
+  phone; it works once and expires in 48 hours. Inviting by email would make Nimbo keep the contact's address before
+  they agreed to anything, would reach whoever reads that inbox, and would need a mail path the app does not have
+  (its only email is Auth's codes). With a code, the owner decides who receives it and the server keeps only its hash. The
+  alphabet has no look-alike characters, since the code is read aloud. Guessing is bounded per account: five wrong
+  codes in a UTC day, then every try that day is refused, and tries sent together are counted one at a time. Both
+  sides are people who accepted the terms and finished setup: an account that only signed up can neither invite nor
+  try a code.
+- **Online only.** The contacts screen and a shared record are read from the server each time they open, the record
+  again when the app comes back from the background or the network returns, and kept in memory only: no local
+  table, no outbox entry, no kv key, no file and no cache. A revocation has to hold from the next read,
+  and a copy on the contact's phone could not be taken back: it would be another person's health data on a phone
+  they do not control. So a read that fails takes the earlier answer off the screen as well, since the access may
+  have ended in between; offline the screen says the record needs a connection, and an answer this build cannot
+  read says so in other words, never as a connection problem.
+- **What is shared.** A bounded summary: attacks of the last 90 days (the day, how long, the intensity), the
+  medications in use by name with how many days this month a dose was taken, the check-ins of the last 14 days (sleep
+  and stress), and this week's habit days (minutes, whether intense, time with people, reading or learning). Each
+  part is sent only while the owner follows the condition it belongs to, so what they stop following stops being
+  shared. Every date is the owner's calendar day as the server counted it, so the viewer's clock and zone never move
+  one.
+- **What is never shared.** Notes, the dose text and whether a medication is acute or preventive, triggers and the
+  other tags, alcohol and tobacco, the conversation with the companion, the agent's notes, the signals, the area, the
+  time zone, any clock time, the email and every id. The habits week a contact sees therefore counts neither alcohol
+  nor tobacco, and an attack shows its day and length, not when in the day it began.
+- **The owner's pack on the contact's phone.** The sections and their numbers come from what the owner follows, not
+  what the viewer does: someone who follows only migraine can read a brain-health record against that pack's weekly
+  amount. `SharedProvider` (`src/condition/SharedProvider.tsx`) puts the owner's followed packs in view around the
+  shared sections only, from the `following` the summary carries, and the sections read their modules with
+  `useModule` like any other screen. A part the server sent for a module this build's registry does not find behind
+  what the owner follows is not shown, and with nothing this build knows the screen says there is nothing to show.
+  It is a seam file, the one other place on the phone that turns a list of ids into a pack
+  ([What is followed, on the phone](#what-is-followed-on-the-phone)).
+- **No urgent-help row.** The owner's own week card links to "When to get urgent help"; a shared record does not.
+  That page lists the warning signs of what the person holding the phone follows, since the urgent-care route
+  renders outside `SharedProvider`, with the emergency number of that phone's region: opened from someone else's
+  record it would show the viewer's signs and the viewer's number, neither of them the owner's. The summary also
+  carries no signal and no warning. It is a record to read, not a watch kept on someone
+  (`src/__tests__/shared.test.tsx` "the summary offers no urgent-help row").
+- **The companion and the monitor are untouched.** Neither names a contact table or function
+  (`src/__tests__/shared.test.tsx` scans their files), so the companion cannot be asked about another person's
+  record: its tools read with the caller's token, and no policy admits a contact.
+- **The two names.** What the owner calls the contact stays with the owner; the name the owner is shown by
+  (`profiles.shared_name`) is the same for all of their contacts and is set at each invitation. Both are free text,
+  so both go through the red-flag check before the invitation is created.
+- **Limits and retention.** At most five live grants and unexpired invitations per owner, and ten invitations in
+  any 24 hours, so inviting and cancelling in a loop cannot mint codes without end. A grant that ended and an
+  invitation that expired stay 90 days as history the owner's export shows, like each day a contact looked, and are
+  then erased ([Privacy and data rights](#privacy-and-data-rights)). Deleting either account removes the grant.
+
 ## Privacy and data rights
 
 The privacy policy ([`privacy-policy.md`](privacy-policy.md), [`.es.md`](privacy-policy.es.md),
@@ -1104,16 +1196,24 @@ publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
   (`2026-12-01`, the policy's "Version" line), published as `consent_texts` rows and named by `TERMS_VERSION` and
   `AI_CONSENT_VERSION` in `src/account/consent.ts`. Each answer carries the version and the app's language, and
   `consent_events` keeps every one ([The consent model](#the-consent-model)).
+- **Sharing consents, per grant.** `share` (the owner's, at each invitation) and `share_member` (the contact's, at
+  each acceptance), version `2026-12-11`, named by `SHARE_VERSION` and `SHARE_MEMBER_VERSION`. Removing the access,
+  cancelling an invitation and leaving are recorded as withdrawals ([Trusted contacts](#trusted-contacts)).
 - **Re-consent.** A newer terms text is a gate again, with the emergency call row on the boundary screen; a newer AI text
   turns the AI off on the phone until the user answers at `/ai-consent` ([Sign-in and the gate](#sign-in-and-the-gate)).
 - **Export.** Profile → "Your data" → Export calls `export-data`, five times a day per account (an `export` unit through
   `consume_quota` on the phone's day, spent before any read), which reads every user table with the caller's token
   (RLS applies) except `usage_counters`, read with the service role for the verified uid only, and answers one JSON
   document: the account, the profile (what is followed and the family answers in it), the records (habit days
-  included), the notes, the signals, the consent history, premium, usage counts
-  and the registered phones without their tokens ([`api.md`](api.md#export-data)). The phone writes it to a file in the
+  included), the notes, the signals, the consent history, premium, usage counts,
+  the registered phones without their tokens, the trusted contacts by the label the person gave them (never a
+  contact's id or a code) with the days each looked, and the records shared with the person by the name each owner
+  chose, with nothing of those records ([`api.md`](api.md#export-data)). The phone writes it to a file in the
   cache directory and opens the share sheet; the file is replaced by the next export and removed at sign-out and
   deletion. The chat is not in it: it lives only on the phone.
+- **Another person's record.** A contact sees it online, through `shared_record`, and the phone stores none of it;
+  the owner sees who has access and when each last looked, and either side ends it at once
+  ([Trusted contacts](#trusted-contacts)).
 - **The family answers.** Optional, shown back in Profile and exported, and read by nothing that computes, warns or
   talks to a provider ([Habits and the evidence page](#habits-and-the-evidence-page)).
 - **Deletion, on the server.** `delete-account` checks the session with Auth, then deletes the `auth.users` row; every
@@ -1134,7 +1234,9 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
 | Records, notes, settings, premium, consent history | Until the user deletes them or the account |
 | Push token | Until sign-out on that phone, a new token, Expo reporting it dead, or deletion |
 | Signals | 30 days (each user's newest pushed quiet stretch longer) |
-| Usage counters | 30 days |
+| Usage counters (wrong invitation codes among them) | 30 days |
+| A trusted contact's access | While it lasts; once removed, left or cancelled, or an invitation expired, its line 90 days |
+| The days a trusted contact looked | 90 days |
 | Pressure forecasts (per cell, not linked to a user) | 2 days |
 | Push receipts | 2 days |
 | Push claims and claim starts | Up to 2 hours |
@@ -1148,8 +1250,15 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   policy, so the signup trigger is the only creator of rows.
 - **Health writes only through RPCs.** The tracking tables grant the client `select` and nothing else;
   every write is a `security definer` RPC that checks the caller, the catalogs and the time range, called
-  through the outbox. Consent and the onboarding stamp are RPC-only too, and only the service role
-  writes `entitlements`.
+  through the outbox. Consent, the onboarding stamp and the trusted contacts' grants are RPC-only too, and only the
+  service role writes `entitlements`.
+- **Another person's record only through one function.** A trusted contact has no policy on any table: their token
+  selects none of the owner's rows, and `shared_record` answers a bounded summary only while the grant is active,
+  null for a revoked grant, a stranger and an id that is no grant. No contact function takes or returns a user id;
+  the code is stored as a hash, works once, expires in 48 hours and is guessed at most five times a day per account,
+  by an account that finished onboarding; the summary carries no instant, time zone or id; the shared screen reads
+  only a UUID from its route and stores nothing ([Trusted contacts](#trusted-contacts),
+  [`red-team.md`](red-team.md#trusted-contacts)).
 - **Coarse location only.** The phone rounds a fix to one decimal before saving it, the columns hold
   nothing finer, and the app never reads the area back (`PROFILE_COLUMNS` leaves it out). The forecast
   request carries that cell and nothing else ([Weather](#weather)).
@@ -1314,6 +1423,24 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   call; the AI only pauses, so Today and crisis mode keep working offline.
 - **Health-data consent is its own box.** LGPD art. 11 asks for specific, highlighted consent for sensitive data, so it
   sits apart from the other two and an account needs all three.
+- **A contact reads through one function, not through wider policies.** Letting an active contact through the
+  read-own policies would have exposed every column to every reader of those tables; `shared_record` names each
+  field it sends, checks the grant on every call and logs the look, and no other policy changes
+  ([Trusted contacts](#trusted-contacts)).
+- **An invitation is a code the owner hands over.** No address is collected and no email is sent: the owner picks
+  who gets the code, it works once for 48 hours, and only its hash is kept.
+- **A wrong code is an answer, not an error.** `accept_invite` returns `refused` or `locked` instead of raising,
+  because a raise would roll back the count that limits guessing; it locks the caller's profile row first so tries
+  sent together cannot all read the same count.
+- **Another person's record is never stored on the phone.** It is read on every visit and on resume and kept in
+  memory, so removing the access needs nothing from the contact's phone, and a failed read shows nothing rather than
+  an older answer.
+- **A shared record carries days, not instants.** The server turns each attack into the owner's calendar day and a
+  length in minutes and sends no time zone: the contact learns neither when in the day something happened nor where
+  the owner's clock is, and their own phone's zone cannot shift a date.
+- **A shared record shows the owner's condition.** The sections follow what the owner follows through
+  `SharedProvider`, a second seam file, and the server sends each part only for a condition the owner follows, from
+  a copy of the registry that a parity test holds equal to it.
 - **Export and deletion are Edge Functions.** The export reads with the caller's token so RLS still applies, and only
   `usage_counters` (no client grant) needs the service role; deletion is Auth's admin delete plus the cascade, so no
   table can be forgotten without pgTAP failing.

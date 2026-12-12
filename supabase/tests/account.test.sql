@@ -41,7 +41,7 @@ create temporary table pinned_user_tables on commit drop as
 select pg_catalog.unnest(array[
   'profiles', 'episodes', 'medications', 'doses', 'checkins', 'habit_days', 'agent_notes', 'entitlements',
   'usage_counters', 'signals', 'push_tokens', 'consent_events',
-  'push_claims', 'push_claim_starts', 'push_tickets'
+  'push_claims', 'push_claim_starts', 'push_tickets', 'care_contacts', 'care_access_log'
 ]::text[]) as name;
 
 select set_eq(
@@ -80,7 +80,7 @@ select is(
   'doses.medication_id references medications with NO ACTION'
 );
 
--- 3. Both users with a row in every one of the 15 tables (the profile comes from the signup trigger).
+-- 3. Both users with a row in every one of the 17 tables (the profile comes from the signup trigger).
 insert into public.episodes (id, user_id, started_at, ended_at) values
   ('aaaaaaaa-0000-4000-8000-00000000000a', '11111111-1111-1111-1111-111111111111', now() - interval '2 hours', null),
   ('bbbbbbbb-0000-4000-8000-00000000000b', '22222222-2222-2222-2222-222222222222', now() - interval '2 hours', null);
@@ -125,6 +125,14 @@ insert into public.push_tickets (ticket_id, token, user_id) values
   ('ticket-a', 'ExponentPushToken[account-a]', '11111111-1111-1111-1111-111111111111'),
   ('ticket-b', 'ExponentPushToken[account-b]', '22222222-2222-2222-2222-222222222222');
 
+-- An invitation each (no contact yet), so one user's deletion leaves the other's row; the contact's cascade is in contacts.test.sql.
+insert into public.care_contacts (id, user_id, owner_label, code_hash, code_expires_at, owner_consent_version, owner_locale) values
+  ('aaaaaaaa-3000-4000-8000-00000000000a', '11111111-1111-1111-1111-111111111111', 'My sister', repeat('a', 64), now() + interval '1 day', '2026-12-11', 'en'),
+  ('bbbbbbbb-3000-4000-8000-00000000000b', '22222222-2222-2222-2222-222222222222', 'Mi hermano', repeat('b', 64), now() + interval '1 day', '2026-12-11', 'es');
+insert into public.care_access_log (contact_id, viewed_on, user_id) values
+  ('aaaaaaaa-3000-4000-8000-00000000000a', current_date, '11111111-1111-1111-1111-111111111111'),
+  ('bbbbbbbb-3000-4000-8000-00000000000b', current_date, '22222222-2222-2222-2222-222222222222');
+
 create temporary view account_rows as
   select 'profiles' as tbl, user_id from public.profiles
   union all select 'episodes', user_id from public.episodes
@@ -140,12 +148,14 @@ create temporary view account_rows as
   union all select 'consent_events', user_id from public.consent_events
   union all select 'push_claims', user_id from public.push_claims
   union all select 'push_claim_starts', user_id from public.push_claim_starts
-  union all select 'push_tickets', user_id from public.push_tickets;
+  union all select 'push_tickets', user_id from public.push_tickets
+  union all select 'care_contacts', user_id from public.care_contacts
+  union all select 'care_access_log', user_id from public.care_access_log;
 
 select is(
   (select count(distinct tbl)::integer from account_rows where user_id = '11111111-1111-1111-1111-111111111111'),
-  15,
-  'user A has rows in all 15 user tables before the deletion'
+  17,
+  'user A has rows in all 17 user tables before the deletion'
 );
 
 -- 4. Deleting A (what the admin API does) cascades through every table, the NO ACTION doses included.
@@ -156,12 +166,12 @@ select lives_ok(
 
 select is_empty(
   $$ select tbl from account_rows where user_id = '11111111-1111-1111-1111-111111111111' $$,
-  'no row of the deleted user is left in any of the 15 tables'
+  'no row of the deleted user is left in any of the 17 tables'
 );
 
 select results_eq(
   $$ select tbl, count(*)::integer from account_rows where user_id = '22222222-2222-2222-2222-222222222222' group by tbl order by tbl $$,
-  $$ values ('agent_notes', 1), ('checkins', 1), ('consent_events', 1), ('doses', 1), ('entitlements', 1), ('episodes', 1),
+  $$ values ('agent_notes', 1), ('care_access_log', 1), ('care_contacts', 1), ('checkins', 1), ('consent_events', 1), ('doses', 1), ('entitlements', 1), ('episodes', 1),
             ('habit_days', 1), ('medications', 1), ('profiles', 1), ('push_claim_starts', 1), ('push_claims', 1), ('push_tickets', 1),
             ('push_tokens', 1), ('signals', 1), ('usage_counters', 1) $$,
   'user B keeps every row'

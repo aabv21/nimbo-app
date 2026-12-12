@@ -38,13 +38,16 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   medicine cabinet row, "What I follow" (`FollowSetting`), "About me" (`FamilyHistory`), the notification settings with the
   lock-screen detail, the AI switch (turning it on shows what is sent, the US transfer and the policy link; for someone who
   never answered the AI question, because they followed nothing with the companion at setup, it shows all the consent
-  screen says, what is never sent included), "Your data" ("What I know about you", "Export my data"
+  screen says, what is never sent included), "Your data" ("What I know about you", "Trusted contacts", "Export my data"
   and the privacy policy, opened in the browser in the UI language), sign-out, which asks first while
   `useSyncState()` counts records not uploaded (pending or failed) and says they stay on this phone, and, set apart at
   the end in the danger colour, "Delete my account". The cabinet row shows only where the `cabinet` route opens, the
   period switch only with the check-in module, the notification settings only with the signals or the cabinet, and the
   AI switch and "What I know about you" only for a condition with the companion module
-  ([Profile](#profile-srcprofile)).
+  ([Profile](#profile-srcprofile)). The "Trusted contacts" row (`profile-contacts`) shows for everyone. The screen
+  holds its scroll view's ref: when "What I follow" opens its "Turn off …" confirmation, Profile scrolls it into
+  view, since it opens under the choices, often below the fold and behind the tab bar; with reduced motion the
+  scroll jumps instead of animating.
 - `urgent-care.tsx`: the urgent-care screen for a red-flag hit, which also opens to read, with no hit, from the habits
   week ([Red flags](#red-flags-srcredflags-srcappurgent-caretsx)), registered with
   the tabs as a full-screen modal with no animation and no swipe to dismiss.
@@ -61,6 +64,10 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 - `ai-consent.tsx`: the AI consent screen again, registered only while an onboarded user's AI answer predates this
   build's text (its own `Stack.Protected`), opened from the paused prompts on the Companion tab, Today and Profile; no
   setup progress, and an answer leaves for the chat (yes) or Today (no) before the patch unregisters the route.
+- `contacts.tsx` and `shared.tsx`: "Trusted contacts" and a record someone shares with the user
+  (`/shared?id=<grant id>`, the grant's id being all the route carries), registered with the tabs through the root
+  layout's helper and, like the data rights, owned by no manifest row, so they open whatever is followed
+  ([Trusted contacts](#trusted-contacts-srccontacts-srcappcontactstsx-srcappsharedtsx)).
 - `export.tsx` and `delete-account.tsx`: "Export my data" and "Delete my account", registered with the tabs
   ([Account deletion on the phone](#account-deletion-on-the-phone)). The export screen writes the file, then offers the
   share sheet; the deletion screen lists what goes, links to the export, and keeps its one filled button, the danger one,
@@ -73,8 +80,9 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 
 ## Account (`src/account/`)
 
-- `consent.ts`: the consent text versions this build shows (`TERMS_VERSION`, `AI_CONSENT_VERSION`, each a row of
-  `consent_texts`), `policyUrl(locale, section?)` (the published privacy policy per language, with an optional anchor)
+- `consent.ts`: the consent text versions this build shows (`TERMS_VERSION`, `AI_CONSENT_VERSION`, and for sharing a
+  record `SHARE_VERSION`, the owner's at an invitation, and `SHARE_MEMBER_VERSION`, the contact's at an acceptance,
+  each a row of `consent_texts`), `policyUrl(locale, section?)` (the published privacy policy per language, with an optional anchor)
   and the re-consent checks, `needsTermsConsent` and `needsAiReconsent`, plus `aiActive`: the AI is on and answered to
   this build's text, which Today, crisis mode, dictation and the Companion tab check instead of `aiEnabled`
   ([The consent model](architecture.md#the-consent-model)). Pure, with type-only imports.
@@ -229,7 +237,9 @@ The chat stays on the phone and is not in the export.
   on), then makes one write that removes the condition and, when it had the signals, erases the approximate area; the
   reminders go when the root layout unmounts `ReminderSync`. A failed withdrawal changes nothing
   (`profile.follow.off.failed`), and a failed write leaves the condition on, with the AI already off when it was
-  withdrawn (`profile.follow.off.partial`). The records are kept.
+  withdrawn (`profile.follow.off.partial`). The records are kept. The confirmation (`profile-follow-off`) reports its
+  offset inside the component through the optional `onConfirmShown` once it is laid out, and Profile adds the
+  section's own offset to scroll it into view.
 - `AreaSetting.tsx`: the approximate area again, in Profile's notification section and only with the signals
   followed. "Use my area now" reads one coarse fix (`captureCoarseLocation`) and saves it; "Erase my area" writes none
   without asking for the location. The area is never read back, so the notice says what was just done, and with no
@@ -435,6 +445,11 @@ How conditions, packs and modules fit together, and how to add one, is in
   together with `followedPacks(profile.following)`, the followed packs one by one (the same list for the same ids, so
   a refetched profile does not change it). It
   is the phone's one way from an account to a pack.
+- `SharedProvider.tsx`: `SharedProvider`, for the one screen that shows another person's record. It takes the
+  `following` that record carries and puts that person's pack and followed packs in view around its children
+  (`NOTHING_FOLLOWED` with nothing this build knows), keyed on the ids so a refreshed record with the same choice
+  keeps the same list. With `FollowedProvider` and `index.ts` it is the phone's seam: no other file under `src/` may
+  read the registry.
 - `ConditionProvider.tsx`: `ConditionProvider`, which takes the pack as a prop (a test passes a fixture) and, optionally,
   the `followed` packs it is made of (left out, the pack stands alone), and the hooks:
   `useCondition()` returns the pack in view and throws outside a provider, `useModule(name)` that module's settings,
@@ -444,7 +459,7 @@ How conditions, packs and modules fit together, and how to add one, is in
   first path segment), its Today sections and its setup steps, and the functions that read it: `tabsFor(pack, tabs)`,
   `routeAllowed(pack, firstSegment)`, `sectionsFor(pack, sections)` and `setupSteps(pack)`, which keeps `SETUP_ORDER`. Each drops what belongs to a module the pack
   leaves out; a tab, route or section that no row lists is shell and always stays (Today, Profile, urgent care, the
-  account and setup screens).
+  account and setup screens, and the trusted contacts' `contacts` and `shared`).
 
 Stores, repositories and pure helpers never read the provider: the screen or hook that calls them passes the pack or
 the module's settings down (the episode store's writes, `applyDraft`, `filterEpisodes` and the history labels take
@@ -468,6 +483,7 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | `crisis.tsx`, `episode/[id].tsx`, `episode/[id]/edit.tsx`, `(tabs)/history.tsx`, `cabinet/[id].tsx`, `DebriefCard` | the module whose settings they read | Nothing, or no chips in the debrief; the guard and the tab list keep the screens out of reach first |
 | `crisis.tsx`, `useTellMe` (`src/crisis/TellMe.tsx`) | `companion` | No "Tell me" in the dock, no promise of tomorrow's debrief on the ended view, no line about logging without the AI |
 | `welcome/triggers.tsx` | `episodes` | The step is not asked (`setupSteps`); opened anyway, it has no trigger chips |
+| `SharedSections` (`src/contacts/`), under `SharedProvider` | `episodes`, `cabinet`, `checkin`, `habits`, of what the record's owner follows | No attacks, medications, check-ins or habits section, whatever the server sent; with none of them, one line saying there is nothing to show |
 
 The rest of the readers use only the pack's core (`redFlags`), so the safety path works for every condition:
 `useRedFlagCheck` (`src/redflags/`), `urgent-care.tsx`, the composer's check of a dictated transcript
@@ -942,6 +958,67 @@ server through the outbox.
   inline, never thrown from the press. Save sends only the fields that changed. When the notes changed, Save confirms for a
   second, goes back, and then runs the red-flag check on the saved notes; it still runs if the screen is left during that
   second. Urgent care's "It already ended" and crisis mode's "Fill in now" open this editor.
+
+## Trusted contacts (`src/contacts/`, `src/app/contacts.tsx`, `src/app/shared.tsx`)
+
+Sharing one's own record, read-only, with someone one chooses, and reading a record shared with oneself; the model
+and its reasons are in [`architecture.md`](architecture.md#trusted-contacts) and the functions in
+[`database.md`](database.md#trusted-contacts). Everything here is online only: no file of the module imports a
+store, the outbox, the local database or the kv store, and nothing of another person is written to the phone.
+
+- `contactsRepository.ts`: the calls, each returning a `RequestResult` and none throwing. `fetchContacts()` selects the
+  owner's rows by the six columns the screen shows (`id`, `owner_label`, `status`, `code_expires_at`, `accepted_at`,
+  `last_viewed_at`, all within the column grant) and keeps live contacts and invitations that have not expired, newest
+  first; ended ones are history only the export shows. `inviteContact(label, sharedName, locale)` calls
+  `invite_contact` with `SHARE_VERSION` and answers the `Invitation` (`id`, `code`, `expiresAt`), or `limit` for
+  `P0003` (five contacts and invitations at once) and `daily` for `P0004` (ten invitations in 24 hours), each with its own words on the form. `acceptInvite(code, locale)` calls `accept_invite` with `SHARE_MEMBER_VERSION` and the code as typed, and
+  answers `accepted`, `refused` or `locked`. `endContact(id)` ends a grant from either side. `fetchSharedWithMe()`
+  lists the records shared with the user (`id`, `sharedName`, `since`). `fetchSharedRecord(id)` calls `shared_record`:
+  `null` means the access is gone, and an answer of another shape is a failure (`unknown`), never half a record. Only
+  `src/app/shared.tsx` calls it. `LABEL_MAX` is 40, the longest label and shared name the server takes.
+- `sharedRecord.ts`: `SharedRecord` and `parseSharedRecord`, strict: it keeps only the listed fields of each part
+  (an attack is `localDate`, `minutes` and `intensity`; a medication `name` and `doseDaysThisMonth`), a null part
+  stays null (the owner follows nothing it belongs to), and one field of another shape, in the record or in any row,
+  drops the whole answer. A date must be a day that exists, since formatting an impossible one would throw while the
+  screen renders, and a count must be a number that is not negative.
+- `format.ts`: `formatCode` writes the 8 characters as two groups (`K7QM-2XRD`), easier to read aloud, and
+  `formatDay` a calendar day without its year: a `YYYY-MM-DD` date, as every date of a shared record is, is read at
+  noon so no zone moves it, and an instant of the user's own (an invitation's expiry, a last look) in the phone's
+  zone.
+- `InviteForm.tsx`: what the contact will see, line by line (for a medication, its name and how many days this month
+  it was taken), and what they never will (triggers and the time zone among them), that only what is followed is
+  shared, that access can be removed at any time and that this is no legal document; then what the user calls the
+  contact (`contacts-label`, seen only by the user), how the contact will see the user (`contacts-shared-name`, the
+  same for every contact) and the consent box (`contacts-consent`). "Create code" (`contacts-create-code`) stays
+  disabled until both names and the box are there, and first runs the red-flag check on the two names: a hit opens
+  urgent care and creates nothing. The code (`contacts-code`) is then shown once, selectable and read letter by letter
+  to a screen reader, with the day it expires; Done (`contacts-code-done`) puts it away for good. At the limit the
+  form says so (`contacts.limit`), and any other failure shows `contacts.error`; neither shows a code.
+- `AcceptForm.tsx`: the code field (`contacts-code-field`, capitals, no autocorrect), what it means to read another
+  person's health data, that they can remove the access, that they see when the user last looked and the days they
+  looked, and the consent box
+  (`contacts-accept-consent`). Accept (`contacts-accept`) needs the box and 8 letters or digits; a refused or locked
+  code says why on the field and the form stays.
+- `SharedSections.tsx`: the sections of a shared record, each rendered only when what the owner follows declares its
+  module (`useModule` under `SharedProvider`): attacks of the last 90 days (the owner's day from `localDate`, the
+  length from `minutes` or "in progress", and the intensity when there is one), medications with their dose days this
+  month, check-ins of the last 14 days (sleep and stress, or "not answered"), and the habits week
+  (`shared-habits-total`), counted with `weekOf` over the owner's `today` and settings, alcohol and tobacco left out
+  since they are not shared. An empty part says so in words. No row links to urgent care.
+- `app/contacts.tsx`: two parts, read together on every focus and after each change, with only the newest read shown.
+  "Who can see my record": a card per contact (`contacts-row-<status>`) with the label and either "code not used yet"
+  with its expiry or "can see your record" with when they last looked (`contacts-viewed`, or `contacts-not-viewed` while they have not), a remove or cancel
+  button that asks first (`contacts-end-<status>`, then `contacts-end-confirm`), and "Invite someone"
+  (`contacts-invite`). "Shared with me": a row per record (`contacts-shared-open`) that opens `/shared` with the
+  grant's id through `useOncePerFocus`, and "I have a code" (`contacts-have-code`). One form is open at a time. A
+  failed read shows `contacts.offline` with Try again and lists nothing from memory.
+- `app/shared.tsx`: the record, marked read-only under the name its owner chose (`shared-title`). An id that is not a
+  UUID reads as no access and calls nothing. It reads on every focus, when the app comes back from the background or
+  the network returns (`useOnResume`) and on Refresh (`shared-refresh`), keeps the answer in component state, and
+  shows only the newest read: a null answer shows `shared.gone` and nothing of the record, and a failed read takes
+  the earlier answer off the screen too, with Try again under `shared.offline` for a network failure and
+  `shared.failed` for any other, such as an answer this build cannot read.
+  "Stop seeing this record" (`shared-leave`) asks first, ends the grant and goes back.
 
 ## Premium (`src/premium/`)
 

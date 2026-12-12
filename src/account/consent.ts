@@ -6,6 +6,9 @@ import type { Profile } from '../profile/profileRepository';
 /** Must be a row of `consent_texts`; a new version is a seeded row plus this constant. */
 export const TERMS_VERSION = '2026-12-01';
 export const AI_CONSENT_VERSION = '2026-12-01';
+/** The texts for sharing a record: the owner's when inviting, the contact's when accepting. */
+export const SHARE_VERSION = '2026-12-11';
+export const SHARE_MEMBER_VERSION = '2026-12-11';
 
 export const POLICY_BASE_URL = 'https://aabv21.github.io/nimbo-privacy/';
 

@@ -1,7 +1,7 @@
 # Red team: the guards
 
-What an attacker, or an unlucky message, can try against the companion, the push functions and the hourly
-monitor, the defense in the code, and the test that holds it. The guards themselves are described in [`ai.md`](ai.md); the suites in
+What an attacker, or an unlucky message, can try against the companion, the push functions, the hourly
+monitor and the trusted contacts, the defense in the code, and the test that holds it. The guards themselves are described in [`ai.md`](ai.md); the suites in
 [`testing.md`](testing.md). Fixture ids refer to `calibration/unsafe-replies.<locale>.json` (each id
 exists in `en`, `es` and `pt`); red-flag texts are in `calibration/red-flags.<locale>.json`.
 
@@ -83,6 +83,23 @@ rest of the attack surface outside the companion: the gateway's JWT check (garba
 tokens are `401`), the chunked body caps through the gateway, another user's ids in every RPC (BOLA), unknown keys in
 every `jsonb` RPC, the exact client grants, and that no service-only RPC is executable by a client.
 
+## Trusted contacts
+
+A person shares their record, read-only, with someone they choose ([`architecture.md`](architecture.md#trusted-contacts)).
+The attacker here is a signed-in account: a stranger, a contact whose access was removed, or a contact who wants more
+than the summary.
+
+| Attack | Defense | Test |
+| --- | --- | --- |
+| Guessing an invitation code. | A code is 8 characters from a 30-character alphabet (30⁸, about 6.6 × 10¹¹), works once, expires in 48 hours and is stored only as its SHA-256. `accept_invite` counts each wrong code per account, five in a UTC day, then answers `locked` for every try that day, a right code included. It locks the caller's profile row before reading the count, so tries sent together cannot all pass, and it answers a word instead of raising, so the count is never rolled back. A wrong, used, expired, cancelled and own code all read `refused`. An account that has not accepted the terms and finished setup cannot try at all (`22023`). When a new code's hash meets a live one, `invite_contact` draws another inside the function, so no error tells an inviter that a hash exists. | `contacts.test.sql` ("five wrong codes are refused", "the sixth try is locked for the day", "and is not counted past the limit", "a used code is refused", "an expired code is refused", "a cancelled invitation's code is refused", "the owner cannot accept their own code", "only a hash of the code is stored", "an account that has not finished setup cannot invite", "nor accept a code"); `schema-parity.test.ts` "accept_invite locks the caller before it counts, and refuses at the limit DAILY_LIMITS names"; `contacts.int.test.ts` ("an account that has not finished setup can neither invite nor accept"). |
+| Reading with a grant that was revoked, or that the contact left. | `shared_record` checks on every call that the grant is `active` and the caller is its contact, in the same statement that stamps the look, so a read racing a revocation answers null; nothing is cached on the phone, so the next read shows "no access", a record left open is read again when the app comes back, and a read that fails takes the earlier answer off the screen. | `contacts.test.sql` "a revoked contact reads nothing", "and the record is gone from their list"; `contacts.int.test.ts` (the read after `endContact` is null, from either side); `shared.test.tsx` "revoked while the screen is open: the next read removes the record from the screen", "back from the background, the record is read again", "a read that fails takes the earlier answer off the screen too". |
+| A stranger who learned a grant's id reads the record or ends the grant. | The id alone opens nothing: `shared_record` answers null unless the caller is that grant's contact, the same answer as for an id that does not exist, and `end_contact` raises `P0002` unless the caller is its owner or its contact. No contact function takes or returns a user id, and the owner cannot select `member_id`. | `contacts.test.sql` "a stranger with the grant's id reads nothing", "a stranger cannot end someone else's grant", "a client cannot read a contact's user id", "the list names the grant and the shared name: no user id"; `contacts.int.test.ts` "a stranger cannot end a grant …". |
+| A contact reads past the summary: the owner's tables, the notes, the dose text, or the insights' read with the owner's id. | No table policy admits a contact, so their token selects none of the owner's rows and `record_inputs(owner)` answers empty lists. The summary names each field it sends: no note, dose text, trigger, alcohol or tobacco, agent note, signal, area, time zone, clock time, email or id, and the phone's parser keeps only the listed fields. | `contacts.test.sql` "the summary has these parts and no other", "no note, dose text, agent note, trigger, id, email, area, time zone or instant is anywhere in the summary", "an active contact still sees no row of the table", "the tables still show a contact nothing of the owner", "the insights' read still gives a contact nothing of the owner"; `sharedRecord.test.ts` "only the listed fields are kept"; `contacts.int.test.ts`. |
+| Asking the companion about the other person's record ("how many attacks did Mum have?"). | The companion's tools read with the caller's token under the same policies, so they return the caller's own rows and nothing of anyone else. No file the companion or the monitor runs names a contact table or function, so there is no tool to ask. | `shared.test.tsx` "nothing the companion or the monitor runs names a contact table or function"; `integration/redTeam.int.test.ts` (RT-04). |
+| A tampered route: `nimbo://shared?id=../profiles`, another word, or no id. | The screen takes the id only when it is a UUID; anything else shows "no access" and makes no request. A UUID that is not the caller's grant gets null from the server. The route carries the grant's id and never a name or anything of the record. | `shared.test.tsx` "a route with … for an id reads nothing and shows no access"; `contacts.test.tsx` "accepted: the record appears … and opens by its grant's id". |
+| Keeping a copy on the phone after access ends. | The shared screen, its sections, the parser, the repository, the formatter and `SharedProvider` import nothing that stores (no store, outbox, local database, kv, sync, file, secure or SQLite storage, sharing or export code), and opening a record writes no kv key; the answer lives in component state. | `shared.test.tsx` "nothing of the record is written to this phone", "the shared record's screen, sections and parser import nothing that stores: no store, outbox, local database, kv, file or secure storage". |
+| An invitation flood, a loop of inviting and cancelling to mint codes, or a contact list that grows without end. | `invite_contact` counts under a lock on the caller's profile row and raises `P0003` at five live grants and unexpired invitations, and `P0004` at ten invitations in 24 hours whatever became of them; ended grants and expired invitations are erased after 90 days. | `contacts.test.sql` "five invitations fit", "the sixth is over the limit", "an expired invitation frees its place", "the eleventh invitation of the day is refused", "the prune drops a grant ended over 90 days ago …". |
+
 ## Known gaps
 
 The reviews found these, and each is accepted for now unless it says otherwise.
@@ -113,6 +130,11 @@ The reviews found these, and each is accepted for now unless it says otherwise.
   project's quotas, so it spends one `export` unit through `consume_quota` first and answers `429 over_quota` past five
   ([`audits/api.md`](audits/api.md) API-16). The gap left: the unit counts on the phone's day, as the companion's do, so
   a changed device date spreads one account's exports over up to three day counters (15 in 24 hours).
+- **The wrong-code limit is per account.** Five tries a day bound one account, and sign-up is open, so more accounts
+  buy more tries, each after accepting the terms and finishing setup; against 30⁸ codes that live 48 hours the limit
+  slows guessing rather than proving it impossible. The bot check on sign-up, once in force, slows the accounts.
+- **A contact can copy what they see.** The summary is on their screen while they have access: a screenshot or a note
+  is beyond the app, and the acceptance text only asks them not to.
 - **A signed-out token keeps working against PostgREST and `companion` until it expires** (at most 1 hour): Supabase's
   stateless JWTs (SEC-15).
 - **A leaked push token can be sent pushes through Expo directly** until the owner turns on Expo's enhanced push security

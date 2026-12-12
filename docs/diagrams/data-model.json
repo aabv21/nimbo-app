@@ -57,9 +57,9 @@
       "id": "entitlements",
       "type": "database",
       "label": "public.entitlements",
-      "sublabel": "grant and purchase",
+      "sublabel": "read by has_premium()",
       "row": 1,
-      "col": 4,
+      "col": 3,
       "tag": "RLS"
     },
     {
@@ -92,14 +92,6 @@
       "col": 2
     },
     {
-      "id": "premium",
-      "type": "security",
-      "label": "has_premium()",
-      "sublabel": "own row only",
-      "row": 1,
-      "col": 3
-    },
-    {
       "id": "episodes",
       "type": "database",
       "label": "public.episodes",
@@ -127,24 +119,12 @@
       "tag": "RLS"
     },
     {
-      "id": "noteRpcs",
-      "type": "security",
-      "label": "Note RPCs",
-      "sublabel": "save_ / delete_agent_note",
-      "row": 2,
-      "col": 3,
-      "size": [
-        160,
-        60
-      ]
-    },
-    {
       "id": "agentNotes",
       "type": "database",
       "label": "public.agent_notes",
-      "sublabel": "20 per user",
+      "sublabel": "note RPCs, 20 per user",
       "row": 2,
-      "col": 4,
+      "col": 3,
       "tag": "RLS"
     },
     {
@@ -269,6 +249,23 @@
       ]
     },
     {
+      "id": "contactRpcs",
+      "type": "security",
+      "label": "Contact RPCs",
+      "sublabel": "5, shared_record too",
+      "row": 1,
+      "col": 4
+    },
+    {
+      "id": "careContacts",
+      "type": "database",
+      "label": "care_contacts",
+      "sublabel": "+ care_access_log",
+      "row": 2,
+      "col": 4,
+      "tag": "RLS"
+    },
+    {
       "id": "consentEvents",
       "type": "database",
       "label": "consent_events",
@@ -334,15 +331,9 @@
       "variant": "security"
     },
     {
-      "id": "app-premium",
+      "id": "app-entitlements",
       "from": "app",
-      "to": "premium"
-    },
-    {
-      "id": "premium-entitlements",
-      "from": "premium",
-      "to": "entitlements",
-      "label": "reads"
+      "to": "entitlements"
     },
     {
       "id": "app-trackingRpcs",
@@ -395,17 +386,12 @@
       "label": "references"
     },
     {
-      "id": "app-noteRpcs",
+      "id": "app-agentNotes",
       "from": "app",
-      "to": "noteRpcs",
+      "to": "agentNotes",
+      "variant": "security",
       "fromSide": "right",
       "toSide": "top"
-    },
-    {
-      "id": "noteRpcs-agentNotes",
-      "from": "noteRpcs",
-      "to": "agentNotes",
-      "variant": "security"
     },
     {
       "id": "companion-consumeQuota",
@@ -479,6 +465,26 @@
       "variant": "security"
     },
     {
+      "id": "contactRpcs-careContacts",
+      "from": "contactRpcs",
+      "to": "careContacts",
+      "label": "grants, looks",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "contactRpcs-events",
+      "from": "contactRpcs",
+      "to": "consentEvents",
+      "label": "appends",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelDy": -24
+    },
+    {
       "id": "consentRpcs-events",
       "from": "profileRpcs",
       "to": "consentEvents",
@@ -528,23 +534,25 @@
       "dot": "rose",
       "title": "RPC-only writes",
       "items": [
-        "Health rows, consent and tokens via RPCs",
-        "accept_terms, set_ai_consent take version, locale",
-        "A trigger stamps following_chosen_at"
+        "Health rows, notes, consent and tokens via RPCs",
+        "Consent and contact RPCs take version, locale",
+        "Server-only stamps: following_chosen_at, debriefed_at"
       ]
     },
     {
       "dot": "cyan",
-      "title": "Debrief and signals",
+      "title": "Trusted contacts",
       "items": [
-        "update_episode stamps debriefed_at",
-        "Only monitor writes signals"
+        "A contact reads only through shared_record",
+        "invite_contact sets profiles.shared_name",
+        "Ended grants and their log go after 90 days"
       ]
     },
     {
       "dot": "amber",
-      "title": "Quotas and jobs",
+      "title": "Signals, quotas and jobs",
       "items": [
+        "Only monitor writes signals",
         "consume_quota counts per user and day",
         "prune_expired_caches runs hourly at :17"
       ]

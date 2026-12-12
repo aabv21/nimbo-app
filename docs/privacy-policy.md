@@ -64,7 +64,9 @@ Nimbo collects only what each feature needs. For each kind of data, here is what
 - **The AI companion, only with your AI consent.** What it receives is described in the next section, [Nimbo’s AI](#ai). The server keeps only Nimbo’s short notes about you.
 - **Your voice, only with the AI on and only while you hold the mic.** See [Nimbo’s AI](#ai). Nimbo never records or keeps audio.
 - **Notifications, only if you allow them.** Your phone’s push token (the address push services deliver to), your phone type (iPhone or Android), when it was last registered and a fingerprint of a random code made on your phone, so only that phone can register or remove its token. If another account already holds your phone’s token, Nimbo proves your phone receives it with a one-time code sent as a silent notification; for that check the server keeps the token, your account and fingerprints of the code for up to 2 hours. To confirm delivery, the server keeps each notification’s receipt number and token for 2 days.
-- **Usage counts.** How many companion messages, safety checks, dictated messages and data exports you used each day, to apply the daily limits.
+- **Trusted contacts, only if you invite someone.** You can let a person you choose see your record. Nimbo keeps what you call them, the name they see you by, a fingerprint of the one-time code until it is used, when you invited them, when they accepted and when they last looked, and one line for each day they looked. They see a summary: your attacks (when, how long and how strong), your medications by name with how many days this month you took each, your check-ins of the last two weeks (sleep and stress) and this week’s habit days (movement, time with people, reading or learning), and only for what you follow. They never see your notes, the dose you wrote, your triggers, alcohol or tobacco, your time zone, your conversation with the AI, Nimbo’s notes about you, your area or your email. You remove their access in Profile at any time, and they stop seeing at that moment. This is your own choice to share; it is not a legal document and gives no one authority over your decisions.
+- **Records shared with you, only if you accept a code.** If someone invites you, Nimbo keeps that you accepted and the days you looked, which that person sees. Their record is shown to you while you are online and is never stored on your phone. It is their data: do not copy it or show it to anyone unless they ask you to.
+- **Usage counts.** How many companion messages, safety checks, dictated messages and data exports you used each day, and how many wrong invitation codes you typed, to apply the daily limits.
 - **Consent records.** Which version of this policy and of the AI text you accepted or declined, when and in which language, to prove your consent as the law requires.
 - **Premium status.** Whether you have premium access, through a purchase or a grant from the owner, and until when.
 - **The check that you are a person.** When you create an account, sign in with a password or ask for a code by email, Cloudflare Turnstile checks that the request comes from a person and not a program. Usually you see nothing; sometimes it asks you to tap a box. Cloudflare receives your IP address and technical details of your phone’s browser component. It never receives your email, your password or anything you record. Nimbo keeps none of it. Required for those steps; signing in with Google or Apple does not use it.
@@ -77,7 +79,7 @@ What Nimbo does not collect: your exact location, your contacts, your photos, ad
 
 Nimbo relies on these legal bases:
 
-- **Your specific consent** (LGPD art. 11 I): your health data and its storage in the United States, and separately the AI companion and its transfer abroad.
+- **Your specific consent** (LGPD art. 11 I): your health data and its storage in the United States, and separately the AI companion and its transfer abroad, and each trusted contact you invite to see your record.
 - **Your consent** (art. 7 I): your approximate area and notifications.
 - **Providing the service you ask for** (art. 7 V): your account, sign-in and its emails, your settings and your premium status.
 - **Legitimate interest in a safe service** (art. 7 IX): push ownership checks, notification receipts, usage counts, sign-in security logs and the check that you are a person.
@@ -152,6 +154,7 @@ Nimbo keeps each kind of data only as long as its purpose needs:
 - **Your records, notes, settings and premium status:** until you delete them, where the app lets you (attacks, doses and Nimbo’s notes), or delete your account. Your account stays until you delete it.
 - **Your phone’s push token:** until you sign out on that phone, the token changes, Expo reports the phone no longer accepts it, or you delete your account.
 - **Consent records:** as long as your account, to prove your consent.
+- **Trusted contacts:** while the access lasts. After you remove it, they leave or an invitation expires, its line is kept 90 days and then erased; so is each day they looked.
 - **Signals:** 30 days. Only the last quiet-stretch notification sent is kept longer, so it is not sent twice.
 - **Pressure forecasts:** 2 days. They are stored per area cell and are not linked to you.
 - **Notification receipts:** 2 days.
@@ -181,7 +184,8 @@ In the app:
 - Edit any attack, medication, check-in or habit day; delete an attack or a dose (to fix a dose, delete it and log it again); archive a medication. To erase your medications, check-ins and habit days entirely, delete your account or write to Nimbo.
 - See and delete Nimbo’s notes in Profile → “What I know about you”.
 - Turn the AI on or off in Profile.
-- **Export my data** (Profile → “Your data”) gives you a JSON file with the records the server keeps: your account’s email, when it was created, your last sign-in and your sign-in methods, your settings (your approximate area, what you follow and your family history answers included), attacks, medications, doses, check-ins, habit days, Nimbo’s notes, signals, consent records, premium status, usage counts and your registered phones (phone type and last registration; never the push token). The conversation is not included: it lives only on your phone.
+- See who can see your record, when each last looked, and remove their access in Profile → “Trusted contacts”. Stop seeing a record shared with you in the same place.
+- **Export my data** (Profile → “Your data”) gives you a JSON file with the records the server keeps: your account’s email, when it was created, your last sign-in and your sign-in methods, your settings (your approximate area, what you follow and your family history answers included), attacks, medications, doses, check-ins, habit days, Nimbo’s notes, signals, consent records, premium status, usage counts, your trusted contacts by the name you gave them with the days they looked, the records shared with you by the name their owner chose, and your registered phones (phone type and last registration; never the push token). The conversation is not included: it lives only on your phone.
 - **Delete my account** (Profile → “Your data”): see [Deleting your account](#delete-your-account).
 
 By email, write to [hello.aabv21@gmail.com](mailto:hello.aabv21@gmail.com) from your account’s address, so Nimbo can check it is you. Requests are free and answered within 15 days. For example, write to remove your approximate area, which the app does not show after setup.

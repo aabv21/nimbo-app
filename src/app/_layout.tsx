@@ -191,6 +191,9 @@ function GatedStack(): React.JSX.Element {
           {screen('episode')}
           {screen('memory')}
           {screen('evidence')}
+          {/* Sharing belongs to the account, like the data rights: no manifest row owns these two. */}
+          {screen('contacts')}
+          {screen('shared')}
           {screen('export')}
           {screen('delete-account')}
           {/* Draws its own scrim and sheet motion over Today, which stays visible below it. */}

@@ -2,7 +2,7 @@
 
 The backend is Supabase (Postgres 17), run locally through the `db:*` scripts ([`local-stack.md`](local-stack.md)).
 This document covers what the migrations create: `public.profiles`, its policies and grants, the
-signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, what a person follows, the family answers and the habit days, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, and the hourly monitor's RPCs, receipts queue and job. Schema changes are new migration files in
+signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, what a person follows, the family answers and the habit days, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, the hourly monitor's RPCs, receipts queue and job, and the trusted contacts (the grants, the access log and their five functions). Schema changes are new migration files in
 `supabase/migrations/`; a merged migration is never edited. The diagram [`diagrams/data-model.svg`](diagrams/data-model.svg) shows how the pieces relate, and [`architecture.md`](architecture.md#the-consent-model) explains why consent is RPC-only.
 
 ## `public.profiles`
@@ -34,6 +34,7 @@ the signup trigger. A client never inserts a row, so every client write is an up
 | `ai_consent_at` | `timestamptz` | nullable; set when consent is given, cleared when it is withdrawn |
 | `ai_consent_version` | `text` | nullable; the AI consent version last answered, yes or no; set only by `set_ai_consent` |
 | `onboarding_completed_at` | `timestamptz` | nullable; not client-writable |
+| `shared_name` | `text` | nullable; 1 to 40 characters, trimmed (`profiles_shared_name_check`); the name the person's trusted contacts see; set only by `invite_contact`, not client-writable ([trusted contacts](#trusted-contacts)) |
 | `created_at`, `updated_at` | `timestamptz` | `not null default now()`; `updated_at` is set by a trigger |
 
 ## Row level security and grants
@@ -51,7 +52,7 @@ cannot be moved to another user. Update is granted on these columns only: `langu
 `theme`, `reduce_motion`, `notify_start`, `notify_end`, `notify_daily_cap`, `lock_screen_detail`,
 `coarse_lat`, `coarse_lon`, `known_triggers`, `priority`, `track_period`, `following`, `family_history`: fifteen in
 all. Updating any other column (every consent
-column and both consent versions, `following_chosen_at`, `onboarding_completed_at`, `user_id`) fails with `42501`. Insert and delete are
+column and both consent versions, `following_chosen_at`, `onboarding_completed_at`, `shared_name`, `user_id`) fails with `42501`. Insert and delete are
 revoked outright, so they also fail with `42501` rather than silently matching no rows.
 
 ## Signup and update triggers
@@ -87,13 +88,20 @@ language ([`architecture.md`](architecture.md#the-consent-model)).
 
 | Table | Columns | Access |
 | --- | --- | --- |
-| `consent_texts` | `kind` (`terms` or `ai`), `version` (a `YYYY-MM-DD` date), `published_at date`; primary key `(kind, version)` | RLS on; `consent_texts_select_all` lets `authenticated` read every row; no client write; `anon` nothing. Seeded with `('terms', '2026-12-01')` and `('ai', '2026-12-01')`. |
-| `consent_events` | `id uuid`, `user_id` (references `auth.users`, `on delete cascade`), `kind`, `version` (foreign key to `consent_texts`), `locale app_language`, `granted boolean`, `created_at`; indexes `(user_id, created_at)` and `(kind, version)` (the foreign key's, added by the database audit) | RLS on; `consent_events_select_own` with `(select auth.uid())`; select granted to `authenticated`, every write revoked; written only by the two consent RPCs. |
+| `consent_texts` | `kind` (`terms`, `ai`, `share` or `share_member`), `version` (a `YYYY-MM-DD` date), `published_at date`; primary key `(kind, version)` | RLS on; `consent_texts_select_all` lets `authenticated` read every row; no client write; `anon` nothing. Seeded with `('terms', '2026-12-01')` and `('ai', '2026-12-01')`, and by the trusted-contacts migration with `('share', '2026-12-11')` and `('share_member', '2026-12-11')`. |
+| `consent_events` | `id uuid`, `user_id` (references `auth.users`, `on delete cascade`), `kind`, `version` (foreign key to `consent_texts`), `locale app_language`, `granted boolean`, `created_at`; indexes `(user_id, created_at)` and `(kind, version)` (the foreign key's, added by the database audit) | RLS on; `consent_events_select_own` with `(select auth.uid())`; select granted to `authenticated`, every write revoked; written only by the consent functions: `accept_terms`, `set_ai_consent`, `invite_contact`, `accept_invite` and `end_contact`. |
 
 A new text version is one migration that inserts its `consent_texts` row, plus the matching constant in
 `src/account/consent.ts` (`TERMS_VERSION`, `AI_CONSENT_VERSION`); the app's gate then asks every user with an older
 version again. `consent_events` is append-only and lives as long as the account: it is the proof of each answer,
 including every switch of the AI in Profile.
+
+The two sharing kinds are answered per grant, not once per account, so no gate asks them again: `share` is the owner's
+consent to show their record to one contact and `share_member` the contact's to read it, with the constants
+`SHARE_VERSION` and `SHARE_MEMBER_VERSION`. `invite_contact` and `accept_invite` refuse a version `consent_texts` does
+not list for their kind and append the event; the grant's row keeps the version and the language each side agreed to;
+and `end_contact` appends the withdrawal (`granted = false`) under that kept version: a revocation or a cancelled
+invitation as `share`, a contact who leaves as `share_member` ([trusted contacts](#trusted-contacts)).
 
 The server refuses an older version too ("latest" is the newest version `consent_texts` lists for the kind):
 `20261201120000_consent_enforcement.sql` replaces `monitor_targets()` so it skips a profile whose `terms_version` is
@@ -223,9 +231,9 @@ An authenticated caller asking about another user gets `42501`; the service role
 ## AI quotas
 
 `20261128120000_quota.sql` adds the daily limits on the AI calls. `public.usage_counters(user_id, day, kind, count)` holds one
-counter per user, day and `public.quota_kind` (`companion`, `dictation`, `screen`, and `export`, each of the last two added
-alone, by `20261128120200_screen_quota.sql` and `20261201120100_export_quota.sql`, since a new enum value cannot be used in
-the transaction that adds it; `export` is `export-data`'s daily limit, not an AI unit), with primary key `(user_id, day, kind)`, `count >= 0`
+counter per user, day and `public.quota_kind` (`companion`, `dictation`, `screen`, `export` and `invite_code`, each of the last three added
+alone, by `20261128120200_screen_quota.sql`, `20261201120100_export_quota.sql` and `20261211120000_invite_code_quota.sql`, since a new enum value cannot be used in
+the transaction that adds it; `export` is `export-data`'s daily limit and `invite_code` the wrong invitation codes `accept_invite` counts, neither an AI unit), with primary key `(user_id, day, kind)`, `count >= 0`
 and `on delete cascade` from `auth.users`. RLS is on with no policy, and every privilege is revoked from `anon` and
 `authenticated`, so a client can neither read nor write a counter. Counters are kept 30 days
 ([account deletion and export](#account-deletion-and-export)); `export-data` reads them with the service role.
@@ -237,6 +245,10 @@ counter and returns true while the count is below `p_limit`, else false without 
 `p_day` is the app's local day: it is counted as given when within one day of the UTC date (every time zone is), and on the
 UTC day otherwise or when null, so the quota resets at the user's midnight. The day is a counter key, not a stored time, so
 it takes this rule rather than `private.client_time`.
+
+One caller is in the database: `accept_invite` counts each wrong invitation code as an `invite_code` unit, 5 a UTC day
+([trusted contacts](#trusted-contacts)). The 5 is written in its SQL and is `DAILY_LIMITS.invite_code` in `quota.ts`;
+`scripts/__tests__/schema-parity.test.ts` holds the two equal.
 
 ## Companion data
 
@@ -374,20 +386,76 @@ and `claim_signal_push` checks the same, so the newest such row must outlive the
 one row per user. The cost: a stretch whose dated key was never pushed (a cap of 0 for months) and that follows an older
 pushed one is not pushed as `quiet:never` either, which errs on the side of fewer pushes.
 
+## Trusted contacts
+
+`20261211120100_trusted_contacts.sql` lets a person share their own record, read-only, with someone they choose
+([`architecture.md`](architecture.md#trusted-contacts)). It adds two tables, one profile column
+([`shared_name`](#publicprofiles)), two consent kinds ([consent versions](#consent-versions)) and five client
+functions, and changes no other table's policy: a contact reads another person's data only through `shared_record`.
+
+| Object | Contract |
+| --- | --- |
+| `public.care_contacts` | One row per invitation. `id uuid` pk (`gen_random_uuid()`); `user_id`, the owner of the record (cascade from `auth.users`); `member_id`, the contact, null until they accept (cascade from `auth.users`; a check keeps it from being the owner); `owner_label`, what the owner calls the contact (1 to 40 characters, trimmed); `status` (`invited`, `active`, `revoked`, `left` or `cancelled`, default `invited`); `code_hash`, the SHA-256 of the code in hex (`^[0-9a-f]{64}$`), present exactly while the status is `invited`; `code_expires_at`; `invited_at`, `accepted_at`, `ended_at` and `last_viewed_at`; `owner_consent_version` with `owner_locale` and `member_consent_version` with `member_locale`, the text each side agreed to and its language. Three checks keep a row whole: a grant that was ever live (`active`, `revoked` or `left`) has its `member_id`, `accepted_at` and the contact's version and locale, the proof of their consent; an `invited` or `cancelled` row has no `member_id`; and a row that is neither `invited` nor `active` has `ended_at`, which the prune's 90 days count from. Indexes: `(user_id)`, `(member_id)`, unique `(code_hash) where code_hash is not null`, and unique `(user_id, member_id) where status = 'active'`, one live grant per pair. |
+| `care_contacts` access | RLS on with one policy, `care_contacts_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none, not even the grant they hold. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on twelve columns, every one but `code_hash`, `member_id` and `member_locale`, so the owner reads neither the code's hash nor what is the contact's own, their user id and their language (`42501`). No client write: the three functions below are its only writers. |
+| `public.care_access_log` | `contact_id` (references `care_contacts`, `on delete cascade`), `viewed_on date`, `user_id` (the owner, cascade from `auth.users`); primary key `(contact_id, viewed_on)`: one row per contact per day they looked, the day counted in the owner's time zone. Index `(user_id)`. RLS on with `care_access_log_select_own` on `user_id`; `select` granted to `authenticated`, every write revoked, `anon` nothing. Written only by `shared_record`. |
+| `private.shares_part(p_following text[], p_part text) returns boolean` | `immutable`, `search_path = ''`, no client execute. Whether a part of the summary goes with what the owner follows: `episodes`, `medications` and `checkins` with `migraine`, `habitDays` with `brain_health`, anything else false. It is the server's copy of which condition declares which module; `scripts/__tests__/schema-parity.test.ts` holds it equal to the registry. |
+
+The functions are `security definer` with `search_path = ''`, raise `42501` with no signed-in user, are revoked from
+`public` and `anon` and granted to `authenticated`. Each reads the caller from `auth.uid()`: none takes or returns a
+user id.
+
+| Function | Contract |
+| --- | --- |
+| `invite_contact(p_label text, p_shared_name text, p_version text, p_locale app_language) returns jsonb` | The owner invites. `22023` for a null locale, a `p_version` that is not a `share` row of `consent_texts`, a label or a shared name that is null or not 1 to 40 characters once trimmed, or a caller who has not finished onboarding. It locks the caller's `profiles` row, so two invitations at once cannot both pass the counts, and raises `P0003` when the caller already has 5 live grants and unexpired invitations together, and `P0004` when they have made 10 invitations in the last 24 hours, whatever became of them (inviting and cancelling in a loop would otherwise mint codes without end). Then it sets `profiles.shared_name`, draws the code (8 characters from the 30 of `ABCDEFGHJKMNPQRSTVWXYZ23456789`, which has no I, L, O, U, 0 or 1, each from a random byte below 240 so none is favoured), inserts the grant with the code's hash, an expiry 48 hours on and the owner's version and locale, and appends a `share` consent event. A code whose hash a live invitation already holds is caught inside the function and another is drawn, so the unique index never tells a caller that a hash exists. It answers `{ id, code, expiresAt }`: the one time the code leaves the database. |
+| `accept_invite(p_code text, p_version text, p_locale app_language) returns text` | The contact accepts. `22023` for a null locale, a `p_version` that is not a `share_member` row, or a caller who has not finished onboarding: a contact is someone who accepted the terms and finished setup, as `invite_contact` asks of the owner, and such a refusal spends neither the code nor a try. Past those it answers a word instead of raising, because a raise would roll back the count of a wrong code. It locks the caller's `profiles` row, so tries sent together run one at a time and each reads the count the one before left. `locked` when the caller's `invite_code` counter for the UTC day is already 5, whatever the code. The code is read as typed (anything but letters and digits dropped, then upper case), and matched by its hash against an `invited` row that has not expired, is not the caller's own and does not come from someone who already shares with the caller. No match answers `refused`, the same word for a wrong, used, expired, own or repeated code, after one `invite_code` unit through `consume_quota` ([AI quotas](#ai-quotas)). A match sets `member_id`, `status = 'active'`, `accepted_at`, the contact's version and locale, clears `code_hash`, appends a `share_member` consent event and answers `accepted`. |
+| `end_contact(p_id uuid) returns void` | Either side ends it. `P0002` when the row is not the caller's as owner or as contact. A row that is neither `invited` nor `active` is left as it is, so a repeat changes nothing. The owner's call makes an invitation `cancelled` and a live grant `revoked`, clears `code_hash` and appends a `share` event with `granted = false`; the contact's makes it `left` and appends a `share_member` event with `granted = false`. Both stamp `ended_at`, and the event carries the version and locale kept on the row. |
+| `shared_with_me() returns table (id uuid, shared_name text, since timestamptz)` | `stable`. The caller's active grants as a contact: the grant's id, the name the owner chose to show and `accepted_at`, oldest first. |
+| `shared_record(p_id uuid) returns jsonb` | The one way a contact reads another person's record. Null unless `p_id` is an `active` grant whose contact is the caller: a pending, revoked, left or cancelled grant, someone else's and an unknown id all read the same. The check and the `last_viewed_at` stamp are one `update … returning`, so a read that waits on a revocation sees the revoked row and answers null. It then inserts the day's `care_access_log` row (a second look the same day adds none) and answers the summary below. |
+
+`shared_record` answers exactly `{ sharedName, following, today, episodes, medications, checkins, habitDays }`. Every
+date in it is already the owner's calendar day, counted in their profile's zone (`UTC` without one), and `today` is
+their local date; the zone itself and every instant stay in the database.
+
+| Field | Rows |
+| --- | --- |
+| `sharedName`, `following` | The owner's `shared_name` and what they follow, which the phone turns into the sections it shows. |
+| `episodes` | `{ localDate, minutes, intensity }` for attacks started in the last 90 days, newest first: the day it started, its length in whole minutes (null while it is open) and its intensity. |
+| `medications` | `{ name, doseDaysThisMonth }` for each medication not archived, by name; the count is the distinct local days with a dose of it this calendar month. |
+| `checkins` | `{ localDate, sleepBand, stress }` for the last 14 local days, today included, oldest first. |
+| `habitDays` | `{ localDate, activityMinutes, vigorous, social, mental }` from this week's Monday to today, oldest first. |
+
+A part is null while `private.shares_part` says the owner follows nothing it belongs to, and `[]` when they do and have
+no row, so what a person stops following stops being shared at the next read. The summary never holds a note, the
+`dose_text`, a medication's kind, a trigger or any other tag, alcohol or tobacco, an agent note, a signal, the area,
+the time zone, a clock time, the email or an id of any row or user.
+
+`prune_expired_caches()` is redefined with the earlier deletes unchanged, plus `care_contacts` rows whose `ended_at`
+(or, for an invitation nobody used, `code_expires_at`) is over 90 days old and `care_access_log` rows whose
+`viewed_on` is over 90 days before today's UTC date. Until then an ended grant is history the owner's export keeps.
+An invitation past its expiry keeps the status `invited` and its hash until that prune; it can no longer be accepted
+and no longer counts toward the 5.
+
+**The pins.** Both tables are in `account.test.sql`'s `pinned_user_tables` and in `export-data`'s `EXPORTED_TABLES`
+([account deletion and export](#account-deletion-and-export)). `api_audit.test.sql` pins the five functions among the
+client functions and `care_access_log SELECT` among the table grants; `care_contacts` is absent from that list because
+its `select` is a column grant, which `contacts.test.sql` pins by the three columns it leaves out.
+
 ## Account deletion and export
 
 `export-data` and `delete-account` need no table of their own ([`api.md`](api.md#export-data)). Deletion is Auth's admin
 delete of the `auth.users` row; every `public` table with a `user_id` has an `on delete cascade` foreign key to it, so the
-rows go in the same statement. Those tables are exactly 15: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
-`habit_days`, `agent_notes`, `entitlements`, `usage_counters`, `signals`, `push_tokens` and `consent_events`, which `export-data`
-exports, and `push_claims`, `push_claim_starts` and `push_tickets`, which it leaves out (transient security and delivery
-data). `doses.medication_id` references `medications` with NO ACTION, not cascade: its check runs at the end of the
+rows go in the same statement. Those tables are exactly 17: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
+`habit_days`, `agent_notes`, `entitlements`, `usage_counters`, `signals`, `push_tokens`, `consent_events`, `care_contacts`
+and `care_access_log`, which `export-data` exports, and `push_claims`, `push_claim_starts` and `push_tickets`, which it
+leaves out (transient security and delivery data). `doses.medication_id` references `medications` with NO ACTION, not cascade: its check runs at the end of the
 statement, after the cascade has removed the doses too, so the deletion succeeds; RESTRICT would refuse it.
 `consent_events` cascade too: consent records are kept as long as the account, and the policy says so.
+`care_contacts` cascades from both of its keys to `auth.users`: the owner's deletion takes every grant and invitation
+of theirs with its log, and a contact's deletion takes the grants they held out of each owner's list and log.
 
 `supabase/tests/account.test.sql` pins all of it. A query over `pg_constraint` finds no `public` table with a `user_id`
-lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 15 names of its `pinned_user_tables`
-list; every `public` foreign key to `auth.users` (an `owner_id`, a second key) must cascade and sit on a pinned table; and
+lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 17 names of its `pinned_user_tables`
+list; every `public` foreign key to `auth.users` (an `owner_id`, or a second key such as `care_contacts.member_id`) must cascade and sit on a pinned table; and
 deleting a user with a row in every table leaves none of theirs and every row of another user. `export-data`'s unit test
 reads `pinned_user_tables` from that file and requires `EXPORTED_TABLES` plus `EXCLUDED_TABLES` to equal it, so the two
 lists cannot drift: a new user table fails pgTAP until it is pinned, then the unit test until the function exports or
@@ -419,10 +487,10 @@ privacy policy discloses it as the sign-in security logs.
 
 ## Tests
 
-pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (32), `habits.test.sql` (21), `entitlements.test.sql` (29), `quota.test.sql` (26), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (58), `account.test.sql` (17), `api_audit.test.sql` (41) and `database_audit.test.sql` (20). `profiles.test.sql` covers
+pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (32), `habits.test.sql` (21), `entitlements.test.sql` (29), `quota.test.sql` (26), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (58), `account.test.sql` (17), `api_audit.test.sql` (41), `database_audit.test.sql` (20) and `contacts.test.sql` (84). `profiles.test.sql` covers
 the signup row and its defaults, own-row visibility, the update grants and each refused column,
 both RPCs including the repeat and withdrawal cases, the value checks, function privileges for
-`anon` and `authenticated`, and the refused insert and delete. `consent.test.sql` covers both consent tables (RLS, the seeded versions, the
+`anon` and `authenticated`, and the refused insert and delete. `consent.test.sql` covers both consent tables (RLS, the seeded versions, the two sharing ones included, the
 version and kind checks, the history index), the dropped old signatures, the RPCs' `security definer` and empty
 `search_path`, every refused `accept_terms` (a missing box, an unpublished version, no locale) leaving no version and no
 event, one event per call, the stamps kept within a version and set again for a new one, a downgrade refused for terms and for an AI grant with
@@ -462,7 +530,7 @@ minutes old but not 5 minutes or 25 hours, forgotten once checked), `push_ticket
 monitor function refused to `anon` and `authenticated`, granted to the service role and a definer with an empty
 `search_path`, `request_monitor()` owned by `postgres`, without the Vault secrets doing nothing and with them posting once with the header and the
 30 s timeout, the job at `5 * * * *`, and the prune (signals 30 days stale go, pushed or not, but the newest pushed quiet
-stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 15 user tables, every foreign key to `auth.users` cascading from a pinned table,
+stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 17 user tables, every foreign key to `auth.users` cascading from a pinned table,
 `doses` → `medications` staying NO ACTION, a deletion of a user with doses on a medication, an open episode and a row in
 every table leaving none of theirs and all of another user's, `save_signals` for a deleted user answering and storing
 nothing while another foreign key error (a probe key added in the test's transaction) still raises `23503` (still
@@ -474,7 +542,29 @@ policies `to authenticated` calling `auth.uid()` only inside a select, `search_p
 index on every foreign key's leading columns, no sequence privilege for a client, no `anon` table or column privilege, no client
 write but the profile settings and `push_tokens` deletes, no `timestamp without time zone`, every text column bounded by a check
 or a foreign key but the two consent versions, the two jobs as `postgres` with the prune hourly, a row past and a row inside
-each period the privacy policy states, the typed `to_text_array`, and `signals.kind` bounded by one check listing exactly the seven signal kinds.
+each period the privacy policy states, the typed `to_text_array`, and `signals.kind` bounded by one check listing exactly the seven signal kinds. `contacts.test.sql`
+covers the [trusted contacts](#trusted-contacts) with an owner, a contact, a stranger and an account that only signed
+up: RLS on both tables, no client read of `code_hash`, `member_id` or `member_locale` and no client write of
+`shared_name`; an account that has not finished setup refused both an invitation and a code (`22023`); an invitation
+refused for an unpublished version, an empty label or a 41-character name; the code's 8 characters with no look-alike,
+only its hash stored, the label and the shared name trimmed and the owner's consent recorded in their language; before
+it is accepted, a contact seeing no row, nothing shared and a null summary; the code refused to its own owner, refused
+when wrong or used, accepted in lower case with a hyphen and spaces, and each refusal counted; a second grant from the
+same person refused, and a cancelled invitation reading `cancelled` with its code erased, its end stamped and its
+code refused; an active contact still seeing no row of the table, and `shared_with_me` naming only the grant, the
+shared name and since when; the summary's seven keys and no other (attacks of 90 days as their day, their length in
+whole minutes and their intensity, medications in use by name with their dose days and the archived one left out,
+check-ins of 14 days with sleep and stress, habit days of this week only without alcohol or tobacco) and no note,
+dose text, agent note, trigger, id, email, area, time zone or instant anywhere in it; the tables and `record_inputs`
+still giving the contact nothing of the owner; `last_viewed_at` and one log row a day, which the contact cannot read;
+`today` following the owner's zone (a day later at UTC+14 than at UTC−11); the parts of a condition no longer followed
+sent as null; a stranger with the grant's id reading nothing and unable to end it (`P0002`); five wrong codes refused
+and the sixth `locked`, not counted past the limit; a revocation ending the read at once, a repeat changing nothing,
+and the cancellation and the revocation each recorded once; the limit of five live grants and unexpired invitations
+(`P0003`), an expired invitation freeing its place while its code is refused, a new invitation accepted after a
+revoked one, and a contact leaving; the eleventh invitation of a day refused (`P0004`) whatever was cancelled since; the prune
+dropping a grant ended, and an invitation expired, over 90 days ago with log rows of that age and keeping younger
+ones; and both cascades, the contact's deletion and the owner's.
 
 ## New table checklist
 

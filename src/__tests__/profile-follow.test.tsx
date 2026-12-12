@@ -8,6 +8,7 @@ import { startEpisode } from '../episodes/episodeStore';
 import { translate } from '../i18n';
 import type { MessageKey, Params } from '../i18n';
 import { fetchAgentNotes } from '../memory/agentNotesRepository';
+import { FollowSetting } from '../profile/FollowSetting';
 import { setAiConsent, updateProfile } from '../profile/profileRepository';
 import type { Profile as ProfileRow } from '../profile/profileRepository';
 import { READY_PROFILE, currentAuth, resetAuth } from '../test/authMock';
@@ -152,6 +153,20 @@ describe('what I follow', () => {
       expect(currentAuth().profile?.following).toEqual(['brain_health']);
     });
     expect(mockedConsent).not.toHaveBeenCalled();
+  });
+
+  // The confirmation opens under the choices, where the tab bar can cover its button.
+  test('the confirmation reports where it is, so the screen can bring it into view', async () => {
+    follow({ following: ['migraine', 'brain_health'] });
+    const shown = jest.fn();
+    await render(
+      <FollowedProvider>
+        <FollowSetting userId="user-1" onConfirmShown={shown} />
+      </FollowedProvider>,
+    );
+    await fireEvent.press(screen.getByRole('checkbox', { name: MIGRAINE }));
+    await fireEvent(screen.getByTestId('profile-follow-off'), 'layout', { nativeEvent: { layout: { x: 0, y: 240, width: 300, height: 200 } } });
+    expect(shown).toHaveBeenCalledWith(240);
   });
 
   test('cancelling leaves everything as it was', async () => {
