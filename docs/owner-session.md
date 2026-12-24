@@ -368,10 +368,13 @@ options → "Profile HWUI rendering" (or read `adb shell dumpsys gfxinfo com.aab
 After every pull request of the waves (PRs #1–#5) has merged into `develop`. `main` takes changes only from a
 `release/` branch; do not stack pull requests.
 
+Done on 2026-12-24 as pull request #32, ahead of the live checks in sections 5 to 9: `v1.0.0` is the closed-testing
+version, and what those checks find goes into patch releases.
+
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
-| 11.1 | `git fetch origin && git switch -c release/v1.0.0 origin/develop && git push -u origin release/v1.0.0` (`package.json` and `app.json` already say `1.0.0`) | The branch is on GitHub | Pending |
-| 11.2 | `gh pr create --base main --head release/v1.0.0 --title "release: v1.0.0"`, with assignee `aabv21`, label `release`, the milestone, the Portfolio project and `Closes #…` for the wave issues | CI green on the PR | Pending |
-| 11.3 | The owner merges it in the GitHub UI **with a merge commit** | `release.yml` runs | Pending |
-| 11.4 | `gh release view v1.0.0` and `git ls-remote --tags origin v1.0.0` | The tag points at the merge commit and the release page has its notes | Pending |
-| 11.5 | `gh workflow run keepalive.yml` (the daily ping starts with the release, once the workflow is on `main`), then `gh run list --workflow keepalive.yml --limit 1` | The run succeeds and calls `keep_alive()`, not the "aren't set" notice | Pending |
+| 11.1 | `git fetch origin && git switch -c release/v1.0.0 origin/develop && git push -u origin release/v1.0.0` (`package.json` and `app.json` already say `1.0.0`) | The branch is on GitHub | Done, 2026-12-24 |
+| 11.2 | `gh pr create --base main --head release/v1.0.0 --title "release: v1.0.0"`, with assignee `aabv21`, label `release`, the milestone, the Portfolio project and `Closes #…` for the wave issues | CI green on the PR | Done, 2026-12-24 (#32; the repo had no issues to close) |
+| 11.3 | The owner merges it in the GitHub UI **with a merge commit** | `release.yml` runs | Done, 2026-12-24 (merge commit `8dc6ab4`) |
+| 11.4 | `gh release view v1.0.0` and `git ls-remote --tags origin v1.0.0` | The tag points at the merge commit and the release page has its notes | Done, 2026-12-24 |
+| 11.5 | `gh workflow run keepalive.yml` (the daily ping starts with the release, once the workflow is on `main`), then `gh run list --workflow keepalive.yml --limit 1` | The run succeeds and calls `keep_alive()`, not the "aren't set" notice | Done, 2026-12-24 |
