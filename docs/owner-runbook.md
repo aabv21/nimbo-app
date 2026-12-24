@@ -87,7 +87,7 @@ update a step's status and date when it changes.
 | Have a Brazilian data-protection lawyer review the policy | Pending (before the public store listing) | The Portuguese text first: the legal bases, art. 20, art. 33 VIII, the encarregado, and Mexico's postal-address point; then the care record: the two sharing texts of `2026-12-12` and the health-data sentence (the decision above), a contact's writing staying after they leave, and whether a contact's export should include what they wrote ([`owner-session.md`](owner-session.md#10-before-the-public-listing-not-v100)). |
 | Fill in the Play Console forms | Pending | The privacy policy URL, the Health apps declaration, Data safety, the account-deletion URL (`<policy>#delete-your-account`), the "not a medical device" line and the closed-testing countries ([`owner-session.md`](owner-session.md#9-play-console)). |
 | Run the Maestro suite on both simulators and the mid-range Android check | Pending | `pnpm e2e` on the Android emulator, then the iOS simulator; the preview APK on a 4 GB Snapdragon 6-series or Helio G8x phone ([`owner-session.md`](owner-session.md#7-maestro), [`owner-session.md`](owner-session.md#8-the-mid-range-android-check)). |
-| Open the `release: v1.0.0` pull request | Pending (after PRs #1–#5 merge) | From `release/v1.0.0` cut from `develop`, merged with a merge commit; `release.yml` tags it ([`owner-session.md`](owner-session.md#11-the-release)). |
+| Open the `release: v1.0.0` pull request | Done, 2026-12-24 | Pull request #32 from `release/v1.0.0`, cut from `develop` and merged with a merge commit; `release.yml` tagged it ([`owner-session.md`](owner-session.md#11-the-release)). |
 
 ## Granting premium
 
