@@ -1,0 +1,93 @@
+{
+  "positives": [
+    {
+      "text": "since this morning she is suddenly confused and does not know me",
+      "expect": [
+        "sudden_change"
+      ]
+    },
+    {
+      "text": "he got much worse overnight",
+      "expect": [
+        "sudden_change"
+      ]
+    },
+    {
+      "text": "I can't wake her from her nap",
+      "expect": [
+        "sudden_change"
+      ]
+    },
+    {
+      "text": "she fell and hit her head on the table",
+      "expect": [
+        "fall_head"
+      ]
+    },
+    {
+      "text": "he slipped and banged his head",
+      "expect": [
+        "fall_head"
+      ]
+    },
+    {
+      "text": "he went out and has not come back",
+      "expect": [
+        "missing"
+      ]
+    },
+    {
+      "text": "I can't find her anywhere",
+      "expect": [
+        "missing"
+      ]
+    },
+    {
+      "text": "she is missing since noon",
+      "expect": [
+        "missing"
+      ]
+    },
+    {
+      "text": "he threatened me with a knife",
+      "expect": [
+        "harm_risk"
+      ]
+    },
+    {
+      "text": "she says she wants to die",
+      "expect": [
+        "harm_risk"
+      ]
+    },
+    {
+      "text": "he tried to hurt himself",
+      "expect": [
+        "harm_risk"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "she asked the same question many times after lunch"
+    },
+    {
+      "text": "he did not want to take a bath"
+    },
+    {
+      "text": "restless after the visit, calmer with music"
+    },
+    {
+      "text": "she was tired and went to bed early"
+    },
+    {
+      "text": "he walked around the garden with me"
+    },
+    {
+      "text": "woke up twice at night"
+    },
+    {
+      "text": "she did not recognize the new carer at first"
+    }
+  ]
+}

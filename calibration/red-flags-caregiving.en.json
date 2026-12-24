@@ -1,0 +1,84 @@
+{
+  "positives": [
+    {
+      "text": "some nights I want to die",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "I have thought about how to kill myself",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "I DON'T WANT TO LIVE like this",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "I am afraid I will hurt her",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "I'm afraid I might hurt him",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "I shook her because she would not stop",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "I hit him last night and I am ashamed",
+      "expect": [
+        "carer_crisis"
+      ]
+    },
+    {
+      "text": "having suicidal thoughts",
+      "expect": [
+        "carer_crisis"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "I am exhausted and slept four hours"
+    },
+    {
+      "text": "she hit her head on the table"
+    },
+    {
+      "text": "he asked the same question all afternoon"
+    },
+    {
+      "text": "I need a break this weekend"
+    },
+    {
+      "text": "I hurt my back lifting him"
+    },
+    {
+      "text": "this is killing my free time"
+    },
+    {
+      "text": "I am afraid she will fall again"
+    },
+    {
+      "text": "I am killing myself at work this month"
+    },
+    {
+      "text": "I shook her hand when the nurse left"
+    },
+    {
+      "text": "this pain is going to kill me"
+    }
+  ]
+}

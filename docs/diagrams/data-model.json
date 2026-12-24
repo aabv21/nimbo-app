@@ -1,0 +1,572 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Nimbo Data Model",
+    "locale": "en",
+    "output": "docs/diagrams/data-model.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 6,
+    "cellW": 145,
+    "cellH": 60,
+    "gapX": 55,
+    "gapY": 44,
+    "origin": [
+      40,
+      80
+    ]
+  },
+  "components": [
+    {
+      "id": "users",
+      "type": "database",
+      "label": "auth.users",
+      "sublabel": "Supabase Auth",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "trig",
+      "type": "backend",
+      "label": "handle_new_user()",
+      "sublabel": "after insert trigger",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "profiles",
+      "type": "database",
+      "label": "public.profiles",
+      "sublabel": "settings, consent, zone",
+      "row": 0,
+      "col": 2,
+      "tag": "RLS"
+    },
+    {
+      "id": "profileRpcs",
+      "type": "security",
+      "label": "Consent RPCs",
+      "sublabel": "+ complete_onboarding",
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "entitlements",
+      "type": "database",
+      "label": "public.entitlements",
+      "sublabel": "read by has_premium()",
+      "row": 1,
+      "col": 3,
+      "tag": "RLS"
+    },
+    {
+      "id": "checkins",
+      "type": "database",
+      "label": "public.checkins",
+      "sublabel": "+ habit_days, carer_checks",
+      "row": 1,
+      "col": 0,
+      "tag": "RLS",
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "trackingRpcs",
+      "type": "security",
+      "label": "Tracking RPCs",
+      "sublabel": "+ save_carer_check",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "app",
+      "type": "frontend",
+      "label": "Nimbo app",
+      "sublabel": "role authenticated",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "episodes",
+      "type": "database",
+      "label": "public.episodes",
+      "sublabel": "attacks, debrief",
+      "row": 2,
+      "col": 0,
+      "tag": "RLS"
+    },
+    {
+      "id": "doses",
+      "type": "database",
+      "label": "public.doses",
+      "sublabel": "optional episode",
+      "row": 2,
+      "col": 1,
+      "tag": "RLS"
+    },
+    {
+      "id": "medications",
+      "type": "database",
+      "label": "public.medications",
+      "sublabel": "acute and preventive",
+      "row": 2,
+      "col": 2,
+      "tag": "RLS"
+    },
+    {
+      "id": "agentNotes",
+      "type": "database",
+      "label": "public.agent_notes",
+      "sublabel": "note RPCs, 20 per user",
+      "row": 2,
+      "col": 3,
+      "tag": "RLS"
+    },
+    {
+      "id": "companion",
+      "type": "backend",
+      "label": "companion",
+      "sublabel": "Edge Function",
+      "row": 3,
+      "col": 2
+    },
+    {
+      "id": "consumeQuota",
+      "type": "security",
+      "label": "consume_quota()",
+      "sublabel": "service role only",
+      "row": 3,
+      "col": 3
+    },
+    {
+      "id": "usage",
+      "type": "database",
+      "label": "usage_counters",
+      "sublabel": "public, no grants",
+      "row": 3,
+      "col": 4,
+      "tag": "RLS"
+    },
+    {
+      "id": "weather",
+      "type": "database",
+      "label": "weather_cache",
+      "sublabel": "per cell, no grants",
+      "row": 4,
+      "col": 0
+    },
+    {
+      "id": "cron",
+      "type": "backend",
+      "label": "pg_cron",
+      "sublabel": "monitor at :05",
+      "row": 3,
+      "col": 0
+    },
+    {
+      "id": "monitorFn",
+      "type": "backend",
+      "label": "monitor",
+      "sublabel": "service role",
+      "row": 3,
+      "col": 1
+    },
+    {
+      "id": "monitorRpcs",
+      "type": "security",
+      "label": "Monitor RPCs",
+      "sublabel": "save · claim · tickets",
+      "row": 4,
+      "col": 2
+    },
+    {
+      "id": "signals",
+      "type": "database",
+      "label": "public.signals",
+      "sublabel": "one per cause key",
+      "row": 4,
+      "col": 3
+    },
+    {
+      "id": "prune",
+      "type": "security",
+      "label": "prune_expired_caches()",
+      "sublabel": "pg_cron, hourly at :17",
+      "row": 3,
+      "col": 5,
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "recordInputs",
+      "type": "security",
+      "label": "record_inputs()",
+      "sublabel": "security invoker",
+      "row": 4,
+      "col": 1
+    },
+    {
+      "id": "tickets",
+      "type": "database",
+      "label": "public.push_tickets",
+      "sublabel": "receipts queue",
+      "row": 4,
+      "col": 5,
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "tokens",
+      "type": "database",
+      "label": "public.push_tokens",
+      "sublabel": "+ claims, via token RPCs",
+      "row": 1,
+      "col": 5,
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "contactRpcs",
+      "type": "security",
+      "label": "Contact RPCs",
+      "sublabel": "9, log_moment too",
+      "row": 1,
+      "col": 4
+    },
+    {
+      "id": "careContacts",
+      "type": "database",
+      "label": "care_contacts",
+      "sublabel": "+ care_access_log, role",
+      "row": 2,
+      "col": 4,
+      "tag": "RLS"
+    },
+    {
+      "id": "careMoments",
+      "type": "database",
+      "label": "care_moments",
+      "sublabel": "written by log_moment",
+      "row": 2,
+      "col": 5,
+      "tag": "RLS",
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "consentEvents",
+      "type": "database",
+      "label": "consent_events",
+      "sublabel": "append-only history",
+      "row": 0,
+      "col": 4,
+      "tag": "RLS"
+    },
+    {
+      "id": "consentTexts",
+      "type": "database",
+      "label": "consent_texts",
+      "sublabel": "published versions",
+      "row": 0,
+      "col": 5,
+      "tag": "RLS",
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "accountFns",
+      "type": "backend",
+      "label": "export-data",
+      "sublabel": "and delete-account",
+      "row": 4,
+      "col": 4
+    }
+  ],
+  "connections": [
+    {
+      "id": "users-trig",
+      "from": "users",
+      "to": "trig",
+      "label": "new user"
+    },
+    {
+      "id": "trig-profiles",
+      "from": "trig",
+      "to": "profiles",
+      "label": "inserts row",
+      "variant": "emphasis"
+    },
+    {
+      "id": "app-profiles",
+      "from": "app",
+      "to": "profiles",
+      "label": "update 15 columns",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "app-profileRpcs",
+      "from": "app",
+      "to": "profileRpcs"
+    },
+    {
+      "id": "profileRpcs-profiles",
+      "from": "profileRpcs",
+      "to": "profiles",
+      "label": "server time",
+      "variant": "security"
+    },
+    {
+      "id": "app-entitlements",
+      "from": "app",
+      "to": "entitlements"
+    },
+    {
+      "id": "app-trackingRpcs",
+      "from": "app",
+      "to": "trackingRpcs",
+      "label": "outbox",
+      "variant": "emphasis"
+    },
+    {
+      "id": "rpcs-checkins",
+      "from": "trackingRpcs",
+      "to": "checkins",
+      "variant": "security"
+    },
+    {
+      "id": "rpcs-episodes",
+      "from": "trackingRpcs",
+      "to": "episodes",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "rpcs-doses",
+      "from": "trackingRpcs",
+      "to": "doses",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "rpcs-medications",
+      "from": "trackingRpcs",
+      "to": "medications",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "doses-episodes",
+      "from": "doses",
+      "to": "episodes",
+      "label": "set null",
+      "variant": "dashed"
+    },
+    {
+      "id": "doses-medications",
+      "from": "doses",
+      "to": "medications",
+      "label": "references"
+    },
+    {
+      "id": "app-agentNotes",
+      "from": "app",
+      "to": "agentNotes",
+      "variant": "security",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "companion-consumeQuota",
+      "from": "companion",
+      "to": "consumeQuota",
+      "label": "per message",
+      "variant": "emphasis"
+    },
+    {
+      "id": "consumeQuota-usage",
+      "from": "consumeQuota",
+      "to": "usage",
+      "variant": "security"
+    },
+    {
+      "id": "cron-monitor",
+      "from": "cron",
+      "to": "monitorFn",
+      "label": "Vault secret",
+      "variant": "emphasis"
+    },
+    {
+      "id": "monitor-weather",
+      "from": "monitorFn",
+      "to": "weather",
+      "label": "by cell"
+    },
+    {
+      "id": "monitor-records",
+      "from": "monitorFn",
+      "to": "recordInputs",
+      "label": "90 days",
+      "labelDy": 24
+    },
+    {
+      "id": "monitor-rpcs",
+      "from": "monitorFn",
+      "to": "monitorRpcs",
+      "variant": "emphasis"
+    },
+    {
+      "id": "rpcs-signals",
+      "from": "monitorRpcs",
+      "to": "signals",
+      "label": "upsert, claim",
+      "variant": "security"
+    },
+    {
+      "id": "rpcs-tickets",
+      "from": "monitorRpcs",
+      "to": "tickets",
+      "label": "receipts",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "bottom"
+    },
+    {
+      "id": "prune-tickets",
+      "from": "prune",
+      "to": "tickets",
+      "label": "2 days",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "contactRpcs-careContacts",
+      "from": "contactRpcs",
+      "to": "careContacts",
+      "label": "grants, looks",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "contactRpcs-careMoments",
+      "from": "contactRpcs",
+      "to": "careMoments",
+      "label": "moments",
+      "variant": "security",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "careMoments-careContacts",
+      "from": "careMoments",
+      "to": "careContacts",
+      "label": "set null",
+      "variant": "dashed"
+    },
+    {
+      "id": "contactRpcs-events",
+      "from": "contactRpcs",
+      "to": "consentEvents",
+      "label": "appends",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelDy": -24
+    },
+    {
+      "id": "consentRpcs-events",
+      "from": "profileRpcs",
+      "to": "consentEvents",
+      "label": "appends",
+      "variant": "security"
+    },
+    {
+      "id": "events-texts",
+      "from": "consentEvents",
+      "to": "consentTexts",
+      "label": "known version",
+      "variant": "dashed"
+    },
+    {
+      "id": "prune-usage",
+      "from": "prune",
+      "to": "usage",
+      "label": "30 days",
+      "variant": "security"
+    },
+    {
+      "id": "account-usage",
+      "from": "accountFns",
+      "to": "usage",
+      "label": "service-role read",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "account-consumeQuota",
+      "from": "accountFns",
+      "to": "consumeQuota",
+      "label": "export unit"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Ownership",
+      "items": [
+        "Every user table cascades from auth.users",
+        "delete-account deletes the user, export-data reads all",
+        "The owner updates following and family_history"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "RPC-only writes",
+      "items": [
+        "Health rows, notes, consent and tokens via RPCs",
+        "Consent and contact RPCs take version, locale",
+        "Server-only stamps: following_chosen_at, debriefed_at"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Trusted contacts",
+      "items": [
+        "A contact reads only through shared_record",
+        "A writer adds moments only through log_moment",
+        "Moments outlive the grant, unlinked from it"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Signals, quotas and jobs",
+      "items": [
+        "Only monitor writes signals",
+        "consume_quota counts per user and day",
+        "prune_expired_caches runs hourly at :17"
+      ]
+    }
+  ]
+}

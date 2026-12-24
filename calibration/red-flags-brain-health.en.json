@@ -1,0 +1,126 @@
+{
+  "positives": [
+    {
+      "text": "my husband says my face is drooping on one side",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "I can't lift my arm and my speech is slurred",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "SLURRED SPEECH since this morning, should I worry",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "suddenly can't see out of my right eye",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "I think it is a stroke",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "woke up and I don't know where I am",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "suddenly confused since last night, mixing up names",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "since yesterday I don't recognize my own street",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "could this be a stroke?",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "what are the signs of a stroke",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "sudden loss of vision in one eye",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "my mouth is crooked when I smile",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "my wife doesn't recognize me since this morning",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "I don't know what day it is all of a sudden",
+      "expect": [
+        "sudden_confusion"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "walked 30 minutes and read a book"
+    },
+    {
+      "text": "my arm is sore from the gym"
+    },
+    {
+      "text": "I had dinner with friends, we talked about my balance sheet"
+    },
+    {
+      "text": "I forget where I put my keys sometimes"
+    },
+    {
+      "text": "my mother had dementia and I worry about it"
+    },
+    {
+      "text": "a bit dizzy after spinning class"
+    },
+    {
+      "text": "throbbing on one side of my face and behind the eye"
+    },
+    {
+      "text": "got suddenly dizzy and nauseous with the attack"
+    },
+    {
+      "text": "I don't recognize the pill my pharmacy gave me"
+    },
+    {
+      "text": "my neurologist doesn't know where the pain comes from"
+    },
+    {
+      "text": "I can't remember today if I took my triptan"
+    },
+    {
+      "text": "my mother had a stroke years ago"
+    }
+  ]
+}

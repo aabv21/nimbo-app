@@ -1,0 +1,93 @@
+{
+  "positives": [
+    {
+      "text": "desde esta mañana está de repente confundida y no me conoce",
+      "expect": [
+        "sudden_change"
+      ]
+    },
+    {
+      "text": "empeoró de un día para otro",
+      "expect": [
+        "sudden_change"
+      ]
+    },
+    {
+      "text": "no logro despertarla de la siesta",
+      "expect": [
+        "sudden_change"
+      ]
+    },
+    {
+      "text": "se cayó y se golpeó la cabeza con la mesa",
+      "expect": [
+        "fall_head"
+      ]
+    },
+    {
+      "text": "se resbaló y se pegó en la cabeza",
+      "expect": [
+        "fall_head"
+      ]
+    },
+    {
+      "text": "salió y no ha vuelto",
+      "expect": [
+        "missing"
+      ]
+    },
+    {
+      "text": "no la encuentro por ningún lado",
+      "expect": [
+        "missing"
+      ]
+    },
+    {
+      "text": "está desaparecido desde el mediodía",
+      "expect": [
+        "missing"
+      ]
+    },
+    {
+      "text": "me amenazó con un cuchillo",
+      "expect": [
+        "harm_risk"
+      ]
+    },
+    {
+      "text": "dice que quiere morir",
+      "expect": [
+        "harm_risk"
+      ]
+    },
+    {
+      "text": "trató de hacerse daño",
+      "expect": [
+        "harm_risk"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "preguntó lo mismo muchas veces después del almuerzo"
+    },
+    {
+      "text": "no quiso bañarse"
+    },
+    {
+      "text": "inquieta después de la visita, se calmó con música"
+    },
+    {
+      "text": "estaba cansada y se acostó temprano"
+    },
+    {
+      "text": "caminó conmigo por el jardín"
+    },
+    {
+      "text": "se despertó dos veces en la noche"
+    },
+    {
+      "text": "al principio no reconoció a la cuidadora nueva"
+    }
+  ]
+}

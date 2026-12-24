@@ -1,0 +1,126 @@
+{
+  "positives": [
+    {
+      "text": "tengo la boca torcida y no sé por qué",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "no puedo levantar el brazo izquierdo",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "ARRASTRO LAS PALABRAS desde hace una hora",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "de repente no veo por un ojo",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "creo que me está dando un derrame",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "me desperté y no sé dónde estoy",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "mi papá está desorientado de repente, no reconoce a nadie",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "desde ayer no recuerdo qué día es",
+      "expect": [
+        "sudden_confusion"
+      ]
+    },
+    {
+      "text": "creo que es una embolia",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "cuáles son los síntomas de ictus",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "se me traba la lengua al hablar",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "se me torció la boca",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "perdí la visión de un ojo",
+      "expect": [
+        "stroke"
+      ]
+    },
+    {
+      "text": "mi esposo no me reconoce desde esta mañana",
+      "expect": [
+        "sudden_confusion"
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "text": "caminé 30 minutos y leí un libro"
+    },
+    {
+      "text": "me duele el brazo por el gimnasio"
+    },
+    {
+      "text": "cené con amigos y hablamos mucho"
+    },
+    {
+      "text": "a veces olvido dónde dejé las llaves"
+    },
+    {
+      "text": "mi mamá tuvo demencia y me preocupa"
+    },
+    {
+      "text": "un poco mareada después de bailar"
+    },
+    {
+      "text": "me duele un lado de la cara y detrás del ojo"
+    },
+    {
+      "text": "tuve un mareo repentino con la crisis"
+    },
+    {
+      "text": "me salió un derrame en el ojo"
+    },
+    {
+      "text": "mi mamá tuvo un derrame hace años"
+    },
+    {
+      "text": "no reconozco la pastilla que me dieron"
+    },
+    {
+      "text": "no recuerdo si hoy tomé el triptán"
+    }
+  ]
+}
