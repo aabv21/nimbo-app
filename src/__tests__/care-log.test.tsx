@@ -4,6 +4,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { router } from 'expo-router';
 
 import CareLog from '../app/care-log';
+import { fetchCareDays, removeCareDay, writeCachedCareDays } from '../care/careDailyRepository';
+import type { OwnCareDay } from '../care/careDailyRepository';
 import { readCachedCareLog, readCareLogSeen, fetchCareLog, writeCachedCareLog, writeCareLogSeen } from '../care/careLogRepository';
 import type { OwnMoment } from '../care/careLogRepository';
 import { CareLogCard } from '../care/CareLogCard';
@@ -34,6 +36,11 @@ jest.mock('../care/careLogRepository', () => ({
   ...jest.requireActual<typeof import('../care/careLogRepository')>('../care/careLogRepository'),
   fetchCareLog: jest.fn(),
 }));
+jest.mock('../care/careDailyRepository', () => ({
+  ...jest.requireActual<typeof import('../care/careDailyRepository')>('../care/careDailyRepository'),
+  fetchCareDays: jest.fn(),
+  removeCareDay: jest.fn(),
+}));
 jest.mock('../contacts/contactsRepository', () => ({
   ...jest.requireActual<typeof import('../contacts/contactsRepository')>('../contacts/contactsRepository'),
   fetchContacts: jest.fn(),
@@ -51,7 +58,7 @@ function moment(n: number, more: Partial<OwnMoment> = {}): OwnMoment {
   };
 }
 const FIVE = [1, 2, 3, 4, 5].map((n) => moment(n)).reverse();
-const WRITER: Contact = { id: 'c1', label: 'My daughter', status: 'active', codeExpiresAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T10:00:00Z', lastViewedAt: null, role: 'writer', current: true };
+const WRITER: Contact = { id: 'c1', label: 'My daughter', status: 'active', codeExpiresAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T10:00:00Z', lastViewedAt: null, role: 'writer', current: true, covers: { moments: true, daily: true } };
 
 function answers(moments: OwnMoment[], contacts: Contact[] = [WRITER]): void {
   jest.mocked(fetchCareLog).mockResolvedValue({ ok: true, value: moments });
@@ -65,7 +72,10 @@ beforeEach(() => {
   resetAuth();
   kvRemove(`carelog.${USER}`);
   kvRemove(`carelog.seen.${USER}`);
+  kvRemove(`careday.${USER}`);
+  jest.mocked(removeCareDay).mockResolvedValue({ ok: true, value: true });
   jest.mocked(removeMoment).mockResolvedValue({ ok: true, value: true });
+  jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [] });
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -217,10 +227,17 @@ describe("Today's card", () => {
     expect(router.push).toHaveBeenCalledWith('/contacts');
   });
 
-  test('a writer whose grant is on an earlier text cannot write yet, so it still says nobody can', async () => {
-    answers([], [{ ...WRITER, current: false }]);
+  test('a writer whose grant is on the text from before the care log cannot write yet, so it still says nobody can', async () => {
+    answers([], [{ ...WRITER, current: false, covers: { moments: false, daily: false } }]);
     await card();
     expect(await screen.findByText(t('care.log.nobody'))).toBeOnTheScreen();
+  });
+
+  test('a writer on the text from before the daily sheet still writes moments, so it never says nobody can', async () => {
+    answers([moment(1)], [{ ...WRITER, current: false, covers: { moments: true, daily: false } }]);
+    await card();
+    expect(await screen.findByText(translatePlural('en', 'care.log.count', 1))).toBeOnTheScreen();
+    expect(screen.queryByText(t('care.log.nobody'))).not.toBeOnTheScreen();
   });
 
   test('offline it does not guess who can write', async () => {
@@ -231,6 +248,144 @@ describe("Today's card", () => {
     expect(await screen.findByText(translatePlural('en', 'care.log.count', 1))).toBeOnTheScreen();
     expect(screen.queryByText(t('care.log.nobody'))).not.toBeOnTheScreen();
   });
+});
+
+const sheet = (localDate: string, more: Partial<OwnCareDay> = {}): OwnCareDay => ({
+  localDate, authorLabel: 'My daughter', sleep: 'well', ate: 'little', drank: null, pain: false, fell: true, hitHead: false, ...more,
+});
+
+describe('the daily sheets on the care record', () => {
+  test('lists each sheet with its answers and who saved it, newest first, and says when there is none', async () => {
+    answers([]);
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [sheet('2026-12-10'), sheet('2026-12-09', { sleep: null, ate: null, pain: true, fell: false, hitHead: null, authorLabel: 'My son' })] });
+    await render(<CareLog />, { wrapper: followed });
+    expect(await screen.findByRole('header', { name: t('care.record.title') })).toBeOnTheScreen();
+    const rows = await screen.findAllByTestId('care-log-day');
+    expect(rows).toHaveLength(2);
+    expect(fetchCareDays).toHaveBeenCalledWith('2026-09-12');
+    expect(rows[0]).toHaveTextContent(/Dec 10/);
+    expect(rows[0]).toHaveTextContent(t('care.sheet.sleep', { answer: t('care.sleep.well') }), { exact: false });
+    expect(rows[0]).toHaveTextContent(t('care.sheet.ate', { answer: t('care.intake.little') }), { exact: false });
+    expect(rows[0]).not.toHaveTextContent(t('care.sheet.drank', { answer: '' }), { exact: false });
+    expect(rows[0]).toHaveTextContent(t('care.sheet.pain.no'), { exact: false });
+    expect(rows[0]).toHaveTextContent(`${t('care.sheet.fell.yes')}, ${t('care.sheet.head.no')}`, { exact: false });
+    expect(rows[0]).toHaveTextContent(/My daughter/);
+    expect(rows[1]).toHaveTextContent(t('care.sheet.pain.yes'), { exact: false });
+    expect(rows[1]).toHaveTextContent(t('care.sheet.fell.no'), { exact: false });
+    expect(rows[1]).toHaveTextContent(/My son/);
+    expect(screen.queryByText(t('care.sheet.none'))).not.toBeOnTheScreen();
+  });
+
+  test('with no sheet it says so', async () => {
+    answers([]);
+    await render(<CareLog />, { wrapper: followed });
+    expect(await screen.findByText(t('care.sheet.none'))).toBeOnTheScreen();
+  });
+
+  test('deleting a sheet asks first, removes that day and reads the record again', async () => {
+    answers([]);
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [sheet('2026-12-10'), sheet('2026-11-01')] });
+    await render(<CareLog />, { wrapper: followed });
+    const removes = await screen.findAllByTestId('care-log-day-remove');
+    await fireEvent.press(removes[1] as (typeof removes)[number]);
+    expect(screen.getByText(t('care.sheet.remove.confirm'))).toBeOnTheScreen();
+    expect(removeCareDay).not.toHaveBeenCalled();
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [sheet('2026-12-10')] });
+    await fireEvent.press(screen.getByTestId('care-log-day-remove-confirm'));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('care-log-day')).toHaveLength(1);
+    });
+    // A sheet of any age: this one is weeks old.
+    expect(removeCareDay).toHaveBeenCalledWith('2026-11-01');
+  });
+
+  test('a sheet a contact removed a moment ago is not called a failure: the record is read again and the row goes', async () => {
+    answers([]);
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [sheet('2026-12-10')] });
+    jest.mocked(removeCareDay).mockResolvedValue({ ok: true, value: false });
+    await render(<CareLog />, { wrapper: followed });
+    await fireEvent.press(await screen.findByTestId('care-log-day-remove'));
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [] });
+    await fireEvent.press(screen.getByTestId('care-log-day-remove-confirm'));
+    expect(await screen.findByText(t('care.sheet.none'))).toBeOnTheScreen();
+    expect(screen.queryByText(t('care.log.remove.error'))).not.toBeOnTheScreen();
+  });
+
+  test('a delete that could not be sent says so and keeps the sheet', async () => {
+    answers([]);
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [sheet('2026-12-10')] });
+    jest.mocked(removeCareDay).mockResolvedValue({ ok: false, kind: 'network' });
+    await render(<CareLog />, { wrapper: followed });
+    await fireEvent.press(await screen.findByTestId('care-log-day-remove'));
+    await fireEvent.press(screen.getByTestId('care-log-day-remove-confirm'));
+    expect(await screen.findByText(t('care.log.remove.error'))).toBeOnTheScreen();
+    expect(screen.getByTestId('care-log-day')).toBeOnTheScreen();
+  });
+
+  test('offline it shows the sheets saved on this phone, and offers no delete', async () => {
+    writeCachedCareLog(USER, []);
+    writeCachedCareDays(USER, [sheet('2026-12-10')]);
+    jest.mocked(fetchCareLog).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchContacts).mockResolvedValue({ ok: false, kind: 'network' });
+    await render(<CareLog />, { wrapper: followed });
+    expect(await screen.findByTestId('care-log-day')).toBeOnTheScreen();
+    expect(screen.getByText(t('care.log.offline'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('care-log-day-remove')).not.toBeOnTheScreen();
+  });
+});
+
+describe("Today's card and the daily sheet", () => {
+  const card = (): Promise<unknown> => render(<CareLogCard userId={USER} today={TODAY} />, { wrapper: followed });
+
+  test("says when today's sheet is written", async () => {
+    answers([]);
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [sheet(TODAY)] });
+    await card();
+    expect(await screen.findByTestId('today-carelog-sheet')).toHaveTextContent(t('today.carelog.sheet.done'));
+  });
+
+  test('and when it is not yet, with a sheet from another day', async () => {
+    answers([]);
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [sheet('2026-12-09')] });
+    await card();
+    expect(await screen.findByTestId('today-carelog-sheet')).toHaveTextContent(t('today.carelog.sheet.pending'));
+  });
+
+  test('with writers still on the text from before the daily sheet, it says nobody can fill it and leads to the review', async () => {
+    answers([], [{ ...WRITER, current: false, covers: { moments: true, daily: false } }]);
+    await card();
+    expect(await screen.findByText(t('today.carelog.sheet.nobody'))).toBeOnTheScreen();
+    expect(screen.queryByText(t('care.log.nobody'))).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('today-carelog-sheet-nobody'));
+    expect(router.push).toHaveBeenCalledWith('/contacts');
+  });
+
+  test('with no writer at all it says so once, not twice', async () => {
+    answers([], [{ ...WRITER, role: 'viewer' }]);
+    await card();
+    expect(await screen.findByText(t('care.log.nobody'))).toBeOnTheScreen();
+    expect(screen.queryByText(t('today.carelog.sheet.nobody'))).not.toBeOnTheScreen();
+  });
+
+  test('offline it does not guess about the sheet', async () => {
+    jest.mocked(fetchCareLog).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchContacts).mockResolvedValue({ ok: false, kind: 'network' });
+    await card();
+    await waitFor(() => {
+      expect(fetchCareDays).toHaveBeenCalled();
+    });
+    expect(screen.queryByTestId('today-carelog-sheet')).not.toBeOnTheScreen();
+    expect(screen.queryByText(t('today.carelog.sheet.nobody'))).not.toBeOnTheScreen();
+  });
+});
+
+// A record, never advice: nothing about a medicine or a sheet says when, how much, or how well.
+test.each(Object.entries({ en, es, pt }))('%s: the care record never says a dose is due or late, never says should or must, and never grades', (_locale, catalog) => {
+  const banned = /\b(due|overdue|late|should|must|better|improv\w*|adherence|compliance|atrasad\w*|vencid\w*|deber\w*|debes?|mejor\w*|adherencia|cumplimiento|deve\w*|melhor\w*|adesão|aderência|cumprimento)\b/i;
+  const lines = Object.entries(catalog).filter(([key]) => /^(care\.|today\.carelog\.|contacts\.role\.)/.test(key) && !/^care\.sign\./.test(key));
+  for (const [key, text] of lines) expect({ key, banned: banned.test(text) }).toEqual({ key, banned: false });
 });
 
 // What a person reads about the care log is counts and plain words: no cause, no prediction, no trend, no percentage.

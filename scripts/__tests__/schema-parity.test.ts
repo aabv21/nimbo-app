@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { conditions, packFor, requireModules } from '../../supabase/functions/_shared/condition/index.ts';
 import { DAILY_LIMITS } from '../../supabase/functions/_shared/quota.ts';
+import { SHARE_PARTS } from '../../src/account/consent.ts';
 import { Constants } from '../../src/lib/database.types.ts';
 
 const pack = requireModules(packFor('migraine'), 'cabinet', 'signals');
@@ -70,8 +71,8 @@ test('accept_invite locks the caller before it counts, and refuses at the limit 
 
 // Which part of a shared record goes with which condition: the server's copy against the registry's modules.
 test('private.shares_part sends each part with the condition that declares its module', () => {
-  // The care log's migration re-creates it with the moments.
-  const sql = readFileSync(`${MIGRATIONS_DIR}20261212120100_care_log.sql`, 'utf8');
+  // The daily sheet's migration re-creates it with the daily part.
+  const sql = readFileSync(`${MIGRATIONS_DIR}20261227120100_care_daily.sql`, 'utf8');
   const body = /create or replace function private\.shares_part[\s\S]*?\n\$\$;/.exec(sql)?.[0] ?? '';
   const inSql = Object.fromEntries([...body.matchAll(/when '(\w+)' then '(\w+)' = any/g)].map((match) => [match[1] ?? '', match[2] ?? '']));
   const declares = (has: (pack: (typeof conditions)[string]) => boolean): string | undefined => Object.values(conditions).find(has)?.id;
@@ -81,6 +82,7 @@ test('private.shares_part sends each part with the condition that declares its m
     checkins: declares((pack) => pack.modules.checkin !== undefined),
     habitDays: declares((pack) => pack.modules.habits !== undefined),
     moments: declares((pack) => pack.modules.carelog !== undefined),
+    daily: declares((pack) => pack.modules.carelog !== undefined),
   };
   expect(inSql).toEqual(expected);
 });
@@ -88,12 +90,49 @@ test('private.shares_part sends each part with the condition that declares its m
 const CARE_SQL = readFileSync(`${MIGRATIONS_DIR}20261212120100_care_log.sql`, 'utf8');
 
 // The care log's catalogs are checked in SQL when a contact writes; the server's copy against the pack's.
-test("care_keys lists the care log's five catalogs, key for key and in order", () => {
+const DAILY_SQL = readFileSync(`${MIGRATIONS_DIR}20261227120100_care_daily.sql`, 'utf8');
+
+test("care_keys lists the care record's seven catalogs, key for key and in order", () => {
   const { carelog } = requireModules(packFor('care_record'), 'carelog').modules;
-  const body = /create function public\.care_keys[\s\S]*?\n\$\$;/.exec(CARE_SQL)?.[0] ?? '';
+  const body = /create or replace function public\.care_keys[\s\S]*?\n\$\$;/.exec(DAILY_SQL)?.[0] ?? '';
   const inSql = Object.fromEntries([...body.matchAll(/when '(\w+)' then array\[([^\]]*)\]/g)].map((match) => [match[1] ?? '', [...(match[2] ?? '').matchAll(/'(\w+)'/g)].map((key) => key[1] ?? '')]));
   const keys = (items: readonly { key: string }[]): string[] => items.map((item) => item.key);
-  expect(inSql).toEqual({ kinds: keys(carelog.kinds), before: keys(carelog.before), helped: keys(carelog.helped), day_parts: keys(carelog.dayParts), lengths: keys(carelog.lengths) });
+  expect(inSql).toEqual({
+    kinds: keys(carelog.kinds), before: keys(carelog.before), helped: keys(carelog.helped), day_parts: keys(carelog.dayParts), lengths: keys(carelog.lengths),
+    sleep: keys(carelog.sheet.sleep), intake: keys(carelog.sheet.intake),
+  });
+});
+
+// Which share text brought which part: the phone's copy against the database's, whose `else` is the first text.
+test('private.part_since names the text each part came with, as SHARE_PARTS does', () => {
+  const body = /create or replace function private\.part_since[\s\S]*?\n\$\$;/.exec(DAILY_SQL)?.[0] ?? '';
+  const inSql = Object.fromEntries([...body.matchAll(/when '(\w+)' then '(\d{4}-\d{2}-\d{2})'/g)].map((match) => [match[1] ?? '', match[2] ?? '']));
+  expect(inSql).toEqual(SHARE_PARTS);
+});
+
+// `save_care_day` holds the writer's row while it counts, and its numbers are the pack's.
+test("save_care_day locks the writer before it counts, with the pack's editing days and window and the limit DAILY_LIMITS names", () => {
+  const { carelog } = requireModules(packFor('care_record'), 'carelog').modules;
+  const body = /create function public\.save_care_day[\s\S]*?\n\$\$;/.exec(DAILY_SQL)?.[0] ?? '';
+  const lock = body.indexOf('from public.profiles where user_id = v_user for update');
+  expect(lock).toBeGreaterThan(0);
+  expect(body.indexOf("consume_quota(v_user, 'care_entry'")).toBeGreaterThan(lock);
+  expect(body.indexOf('for share')).toBeGreaterThan(lock);
+  expect(Number(/consume_quota\(v_user, 'care_entry', (\d+), v_day\)/.exec(body)?.[1])).toBe(DAILY_LIMITS.care_entry);
+  expect(Number(/v_date <= v_today - (\d+)/.exec(body)?.[1])).toBe(carelog.sheet.editDays);
+  // Two writers on one new day: the lock comes before the read the merge is made from, or the second save erases the first.
+  const sheetLock = body.indexOf("pg_advisory_xact_lock(pg_catalog.hashtextextended('care_day:'");
+  expect(sheetLock).toBeGreaterThan(0);
+  expect(body.indexOf('from public.care_days d where d.user_id = v_owner and d.local_date = v_date')).toBeGreaterThan(sheetLock);
+  const remove = /create function public\.remove_care_day[\s\S]*?\n\$\$;/.exec(DAILY_SQL)?.[0] ?? '';
+  expect(Number(/p_local_date <= v_today - (\d+)/.exec(remove)?.[1])).toBe(carelog.sheet.editDays);
+  // A removal waits for a save in flight on the same day, on both of its paths, so a sheet removed is not written back.
+  const locks = [...remove.matchAll(/pg_advisory_xact_lock\(pg_catalog\.hashtextextended\('care_day:'/g)].map((match) => match.index);
+  const deletes = [...remove.matchAll(/delete from public\.care_days/g)].map((match) => match.index);
+  expect([locks.length, deletes.length]).toEqual([2, 2]);
+  expect((locks[0] ?? Infinity) < (deletes[0] ?? -1) && (locks[1] ?? Infinity) < (deletes[1] ?? -1) && (locks[1] ?? -1) > (deletes[0] ?? Infinity)).toBe(true);
+  const shared = /create or replace function private\.shared_record_all[\s\S]*?\n\$\$;/.exec(DAILY_SQL)?.[0] ?? '';
+  expect(Number(/d\.local_date > v_today - (\d+)/.exec(shared)?.[1])).toBe(carelog.windowDays);
 });
 
 // `log_moment` holds the writer's row while it looks for the moment and counts it, and its numbers are the pack's.

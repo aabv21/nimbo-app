@@ -33,8 +33,8 @@ jest.mock('../lib/supabase', () => ({ supabase: {} }));
 jest.mock('../redflags/urgentCare', () => ({ showUrgentCare: jest.fn() }));
 
 const t = (key: MessageKey, params?: Params): string => translate('en', key, params);
-const ACTIVE: Contact = { id: 'c1', label: 'My daughter', status: 'active', codeExpiresAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T10:00:00Z', lastViewedAt: '2026-12-09T15:00:00Z', role: 'viewer', current: true };
-const PENDING: Contact = { id: 'c2', label: 'My brother', status: 'invited', codeExpiresAt: '2026-12-12T12:00:00Z', acceptedAt: null, lastViewedAt: null, role: 'viewer', current: true };
+const ACTIVE: Contact = { id: 'c1', label: 'My daughter', status: 'active', codeExpiresAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T10:00:00Z', lastViewedAt: '2026-12-09T15:00:00Z', role: 'viewer', current: true, covers: { moments: true, daily: true } };
+const PENDING: Contact = { id: 'c2', label: 'My brother', status: 'invited', codeExpiresAt: '2026-12-12T12:00:00Z', acceptedAt: null, lastViewedAt: null, role: 'viewer', current: true, covers: { moments: true, daily: true } };
 
 function lists(contacts: Contact[] = [], shared: { id: string; sharedName: string; since: string }[] = []): void {
   jest.mocked(fetchContacts).mockResolvedValue({ ok: true, value: contacts });
@@ -60,7 +60,7 @@ describe('inviting', () => {
   test('says what the contact will and will not see before anything is created', async () => {
     await render(<Contacts />);
     await fireEvent.press(await screen.findByTestId('contacts-invite'));
-    for (const key of ['contacts.consent.sees.episodes', 'contacts.consent.sees.medications', 'contacts.consent.sees.checkins', 'contacts.consent.sees.habits', 'contacts.consent.sees.moments'] as const) {
+    for (const key of ['contacts.consent.sees.episodes', 'contacts.consent.sees.medications', 'contacts.consent.sees.checkins', 'contacts.consent.sees.habits', 'contacts.consent.sees.moments', 'contacts.consent.sees.sheet', 'contacts.consent.sees.care_medications'] as const) {
       expect(screen.getByText(`• ${t(key)}`)).toBeOnTheScreen();
     }
     for (const key of ['contacts.consent.never', 'contacts.consent.only_followed', 'contacts.consent.revoke', 'contacts.consent.not_legal'] as const) {
@@ -308,12 +308,14 @@ describe('what a contact can do', () => {
   });
 
   test('a grant made under an earlier text says so, and reviewing it confirms the new text as it is', async () => {
-    lists([{ ...ACTIVE, current: false }]);
+    lists([{ ...ACTIVE, current: false, covers: { moments: true, daily: false } }]);
     await withCareRecord();
     expect(await screen.findByText(t('contacts.role.outdated'))).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: t('contacts.role.review') })).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('contacts-role-open'));
-    expect(screen.getByText(`• ${t('contacts.consent.sees.moments')}`)).toBeOnTheScreen();
+    for (const key of ['contacts.consent.sees.moments', 'contacts.consent.sees.sheet', 'contacts.consent.sees.care_medications'] as const) {
+      expect(screen.getByText(`• ${t(key)}`)).toBeOnTheScreen();
+    }
     await fireEvent.press(screen.getByTestId('contacts-role-consent'));
     await fireEvent.press(screen.getByTestId('contacts-role-save'));
     await waitFor(() => {
@@ -332,4 +334,11 @@ describe('what a contact can do', () => {
     expect(await screen.findByText(t('contacts.error'))).toBeOnTheScreen();
     expect(screen.getByTestId('contacts-role-save')).toBeOnTheScreen();
   });
+});
+
+// The care record's list shares its dose text; the line about what is never shared is about the migraine cabinet's.
+test.each(['en', 'es', 'pt'] as const)('%s: the dose a contact never sees is named as the cabinet\'s, and the care record\'s list says its dose is shared', (locale) => {
+  const { translate } = jest.requireActual<typeof import('../i18n')>('../i18n');
+  expect(translate(locale, 'contacts.consent.never')).toContain(translate(locale, 'cabinet.title').toLowerCase());
+  expect(translate(locale, 'contacts.consent.sees.care_medications')).toMatch(/dose|dosis/);
 });

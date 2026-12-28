@@ -179,7 +179,7 @@ select is((select (value::jsonb -> 'moments') @> '[{"mine": true}]' from kept wh
 select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
 select is((select count(*)::int from jsonb_array_elements(public.shared_record(pg_temp.grant_id('writer')) -> 'moments') m where (m ->> 'mine')::boolean), 4, 'the writer''s own are marked');
 select is((select array(select jsonb_object_keys(public.shared_record(pg_temp.grant_id('writer'))) order by 1)::text),
-  '{checkins,episodes,following,habitDays,medications,moments,role,sharedName,today,writing}', 'the summary gains its role, whether it can write and the moments, nothing else');
+  '{careDays,checkins,dailyWriting,episodes,following,habitDays,medications,moments,role,sharedName,today,writing}', 'the summary has these keys and no other');
 select pg_temp.as_user('55555555-5555-5555-5555-555555555555');
 select is((select (public.shared_record(pg_temp.grant_id('earlier')) -> 'moments')::text || ',' || (public.shared_record(pg_temp.grant_id('earlier')) ->> 'writing')), 'null,no',
   'a grant made under the first text reads no moment');

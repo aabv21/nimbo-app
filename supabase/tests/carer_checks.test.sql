@@ -77,7 +77,7 @@ update public.profiles set following = '{caregiving}' where user_id = '11111111-
 set local role authenticated;
 select is(public.shared_record((select (value::jsonb ->> 'id')::uuid from kept where name = 'invite')) -> 'following', '[]'::jsonb, 'and nothing at all when that is all they follow');
 select is((select array(select jsonb_object_keys(public.shared_record((select (value::jsonb ->> 'id')::uuid from kept where name = 'invite'))) order by 1)::text),
-  '{checkins,episodes,following,habitDays,medications,moments,role,sharedName,today,writing}', 'its keys are the ones it had');
+  '{careDays,checkins,dailyWriting,episodes,following,habitDays,medications,moments,role,sharedName,today,writing}', 'its keys are the summary''s own, with none for the check');
 
 -- 6. The account's deletion takes it.
 reset role;

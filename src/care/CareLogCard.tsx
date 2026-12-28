@@ -22,7 +22,7 @@ function Card({ userId, today, windowDays }: { userId: string; today: string; wi
   const { t, tp } = useI18n();
   const { color } = useTheme();
   const once = useOncePerFocus();
-  const { moments, writers } = useCareLog(userId, today, windowDays);
+  const { moments, days, live, writers, dailyWriters } = useCareLog(userId, today, windowDays);
   const seen = readCareLogSeen(userId);
   const count = moments?.length ?? 0;
   // Written after the newest moment the owner has looked at; every one, before the first look.
@@ -48,7 +48,26 @@ function Card({ userId, today, windowDays }: { userId: string; today: string; wi
             }}
           />
         </>
-      ) : null}
+      ) : dailyWriters === 0 ? (
+        // Someone writes moments, and nobody's grant is on the text that brought the daily sheet yet.
+        <>
+          <Text style={[styles.body, { color: color.text }]}>{t('today.carelog.sheet.nobody')}</Text>
+          <Button
+            testID="today-carelog-sheet-nobody"
+            variant="secondary"
+            label={t('contacts.role.review')}
+            onPress={() => {
+              once(() => {
+                router.push('/contacts');
+              });
+            }}
+          />
+        </>
+      ) : !live || days === null || dailyWriters === null ? null : (
+        <Text testID="today-carelog-sheet" style={[styles.body, { color: color.text }]}>
+          {t(days.some((day) => day.localDate === today) ? 'today.carelog.sheet.done' : 'today.carelog.sheet.pending')}
+        </Text>
+      )}
       <Pressable
         testID="today-carelog"
         accessibilityRole="button"

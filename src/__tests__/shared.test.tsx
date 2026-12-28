@@ -8,8 +8,8 @@ import { router } from 'expo-router';
 
 import Shared from '../app/shared';
 import { ConditionProvider } from '../condition/ConditionProvider';
-import { acceptWriting, endContact, fetchSharedRecord, logMoment, removeMoment } from '../contacts/contactsRepository';
-import type { SharedMoment, SharedRecord } from '../contacts/sharedRecord';
+import { acceptWriting, endContact, fetchSharedRecord, logMoment, removeMoment, removeSharedCareDay, saveCareDay } from '../contacts/contactsRepository';
+import type { SharedCareDay, SharedMoment, SharedRecord } from '../contacts/sharedRecord';
 import { translate } from '../i18n';
 import type { MessageKey, Params } from '../i18n';
 import { kvKeys } from '../lib/kv';
@@ -40,6 +40,8 @@ jest.mock('../contacts/contactsRepository', () => ({
   acceptWriting: jest.fn(),
   logMoment: jest.fn(),
   removeMoment: jest.fn(),
+  saveCareDay: jest.fn(),
+  removeSharedCareDay: jest.fn(),
 }));
 jest.mock('../redflags/urgentCare', () => ({ showUrgentCare: jest.fn() }));
 // Each form draws one id, so a test can tell a moment sent again from a new one.
@@ -70,6 +72,8 @@ const RECORD: SharedRecord = {
   ],
   role: 'viewer',
   writing: 'no',
+  dailyWriting: 'no',
+  careDays: null,
   moments: null,
 };
 const answer = (record: SharedRecord | null): void => {
@@ -93,6 +97,8 @@ beforeEach(() => {
   jest.mocked(acceptWriting).mockResolvedValue({ ok: true, value: undefined });
   jest.mocked(logMoment).mockResolvedValue({ ok: true, value: 'saved' });
   jest.mocked(removeMoment).mockResolvedValue({ ok: true, value: true });
+  jest.mocked(saveCareDay).mockResolvedValue({ ok: true, value: 'saved' });
+  jest.mocked(removeSharedCareDay).mockResolvedValue({ ok: true, value: true });
   mockIds = 0;
 });
 
@@ -284,6 +290,8 @@ describe('the files', () => {
       'src/app/shared.tsx', 'src/contacts/SharedSections.tsx', 'src/contacts/sharedRecord.ts', 'src/contacts/contactsRepository.ts', 'src/contacts/format.ts', 'src/condition/SharedProvider.tsx',
       // Writing a moment: the form, the consent to write, the record's urgent help, and what draws a moment and its counts.
       'src/contacts/CareArea.tsx', 'src/contacts/MomentForm.tsx', 'src/contacts/WritingConsent.tsx', 'src/contacts/RecordUrgentHelp.tsx', 'src/care/MomentRow.tsx', 'src/care/PatternBlock.tsx', 'src/care/index.ts',
+      // The daily sheet: its form, the row that draws a day, and the delete every row of a care record shares.
+      'src/contacts/DaySheetForm.tsx', 'src/care/DayRow.tsx', 'src/care/RemoveAsk.tsx',
       // Today's card for the records shared with someone who accompanies: a list read online, never kept.
       'src/strain/AccompanyCard.tsx',
     ]) {
@@ -294,7 +302,7 @@ describe('the files', () => {
   });
 
   test('nothing the companion or the monitor runs names a contact table or function', () => {
-    const named = /care_contacts|care_access_log|care_moments|shared_record|shared_with_me|invite_contact|accept_invite|end_contact|set_contact_role|accept_writing|log_moment|remove_moment|carer_checks|save_carer_check/;
+    const named = /care_contacts|care_access_log|care_moments|shared_record|shared_with_me|invite_contact|accept_invite|end_contact|set_contact_role|accept_writing|log_moment|remove_moment|carer_checks|save_carer_check|care_days|save_care_day|remove_care_day/;
     const sources = ['supabase/functions/companion', 'supabase/functions/_shared/companion', 'supabase/functions/monitor'].flatMap(files);
     expect(sources.length).toBeGreaterThan(5);
     expect(sources.filter((path) => named.test(read(path)))).toEqual([]);
@@ -619,6 +627,285 @@ describe('the care record', () => {
     jest.mocked(logMoment).mockResolvedValue({ ok: false, kind: 'network' });
     await fireEvent.press(screen.getByTestId('moment-save'));
     expect(await screen.findByText(t('moment.offline'))).toBeOnTheScreen();
+    expect(kvKeys().sort()).toEqual(before);
+  });
+});
+
+describe('the daily sheet on a shared record', () => {
+  // The owner's today is 2026-12-10. Today's sheet has two answers; yesterday's has a fall.
+  const TODAY_SHEET: SharedCareDay = { localDate: '2026-12-10', sleep: 'well', ate: null, drank: 'little', pain: null, fell: null, hitHead: null };
+  const YESTERDAY: SharedCareDay = { localDate: '2026-12-09', sleep: null, ate: 'well', drank: null, pain: true, fell: true, hitHead: false };
+  const DAILY: SharedRecord = {
+    ...RECORD, following: ['care_record'], episodes: null, medications: null, checkins: null, habitDays: null,
+    role: 'writer', writing: 'yes', moments: [], dailyWriting: 'yes', careDays: [TODAY_SHEET, YESTERDAY],
+  };
+
+  beforeEach(() => {
+    answer(DAILY);
+  });
+
+  test('a viewer whose grant covers it reads each sheet, with no author, no delete and no form', async () => {
+    answer({ ...DAILY, role: 'viewer', writing: 'no', dailyWriting: 'no' });
+    await open();
+    const rows = await screen.findAllByTestId('shared-day');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(t('care.sheet.sleep', { answer: t('care.sleep.well') }), { exact: false });
+    expect(rows[1]).toHaveTextContent(`${t('care.sheet.fell.yes')}, ${t('care.sheet.head.no')}`, { exact: false });
+    expect(screen.queryByTestId('shared-sheet')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('care-log-day-remove')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('shared-daily-ask')).not.toBeOnTheScreen();
+  });
+
+  test('a grant from before the daily sheet shows one line about it, and nothing else new', async () => {
+    answer({ ...DAILY, dailyWriting: 'no', careDays: null });
+    await open();
+    expect(await screen.findByTestId('shared-daily-ask')).toHaveTextContent(t('care.sheet.ask', { name: 'Mum' }));
+    expect(screen.queryByTestId('shared-day')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('shared-sheet')).not.toBeOnTheScreen();
+    // The moments it had are still writable.
+    expect(screen.getByTestId('shared-write')).toBeOnTheScreen();
+  });
+
+  test('a writer who has not agreed to the new text is asked first, with it, and then gets the form', async () => {
+    answer({ ...DAILY, dailyWriting: 'consent' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    expect(screen.getByText(t('shared.writing.body', { name: 'Mum' }))).toBeOnTheScreen();
+    expect(screen.queryByTestId('sheet-save')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('shared-writing-consent'));
+    await fireEvent.press(screen.getByTestId('shared-writing-accept'));
+    expect(await screen.findByTestId('sheet-save')).toBeOnTheScreen();
+    expect(acceptWriting).toHaveBeenCalledWith(GRANT, 'en');
+  });
+
+  test('the form opens with what the day already has, and sends only the answer that changed', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    expect(screen.getByTestId('sheet-day-today')).toBeChecked();
+    expect(screen.getByTestId('sheet-sleep-well')).toBeChecked();
+    expect(screen.getByTestId('sheet-drank-little')).toBeChecked();
+    expect(screen.getByTestId('sheet-save')).toBeDisabled();
+
+    await fireEvent.press(screen.getByTestId('sheet-ate-little'));
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    await waitFor(() => {
+      expect(saveCareDay).toHaveBeenCalledWith(GRANT, { localDate: '2026-12-10', ate: 'little' });
+    });
+    // Saved: the form closes and the record is read again.
+    await waitFor(() => {
+      expect(screen.queryByTestId('sheet-save')).not.toBeOnTheScreen();
+    });
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+  });
+
+  test('tapping the chosen answer clears it, and a second tap while a save is on its way sends nothing more', async () => {
+    let settle: (value: { ok: true; value: 'saved' }) => void = () => undefined;
+    jest.mocked(saveCareDay).mockReturnValue(new Promise((resolve) => { settle = resolve; }));
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-sleep-well'));
+    expect(screen.getByTestId('sheet-sleep-well')).not.toBeChecked();
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    expect(saveCareDay).toHaveBeenCalledTimes(1);
+    expect(saveCareDay).toHaveBeenCalledWith(GRANT, { localDate: '2026-12-10', sleep: null });
+    await act(async () => {
+      settle({ ok: true, value: 'saved' });
+      await Promise.resolve();
+    });
+  });
+
+  test("the days offered are the owner's today and the six before it, each with its own answers", async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    for (const id of ['sheet-day-today', 'sheet-day-yesterday', 'sheet-day-2', 'sheet-day-3', 'sheet-day-4', 'sheet-day-5', 'sheet-day-6']) expect(screen.getByTestId(id)).toBeOnTheScreen();
+    expect(screen.queryByTestId('sheet-day-7')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('sheet-day-yesterday'));
+    expect(screen.getByTestId('sheet-ate-well')).toBeChecked();
+    expect(screen.getByTestId('sheet-sleep-well')).not.toBeChecked();
+    await fireEvent.press(screen.getByTestId('sheet-drank-well'));
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    await waitFor(() => {
+      expect(saveCareDay).toHaveBeenCalledWith(GRANT, { localDate: '2026-12-09', drank: 'well' });
+    });
+  });
+
+  test('the blow to the head is asked only after a fall, opens the urgent help for the record, and is still saved', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    expect(screen.queryByTestId('sheet-head-yes')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('sheet-fell-yes'));
+    await fireEvent.press(screen.getByTestId('sheet-head-yes'));
+    expect(screen.getByTestId('shared-urgent-call')).toBeOnTheScreen();
+    expect(screen.getByTestId('sheet-save')).toBeEnabled();
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    await waitFor(() => {
+      expect(saveCareDay).toHaveBeenCalledWith(GRANT, { localDate: '2026-12-10', fell: true, hitHead: true });
+    });
+    // A no to the fall takes the head question away again.
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-fell-yes'));
+    await fireEvent.press(screen.getByTestId('sheet-head-yes'));
+    await fireEvent.press(screen.getByTestId('sheet-fell-no'));
+    expect(screen.queryByTestId('sheet-head-yes')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    await waitFor(() => {
+      expect(saveCareDay).toHaveBeenLastCalledWith(GRANT, { localDate: '2026-12-10', fell: false });
+    });
+  });
+
+  test('a day that closed meanwhile is said so and the record is read again; the other answers say why nothing was saved', async () => {
+    jest.mocked(saveCareDay).mockResolvedValue({ ok: true, value: 'closed' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-ate-well'));
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    expect(await screen.findByTestId('sheet-closed')).toHaveTextContent(t('care.sheet.closed'));
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+
+    jest.mocked(saveCareDay).mockResolvedValue({ ok: true, value: 'refused' });
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    expect(await screen.findByText(t('moment.refused'))).toBeOnTheScreen();
+    jest.mocked(saveCareDay).mockResolvedValue({ ok: true, value: 'limit' });
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    expect(await screen.findByText(t('care.sheet.limit'))).toBeOnTheScreen();
+    jest.mocked(saveCareDay).mockResolvedValue({ ok: false, kind: 'network' });
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    expect(await screen.findByText(t('moment.offline'))).toBeOnTheScreen();
+    // A failed save leaves the form as it was.
+    expect(screen.getByTestId('sheet-ate-well')).toBeChecked();
+  });
+
+  test('a sheet inside the editing days can be removed from the form, after asking', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-day-yesterday'));
+    await fireEvent.press(screen.getByTestId('sheet-remove'));
+    expect(screen.getByText(t('care.sheet.remove.confirm'))).toBeOnTheScreen();
+    expect(removeSharedCareDay).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('sheet-remove-confirm'));
+    await waitFor(() => {
+      expect(removeSharedCareDay).toHaveBeenCalledWith(GRANT, '2026-12-09');
+    });
+    // A day with no sheet yet offers nothing to remove.
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-day-2'));
+    expect(screen.queryByTestId('sheet-remove')).not.toBeOnTheScreen();
+  });
+
+  test('a read that fails while the sheet form is open closes it with the record: it showed the record, and the taps are not kept', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-ate-well'));
+    jest.mocked(fetchSharedRecord).mockResolvedValue({ ok: false, kind: 'network' });
+    await act(async () => {
+      mockRoute.resume?.('foreground');
+      await Promise.resolve();
+    });
+    expect(await screen.findByText(t('shared.offline'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('sheet-save')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('shared-day')).not.toBeOnTheScreen();
+    expect(JSON.stringify(screen.toJSON())).not.toContain('Mum');
+
+    answer(DAILY);
+    await fireEvent.press(screen.getByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByTestId('shared-title')).toBeOnTheScreen();
+    expect(screen.queryByTestId('sheet-save')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('shared-sheet'));
+    expect(screen.getByTestId('sheet-ate-well')).not.toBeChecked();
+  });
+
+  // The owner's midnight passes while the form is open: the days are dates, not places in a row.
+  test("answers tapped for the oldest day are dropped when that day closes, never moved onto the day that took its place", async () => {
+    jest.mocked(saveCareDay).mockResolvedValue({ ok: true, value: 'closed' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-day-6'));
+    await fireEvent.press(screen.getByTestId('sheet-ate-well'));
+    // The record read again is a day later: 2026-12-04, the day chosen, is no longer offered.
+    answer({ ...DAILY, today: '2026-12-11' });
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    expect(await screen.findByTestId('sheet-closed')).toBeOnTheScreen();
+    expect(saveCareDay).toHaveBeenCalledWith(GRANT, { localDate: '2026-12-04', ate: 'well' });
+    await waitFor(() => {
+      expect(screen.getByTestId('sheet-save')).toBeDisabled();
+    });
+    expect(screen.getByTestId('sheet-ate-well')).not.toBeChecked();
+    expect(screen.getByTestId('sheet-day-6')).not.toBeChecked();
+    expect(saveCareDay).toHaveBeenCalledTimes(1);
+  });
+
+  test("answers tapped for today stay with that date when the owner's day turns: the chip that holds it is now yesterday's", async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-ate-well'));
+    answer({ ...DAILY, today: '2026-12-11' });
+    await act(async () => {
+      mockRoute.resume?.('foreground');
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('sheet-day-yesterday')).toBeChecked();
+    });
+    expect(screen.getByTestId('sheet-ate-well')).toBeChecked();
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    await waitFor(() => {
+      expect(saveCareDay).toHaveBeenCalledWith(GRANT, { localDate: '2026-12-10', ate: 'well' });
+    });
+  });
+
+  test('a form left open when the owner lowers the contact goes at the next read', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    answer({ ...DAILY, role: 'viewer', writing: 'no', dailyWriting: 'no' });
+    await act(async () => {
+      mockRoute.resume?.('foreground');
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('sheet-save')).not.toBeOnTheScreen();
+    });
+    expect(screen.queryByTestId('shared-sheet')).not.toBeOnTheScreen();
+    expect(screen.getAllByTestId('shared-day')).toHaveLength(2);
+  });
+
+  test('a save the server would not take reads the record again, so a form opened on an older answer catches up', async () => {
+    jest.mocked(saveCareDay).mockResolvedValue({ ok: false, kind: 'unknown' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-ate-well'));
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    expect(await screen.findByText(t('moment.error'))).toBeOnTheScreen();
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+    // Offline there is nothing to read again.
+    jest.mocked(saveCareDay).mockResolvedValue({ ok: false, kind: 'network' });
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    expect(await screen.findByText(t('moment.offline'))).toBeOnTheScreen();
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+  });
+
+  test('a sheet someone else already removed is not called a failure: the form closes and the record is read again', async () => {
+    jest.mocked(removeSharedCareDay).mockResolvedValue({ ok: true, value: false });
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-remove'));
+    await fireEvent.press(screen.getByTestId('sheet-remove-confirm'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('sheet-save')).not.toBeOnTheScreen();
+    });
+    expect(screen.queryByText(t('care.log.remove.error'))).not.toBeOnTheScreen();
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+  });
+
+  test('nothing of a sheet being filled reaches this phone\'s storage', async () => {
+    const before = kvKeys().sort();
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-sheet'));
+    await fireEvent.press(screen.getByTestId('sheet-ate-well'));
+    await fireEvent.press(screen.getByTestId('sheet-save'));
+    await waitFor(() => {
+      expect(saveCareDay).toHaveBeenCalled();
+    });
     expect(kvKeys().sort()).toEqual(before);
   });
 });

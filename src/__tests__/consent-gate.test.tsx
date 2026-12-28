@@ -61,7 +61,7 @@ beforeEach(() => {
 });
 
 test('a saved boundary moves on to the AI consent even when a follow-up refresh would fail', async () => {
-  jest.mocked(acceptTerms).mockResolvedValue({ ok: true, value: { ...READY_PROFILE, ...PENDING, adultConfirmedAt: 'a', boundaryAcceptedAt: 'b', termsVersion: '2026-12-01' } });
+  jest.mocked(acceptTerms).mockResolvedValue({ ok: true, value: { ...READY_PROFILE, ...PENDING, adultConfirmedAt: 'a', boundaryAcceptedAt: 'b', termsVersion: '2026-12-27' } });
   await renderRouter('./src/app', { initialUrl: '/' });
   expect(await screen.findByRole('header', { name: t('boundary.title') })).toBeOnTheScreen();
 
@@ -91,7 +91,7 @@ test('an onboarded user without an AI answer opens Today', async () => {
 });
 
 test('an onboarded user with an older terms version is asked again, and accepting returns to Today with the reminders resynced', async () => {
-  resetAuth({ profile: { ...READY_PROFILE, aiEnabled: false, termsVersion: '2026-11-01' } });
+  resetAuth({ profile: { ...READY_PROFILE, aiEnabled: false, termsVersion: '2026-12-01' } });
   jest.mocked(acceptTerms).mockResolvedValue({ ok: true, value: { ...READY_PROFILE, aiEnabled: false } });
   await renderRouter('./src/app', { initialUrl: '/' });
   expect(await screen.findByRole('header', { name: t('boundary.title') })).toBeOnTheScreen();

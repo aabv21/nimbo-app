@@ -42,7 +42,7 @@ test('every red flag why line and every emergency region name is in the catalog'
 
 test("every care-log catalog item, every sign for someone who accompanies and the care record's own red flag has its words", () => {
   const { carelog } = careRecord.modules;
-  for (const catalog of [carelog.kinds, carelog.before, carelog.helped, carelog.dayParts, carelog.lengths]) {
+  for (const catalog of [carelog.kinds, carelog.before, carelog.helped, carelog.dayParts, carelog.lengths, carelog.sheet.sleep, carelog.sheet.intake]) {
     for (const item of catalog) expect({ key: item.labelKey, known: isMessageKey(item.labelKey) }).toEqual({ key: item.labelKey, known: true });
   }
   for (const sign of carelog.recordSigns) expect({ key: sign.whyKey, known: isMessageKey(sign.whyKey) }).toEqual({ key: sign.whyKey, known: true });

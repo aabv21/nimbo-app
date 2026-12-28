@@ -66,6 +66,9 @@ test('the catalogs and the limits', () => {
   expect({ noteMax: carelog.noteMax, windowDays: carelog.windowDays, patterns: carelog.patterns, quietKeys: carelog.quietKeys }).toEqual({
     noteMax: 280, windowDays: 90, patterns: { minMoments: 5, minCount: 3, maxPerGroup: 2 }, quietKeys: ['nothing_noticed', 'nothing'],
   });
+  expect(carelog.sheet.sleep.map((item) => item.key)).toEqual(['well', 'woke_often', 'hardly_slept']);
+  expect(carelog.sheet.intake.map((item) => item.key)).toEqual(['well', 'little', 'almost_nothing']);
+  expect(carelog.sheet.editDays).toBe(7);
   // No medicine in any catalog.
   expect(JSON.stringify([carelog.kinds, carelog.before, carelog.helped])).not.toMatch(/medic|pill|sedat|drug/i);
 });

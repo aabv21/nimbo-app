@@ -1,5 +1,6 @@
-// The care record's part of a shared record, for someone who accompanies: writing a difficult moment (with the consent
-// to write, asked once) and urgent help for the person. Rendered under `SharedProvider`, so the settings are the owner's.
+// The care record's part of a shared record, for someone who accompanies: writing a difficult moment and filling the
+// daily sheet (each with the consent to write, asked once) and urgent help for the person. Rendered under
+// `SharedProvider`, so the settings are the owner's.
 import { ChevronRight } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
@@ -9,6 +10,7 @@ import { useI18n } from '../i18n';
 import { Button } from '../ui/Button';
 import { controlHeight, fonts, space, type } from '../ui/theme';
 import { useTheme } from '../ui/themeContext';
+import { DaySheetForm } from './DaySheetForm';
 import { MomentForm } from './MomentForm';
 import { RecordUrgentHelp } from './RecordUrgentHelp';
 import type { SharedRecord } from './sharedRecord';
@@ -36,9 +38,10 @@ export function CareArea({
   const { t } = useI18n();
   const { color } = useTheme();
   const settings = useModule('carelog');
-  const [step, setStep] = useState<'idle' | 'consent' | 'form'>('idle');
+  const [step, setStep] = useState<'idle' | 'consent' | 'form' | 'dailyConsent' | 'sheet'>('idle');
   const [urgent, setUrgent] = useState(false);
-  const open = step !== 'idle';
+  // Only a moment being written is the writer's own words. The sheet form shows the record, so it goes with it.
+  const open = step === 'consent' || step === 'form';
   useEffect(() => {
     onOpenChange(open);
   }, [open, onOpenChange]);
@@ -85,7 +88,7 @@ export function CareArea({
             if (saved) onChanged();
           }}
         />
-      ) : !recordShown ? null : (
+      ) : !recordShown || step !== 'idle' ? null : (
         <Button
           testID="shared-write"
           label={t('shared.write')}
@@ -94,6 +97,46 @@ export function CareArea({
           }}
         />
       )}
+      {!recordShown || record.careDays === null || record.dailyWriting === 'no' ? null : step === 'dailyConsent' ? (
+        <WritingConsent
+          grantId={grantId}
+          sharedName={record.sharedName}
+          onDone={(accepted) => {
+            setStep(accepted ? 'sheet' : 'idle');
+            if (accepted) onChanged();
+          }}
+        />
+      ) : step === 'sheet' ? (
+        <DaySheetForm
+          grantId={grantId}
+          today={record.today}
+          days={record.careDays}
+          settings={settings}
+          onHeadBlow={() => {
+            setUrgent(true);
+          }}
+          onStale={onChanged}
+          onDone={(changed) => {
+            setStep('idle');
+            if (changed) onChanged();
+          }}
+        />
+      ) : step !== 'idle' ? null : (
+        <Button
+          testID="shared-sheet"
+          variant="secondary"
+          label={t('care.sheet.open')}
+          onPress={() => {
+            setStep(record.dailyWriting === 'consent' ? 'dailyConsent' : 'sheet');
+          }}
+        />
+      )}
+      {/* A grant from before the daily sheet: the person shares it, when they choose, from their own contacts. */}
+      {recordShown && record.careDays === null ? (
+        <Text testID="shared-daily-ask" style={[styles.body, { color: color.textMuted }]}>
+          {t('care.sheet.ask', { name: record.sharedName })}
+        </Text>
+      ) : null}
     </>
   );
 }
