@@ -36,6 +36,8 @@ export const EXPORTED_TABLES = [
   'care_moments',
   'carer_checks',
   'care_days',
+  'care_medications',
+  'care_doses',
 ] as const;
 /** Transient security and delivery data (an hour, or two days): not the user's records. */
 export const EXCLUDED_TABLES = ['push_claims', 'push_claim_starts', 'push_tickets'] as const;
@@ -69,6 +71,9 @@ export interface DataExport {
   /** The difficult moments trusted contacts wrote in the user's care record, by the label of who wrote each. */
   careMoments: Row[];
   careDays: Row[];
+  /** The care record's medication list and the answers noted for it, by the label of who saved each last. */
+  careMedications: Row[];
+  careDoses: Row[];
   /** The user's own weekly checks as someone who accompanies another person. */
   carerChecks: Row[];
   /** The records others share with the user, by the name each owner chose to show; none of their data. */
@@ -85,6 +90,9 @@ const CONTACT_COLUMNS =
 const MOMENT_COLUMNS = 'id,user_id,author_label,local_date,day_part,kinds,distress,before,helped,length,note,created_at';
 // Likewise for a daily sheet: every column but the grant that saved it last.
 const DAY_COLUMNS = 'user_id,local_date,author_label,sleep,ate,drank,pain,fell,hit_head,updated_at';
+// And for the care record's list and its answers.
+const CARE_MEDICATION_COLUMNS = 'id,user_id,author_label,name,dose_text,since_month,retired_on,created_at,updated_at';
+const CARE_DOSE_COLUMNS = 'medication_id,local_date,day_part,user_id,status,author_label,updated_at';
 
 /** Each table's columns and stable order; `usage_counters` is the one read with the service role. */
 const READS = new Map<Table, { select: string; order: string; service?: true }>([
@@ -106,6 +114,8 @@ const READS = new Map<Table, { select: string; order: string; service?: true }>(
   ['care_moments', { select: MOMENT_COLUMNS, order: 'local_date,created_at,id' }],
   ['carer_checks', { select: '*', order: 'local_date' }],
   ['care_days', { select: DAY_COLUMNS, order: 'local_date' }],
+  ['care_medications', { select: CARE_MEDICATION_COLUMNS, order: 'created_at,id' }],
+  ['care_doses', { select: CARE_DOSE_COLUMNS, order: 'local_date,day_part,medication_id' }],
 ]);
 
 type Context = { env: SupabaseEnv; fetchFn: typeof fetch; auth: string; userId: string };
@@ -234,6 +244,8 @@ export async function handleExportData(request: Request, deps: ExportDataDeps): 
       careMoments: of('care_moments'),
       carerChecks: of('carer_checks'),
       careDays: of('care_days'),
+      careMedications: of('care_medications'),
+      careDoses: of('care_doses'),
       sharedWithMe,
     };
     return reply('exported', 200, exported, {}, NO_STORE);

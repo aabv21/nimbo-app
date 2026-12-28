@@ -2,10 +2,13 @@
 // summary, see the look on the owner's side, and lose access the moment it is removed.
 
 import { signInWithEmail } from '../src/auth/emailAuth';
-import { fetchCareDays, removeCareDay } from '../src/care/careDailyRepository';
+import { fetchCareDays, fetchCareDoses, fetchCareMedications, removeCareDay, removeCareDose, removeCareMedication, saveCareMedication } from '../src/care/careDailyRepository';
 import { fetchCareLog } from '../src/care/careLogRepository';
-import { acceptInvite, acceptWriting, endContact, fetchContacts, fetchSharedRecord, fetchSharedWithMe, inviteContact, logMoment, removeMoment, removeSharedCareDay, saveCareDay, setContactRole } from '../src/contacts/contactsRepository';
-import type { MomentDraft } from '../src/contacts/contactsRepository';
+import {
+  acceptInvite, acceptWriting, endContact, fetchContacts, fetchSharedRecord, fetchSharedWithMe, inviteContact, logCareDose, logMoment, removeMoment, removeSharedCareDay, removeSharedCareDose,
+  saveCareDay, saveSharedCareMedication, setContactRole,
+} from '../src/contacts/contactsRepository';
+import type { CareMedicationDraft, MomentDraft } from '../src/contacts/contactsRepository';
 import { anonClient, createUser, deleteUser, loadIntegrationEnv, serviceClient, uniqueEmail } from './helpers';
 
 loadIntegrationEnv();
@@ -243,6 +246,104 @@ test('a writer fills the daily sheet only once both texts cover it, both read it
   expect(await saveCareDay(grant.id, { localDate: today, drank: 'little' }, writer.client)).toEqual({ ok: true, value: 'refused' });
   const lowered = await fetchSharedRecord(grant.id, writer.client);
   expect(lowered.ok && lowered.value).toMatchObject({ role: 'viewer', dailyWriting: 'no', careDays: [expect.objectContaining({ drank: 'well' })] });
+});
+
+// The medication list and what was given, with a writer, a viewer and a third session that has only ids. Both grants are
+// on the text that covers the daily part.
+test('a writer keeps the list and notes what was given, a viewer only reads, and the owner retires and deletes', async () => {
+  const owner = await onboarded('meds-owner', ['care_record']);
+  const writer = await onboarded('meds-writer', ['migraine']);
+  const viewer = await onboarded('meds-viewer', ['migraine']);
+  const stranger = await onboarded('meds-stranger', ['care_record']);
+  const since = new Date(Date.now() - 100 * 86_400_000).toISOString().slice(0, 10);
+  const grantFor = async (label: string, role: 'viewer' | 'writer', member: Session): Promise<string> => {
+    const invited = await inviteContact(label, 'Mum', role, 'en', owner.client);
+    if (!invited.ok) throw new Error('the invitation failed');
+    expect(await acceptInvite(invited.value.code, 'en', member.client)).toEqual({ ok: true, value: 'accepted' });
+    return invited.value.id;
+  };
+  const grant = await grantFor('My daughter', 'writer', writer);
+  const viewing = await grantFor('My son', 'viewer', viewer);
+
+  const start = await fetchSharedRecord(grant, writer.client);
+  if (!start.ok || start.value === null) throw new Error('the writer could not read the shared record');
+  const today = start.value.today;
+  expect(start.value).toMatchObject({ dailyWriting: 'yes', careMedications: [], careDoses: [] });
+
+  // The writer adds an entry and the owner another: one list, each under the label of who saved it.
+  const losartan: CareMedicationDraft = { id: crypto.randomUUID(), name: 'Losartan', doseText: '50 mg', sinceMonth: '2024-03', retired: false };
+  const metformin: CareMedicationDraft = { id: crypto.randomUUID(), name: 'Metformin', doseText: null, sinceMonth: null, retired: false };
+  expect(await saveSharedCareMedication(grant, losartan, writer.client)).toEqual({ ok: true, value: 'saved' });
+  expect(await saveCareMedication(metformin, owner.client)).toEqual({ ok: true, value: 'saved' });
+  const entry = { id: losartan.id, name: 'Losartan', doseText: '50 mg', sinceMonth: '2024-03', retiredOn: null };
+  const other = { id: metformin.id, name: 'Metformin', doseText: null, sinceMonth: null, retiredOn: null };
+  expect(await fetchCareMedications(owner.client)).toEqual({ ok: true, value: [{ ...entry, authorLabel: 'My daughter' }, { ...other, authorLabel: null }] });
+
+  // An answer, then its correction: one row for that medicine, day and part.
+  const dose = { medicationId: losartan.id, localDate: today, dayPart: 'morning', status: 'given' };
+  expect(await logCareDose(grant, dose, writer.client)).toEqual({ ok: true, value: 'saved' });
+  expect(await logCareDose(grant, { ...dose, status: 'refused' }, writer.client)).toEqual({ ok: true, value: 'saved' });
+  expect(await logCareDose(grant, { ...dose, medicationId: metformin.id, dayPart: 'night' }, writer.client)).toEqual({ ok: true, value: 'saved' });
+  const read = await fetchSharedRecord(grant, writer.client);
+  expect(read.ok && read.value).toMatchObject({ careMedications: [entry, other], careDoses: [{ ...dose, status: 'refused' }, { ...dose, medicationId: metformin.id, dayPart: 'night' }] });
+  expect(await fetchCareDoses(since, owner.client)).toEqual({
+    ok: true,
+    value: [{ ...dose, status: 'refused', authorLabel: 'My daughter' }, { ...dose, medicationId: metformin.id, dayPart: 'night', authorLabel: 'My daughter' }],
+  });
+  expect(JSON.stringify(read)).not.toContain(owner.id);
+  expect(JSON.stringify(read)).not.toContain('My daughter');
+
+  // A viewer reads the same and changes nothing.
+  const seen = await fetchSharedRecord(viewing, viewer.client);
+  expect(seen.ok && seen.value).toMatchObject({ role: 'viewer', dailyWriting: 'no', careMedications: [entry, other], careDoses: [expect.objectContaining({ status: 'refused' }), expect.anything()] });
+  expect(await saveSharedCareMedication(viewing, { ...losartan, name: 'Changed' }, viewer.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await logCareDose(viewing, { ...dose, status: 'given' }, viewer.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await removeSharedCareDose(viewing, dose, viewer.client)).toEqual({ ok: true, value: false });
+
+  // Neither table gives a contact anything, nor takes a direct write.
+  expect((await writer.client.from('care_medications').select('id')).data).toEqual([]);
+  expect((await writer.client.from('care_doses').select('status')).data).toEqual([]);
+  expect((await writer.client.from('care_medications').insert({ id: crypto.randomUUID(), user_id: owner.id, name: 'x' })).error).not.toBeNull();
+  expect((await writer.client.from('care_doses').insert({ medication_id: losartan.id, local_date: today, day_part: 'evening', user_id: owner.id, status: 'given', author_label: 'x' })).error).not.toBeNull();
+
+  // Someone with only the ids: the grant's id writes nothing, and an entry's id neither takes it over nor deletes it,
+  // from their own record or through none.
+  expect(await saveSharedCareMedication(grant, { ...losartan, name: 'Taken' }, stranger.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await logCareDose(grant, dose, stranger.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await saveCareMedication({ ...losartan, name: 'Taken' }, stranger.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await removeCareMedication(losartan.id, stranger.client)).toEqual({ ok: true, value: false });
+  expect(await removeCareDose(dose, stranger.client)).toEqual({ ok: true, value: false });
+  expect(await fetchCareMedications(stranger.client)).toEqual({ ok: true, value: [] });
+  expect((await fetchCareMedications(owner.client)).ok && (await fetchCareDoses(since, owner.client))).toMatchObject({ value: [expect.anything(), expect.anything()] });
+
+  // A day past the editing days is closed to a writer, for a new answer and for removing one.
+  const old = new Date(Date.parse(`${today}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+  expect(await logCareDose(grant, { ...dose, localDate: old }, writer.client)).toEqual({ ok: true, value: 'closed' });
+  expect(await removeSharedCareDose(grant, { ...dose, localDate: old }, writer.client)).toEqual({ ok: true, value: false });
+
+  // The owner retires an entry: the writer's next answer for it is closed, and what was noted stays.
+  expect(await saveCareMedication({ ...losartan, retired: true }, owner.client)).toEqual({ ok: true, value: 'saved' });
+  expect(await logCareDose(grant, { ...dose, dayPart: 'evening' }, writer.client)).toEqual({ ok: true, value: 'closed' });
+  const retired = await fetchSharedRecord(grant, writer.client);
+  expect(retired.ok && retired.value).toMatchObject({ careMedications: [{ ...entry, retiredOn: today }, other], careDoses: [expect.anything(), expect.anything()] });
+  // Inside the editing days the writer still takes back what they noted for it; a writer deletes no entry.
+  expect(await removeSharedCareDose(grant, { ...dose, medicationId: metformin.id, dayPart: 'night' }, writer.client)).toEqual({ ok: true, value: true });
+  expect(await removeCareMedication(losartan.id, writer.client)).toEqual({ ok: true, value: false });
+
+  // The owner deletes the entry: it and its answers are gone on both sides.
+  expect(await removeCareMedication(losartan.id, owner.client)).toEqual({ ok: true, value: true });
+  expect(await fetchCareMedications(owner.client)).toEqual({ ok: true, value: [{ ...other, authorLabel: null }] });
+  expect(await fetchCareDoses(since, owner.client)).toEqual({ ok: true, value: [] });
+  const emptied = await fetchSharedRecord(grant, writer.client);
+  expect(emptied.ok && emptied.value).toMatchObject({ careMedications: [other], careDoses: [] });
+  expect(await logCareDose(grant, dose, writer.client)).toEqual({ ok: true, value: 'closed' });
+
+  // Lowered to a viewer, the contact still reads the list and changes nothing.
+  expect(await setContactRole(grant, 'viewer', 'en', owner.client)).toEqual({ ok: true, value: undefined });
+  expect(await saveSharedCareMedication(grant, { ...metformin, name: 'Changed' }, writer.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await logCareDose(grant, { ...dose, medicationId: metformin.id }, writer.client)).toEqual({ ok: true, value: 'refused' });
+  const lowered = await fetchSharedRecord(grant, writer.client);
+  expect(lowered.ok && lowered.value).toMatchObject({ role: 'viewer', dailyWriting: 'no', careMedications: [other] });
 });
 
 // The caregiver's weekly check is theirs alone: not another account's, and not a trusted contact's of their own record.

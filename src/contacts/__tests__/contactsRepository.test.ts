@@ -1,5 +1,5 @@
 import type { Client } from '../../auth/emailAuth';
-import { acceptInvite, acceptWriting, endContact, fetchContacts, fetchSharedRecord, fetchSharedWithMe, inviteContact, logMoment, removeMoment, removeSharedCareDay, saveCareDay, setContactRole } from '../contactsRepository';
+import { acceptInvite, acceptWriting, endContact, fetchContacts, fetchSharedRecord, fetchSharedWithMe, inviteContact, logMoment, logCareDose, removeMoment, removeSharedCareDay, removeSharedCareDose, saveCareDay, saveSharedCareMedication, setContactRole } from '../contactsRepository';
 
 jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 
@@ -80,7 +80,7 @@ test('what is shared with the user is the grant and the name the owner chose', a
 test('a shared record: null is "no access", a record of another shape is a failure, never half a record', async () => {
   expect(await fetchSharedRecord('c9', fakeClient(ok(null)).client)).toEqual({ ok: true, value: null });
   expect(await fetchSharedRecord('c9', fakeClient(ok({ sharedName: 'Mum' })).client)).toEqual({ ok: false, kind: 'unknown' });
-  const record = { sharedName: 'Mum', following: ['brain_health'], today: '2026-12-10', episodes: null, medications: null, checkins: null, habitDays: [], role: 'viewer', writing: 'no', moments: null, dailyWriting: 'no', careDays: null };
+  const record = { sharedName: 'Mum', following: ['brain_health'], today: '2026-12-10', episodes: null, medications: null, checkins: null, habitDays: [], role: 'viewer', writing: 'no', moments: null, dailyWriting: 'no', careDays: null, careMedications: null, careDoses: null };
   const { client, rpc } = fakeClient(ok(record));
   expect(await fetchSharedRecord('c9', client)).toEqual({ ok: true, value: record });
   expect(rpc).toHaveBeenCalledWith('shared_record', { p_id: 'c9' });
@@ -158,4 +158,43 @@ test('a contact removes a sheet by its day through their grant, and hears whethe
   expect(rpc).toHaveBeenCalledWith('remove_care_day', { p_local_date: '2026-12-09', p_id: 'c9' });
   expect(await removeSharedCareDay('c9', '2026-12-09', fakeClient(ok(false)).client)).toEqual({ ok: true, value: false });
   expect(await removeSharedCareDay('c9', '2026-12-09', fakeClient(ok('yes')).client)).toEqual({ ok: false, kind: 'unknown' });
+});
+
+test('an entry of the list is sent whole through the grant, under the server\'s key names, and answers one of the four outcomes', async () => {
+  const entry = { id: 'm1', name: 'Losartán', doseText: '50 mg', sinceMonth: '2024-03', retired: false };
+  const { client, rpc } = fakeClient(ok('saved'));
+  expect(await saveSharedCareMedication('c9', entry, client)).toEqual({ ok: true, value: 'saved' });
+  expect(rpc).toHaveBeenCalledWith('save_care_medication', { p_id: 'c9', p_medication: { id: 'm1', name: 'Losartán', dose_text: '50 mg', since_month: '2024-03', retired: false } });
+  const cleared = fakeClient(ok('saved'));
+  await saveSharedCareMedication('c9', { ...entry, doseText: null, sinceMonth: null, retired: true }, cleared.client);
+  expect(cleared.rpc).toHaveBeenCalledWith('save_care_medication', { p_id: 'c9', p_medication: { id: 'm1', name: 'Losartán', dose_text: null, since_month: null, retired: true } });
+  // The form's save says nothing about retired, so the server leaves the entry on the list or off it.
+  const edited = fakeClient(ok('saved'));
+  await saveSharedCareMedication('c9', { id: 'm1', name: 'Losartán', doseText: null, sinceMonth: null }, edited.client);
+  expect(edited.rpc).toHaveBeenCalledWith('save_care_medication', { p_id: 'c9', p_medication: { id: 'm1', name: 'Losartán', dose_text: null, since_month: null } });
+  for (const outcome of ['refused', 'limit', 'full'] as const) {
+    expect(await saveSharedCareMedication('c9', entry, fakeClient(ok(outcome)).client)).toEqual({ ok: true, value: outcome });
+  }
+  expect(await saveSharedCareMedication('c9', entry, fakeClient(ok('closed')).client)).toEqual({ ok: false, kind: 'unknown' });
+  expect(await saveSharedCareMedication('c9', entry, fakeClient({ data: null, error: {}, status: 0 }).client)).toEqual({ ok: false, kind: 'network' });
+});
+
+test('an answer is sent for one medicine, day and part of the day, and answers one of the four outcomes', async () => {
+  const dose = { medicationId: 'm1', localDate: '2026-12-09', dayPart: 'morning', status: 'given' };
+  const { client, rpc } = fakeClient(ok('saved'));
+  expect(await logCareDose('c9', dose, client)).toEqual({ ok: true, value: 'saved' });
+  expect(rpc).toHaveBeenCalledWith('log_care_dose', { p_id: 'c9', p_dose: { medication_id: 'm1', local_date: '2026-12-09', day_part: 'morning', status: 'given' } });
+  for (const outcome of ['refused', 'limit', 'closed'] as const) {
+    expect(await logCareDose('c9', dose, fakeClient(ok(outcome)).client)).toEqual({ ok: true, value: outcome });
+  }
+  expect(await logCareDose('c9', dose, fakeClient(ok('full')).client)).toEqual({ ok: false, kind: 'unknown' });
+});
+
+test('a contact removes an answer by its medicine, day and part through their grant, and hears whether anything was removed', async () => {
+  const key = { medicationId: 'm1', localDate: '2026-12-09', dayPart: 'morning' };
+  const { client, rpc } = fakeClient(ok(true));
+  expect(await removeSharedCareDose('c9', key, client)).toEqual({ ok: true, value: true });
+  expect(rpc).toHaveBeenCalledWith('remove_care_dose', { p_medication_id: 'm1', p_local_date: '2026-12-09', p_day_part: 'morning', p_id: 'c9' });
+  expect(await removeSharedCareDose('c9', key, fakeClient(ok(false)).client)).toEqual({ ok: true, value: false });
+  expect(await removeSharedCareDose('c9', key, fakeClient(ok('yes')).client)).toEqual({ ok: false, kind: 'unknown' });
 });

@@ -370,6 +370,74 @@ appId: com.aabv21.nimbo
     centerElement: true
     timeout: 20000
 
+# The contact adds a medicine to the list, then notes that it was given this morning; the answer shows in the record.
+- scrollUntilVisible:
+    element:
+      id: "shared-meds"
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: "shared-meds"
+- scrollUntilVisible:
+    element:
+      id: "med-list-open"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "med-list-open"
+- scrollUntilVisible:
+    element:
+      id: "med-add"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "med-add"
+- scrollUntilVisible:
+    element:
+      id: "med-name"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "med-name"
+- inputText: "Losartan"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "med-save"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "med-save"
+- scrollUntilVisible:
+    element:
+      id: "med-list-close"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "med-list-close"
+- scrollUntilVisible:
+    element:
+      id: "med-part-morning"
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: "med-part-morning"
+- scrollUntilVisible:
+    element:
+      id: "med-dose-given"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "med-dose-given"
+- scrollUntilVisible:
+    element:
+      id: "shared-dose"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+
 # The contact signs out; the owner signs back in.
 - scrollUntilVisible:
     element:
@@ -435,6 +503,12 @@ appId: com.aabv21.nimbo
     element:
       id: "care-log-day"
     direction: UP
+    centerElement: true
+# And what the contact noted for the medicine, between the two.
+- scrollUntilVisible:
+    element:
+      id: "care-log-dose"
+    direction: DOWN
     centerElement: true
 - scrollUntilVisible:
     element:

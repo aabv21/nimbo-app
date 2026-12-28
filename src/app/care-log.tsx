@@ -1,16 +1,20 @@
-// The care record: the daily sheets and the difficult moments the user's trusted contacts wrote, what repeats in the
-// moments, and a delete on each entry. Read online; offline it shows the copy on this phone with deletes off.
+// The care record: the daily sheets, what was noted for each medicine and the difficult moments the user's trusted
+// contacts wrote, what repeats in the moments, and a delete on each entry. Read online; offline it shows the copy on this
+// phone with deletes off.
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '../auth/AuthProvider';
-import { removeCareDay } from '../care/careDailyRepository';
+import { removeCareDay, removeCareDose } from '../care/careDailyRepository';
+import type { OwnCareDose } from '../care/careDailyRepository';
 import { writeCareLogSeen } from '../care/careLogRepository';
 import { DayRow } from '../care/DayRow';
+import { DoseRows } from '../care/DoseRow';
 import { MomentRow } from '../care/MomentRow';
 import { PatternBlock } from '../care/PatternBlock';
 import { useCareLog } from '../care/useCareLog';
+import { useCareMedications } from '../care/useCareMedications';
 import type { CareLogSettings } from '../condition';
 import { useModule } from '../condition/ConditionProvider';
 import { removeMoment } from '../contacts/contactsRepository';
@@ -18,6 +22,7 @@ import { useMinuteClock } from '../crisis/useMinuteClock';
 import { useI18n } from '../i18n';
 import { localDate } from '../lib/localDate';
 import { BackButton } from '../ui/BackButton';
+import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 import { Screen } from '../ui/Screen';
 import { fonts, space, type } from '../ui/theme';
@@ -35,7 +40,13 @@ function Log({ userId, settings }: { userId: string; settings: CareLogSettings }
   const { t, tp } = useI18n();
   const { color } = useTheme();
   const today = localDate(useMinuteClock());
-  const { moments, days, live, readError, refresh } = useCareLog(userId, today, settings.windowDays);
+  const { moments, days, live, readError: logError, refresh: refreshLog } = useCareLog(userId, today, settings.windowDays);
+  const list = useCareMedications(userId, today, settings.windowDays);
+  const readError = logError ?? list.readError;
+  const refresh = (): void => {
+    refreshLog();
+    list.refresh();
+  };
 
   // Looking at a live list is what "since you last looked" on Today counts from.
   useEffect(() => {
@@ -93,6 +104,44 @@ function Log({ userId, settings }: { userId: string; settings: CareLogSettings }
                 : {})}
             />
           ))}
+        </>
+      )}
+      {list.medications === null || list.doses === null ? null : (
+        <>
+          <Text accessibilityRole="header" style={[styles.heading, { color: color.text }]}>
+            {t('care.med.title')}
+          </Text>
+          <Button
+            testID="care-meds-open"
+            variant="secondary"
+            label={t('care.med.list.open')}
+            onPress={() => {
+              router.push('/care-medications');
+            }}
+          />
+          {list.doses.length === 0 ? <Text style={[styles.body, { color: color.text }]}>{t('care.med.dose.none')}</Text> : null}
+          <DoseRows<OwnCareDose>
+            testID="care-log-dose"
+            doses={list.doses}
+            medications={list.medications}
+            settings={settings}
+            author={(dose) => dose.authorLabel}
+            {...(list.live
+              ? {
+                  remove: (dose) => ({
+                    testID: 'care-log-dose-remove',
+                    confirmTestID: 'care-log-dose-remove-confirm',
+                    onRemove: async (): Promise<boolean> => {
+                      const result = await removeCareDose({ medicationId: dose.medicationId, localDate: dose.localDate, dayPart: dose.dayPart });
+                      // Removed, or already gone since this list was read: either way it is read again.
+                      if (!result.ok) return false;
+                      list.refresh();
+                      return true;
+                    },
+                  }),
+                }
+              : {})}
+          />
         </>
       )}
       {moments === null ? null : (

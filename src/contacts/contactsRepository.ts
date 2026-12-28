@@ -9,7 +9,7 @@ import { toRequestErrorKind, toThrownErrorKind } from '../lib/requestResult';
 import type { RequestErrorKind, RequestResult } from '../lib/requestResult';
 import { supabase } from '../lib/supabase';
 import { parseSharedRecord } from './sharedRecord';
-import type { SharedCareDay, SharedMoment, SharedRecord } from './sharedRecord';
+import type { SharedCareDay, SharedCareDose, SharedCareMedication, SharedMoment, SharedRecord } from './sharedRecord';
 
 /** The longest label and shared name the server takes. */
 export const LABEL_MAX = 40;
@@ -251,6 +251,61 @@ export async function saveCareDay(grantId: string, change: CareDayChange, client
 export async function removeSharedCareDay(grantId: string, localDate: string, client: Client = supabase): Promise<RequestResult<boolean>> {
   try {
     const { data, error, status } = await client.rpc('remove_care_day', { p_local_date: localDate, p_id: grantId });
+    if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
+    if (typeof data !== 'boolean') return { ok: false, kind: 'unknown' };
+    return { ok: true, value: data };
+  } catch (error) {
+    return { ok: false, kind: toThrownErrorKind(error) };
+  }
+}
+
+/**
+ * An entry as the list sends it: its name, dose text and month replace what the record had. `id` is made on the phone.
+ * `retired` is sent only by the two controls that move an entry off the list or back: a save without it leaves the entry
+ * where it is, so a form opened before someone retired it does not put it back.
+ */
+export type CareMedicationDraft = Pick<SharedCareMedication, 'id' | 'name' | 'doseText' | 'sinceMonth'> & { retired?: boolean };
+
+/** `full`: the list already holds its entries not retired. */
+export type ListOutcome = LogOutcome | 'full';
+
+export type DoseKey = Pick<SharedCareDose, 'medicationId' | 'localDate' | 'dayPart'>;
+
+/** The body `save_care_medication` takes, for the owner's call and a contact's. */
+export function medicationBody(entry: CareMedicationDraft): { id: string; name: string; dose_text: string | null; since_month: string | null; retired?: boolean } {
+  return { id: entry.id, name: entry.name, dose_text: entry.doseText, since_month: entry.sinceMonth, ...(entry.retired === undefined ? {} : { retired: entry.retired }) };
+}
+
+export const isListOutcome = (value: unknown): value is ListOutcome => value === 'saved' || value === 'refused' || value === 'limit' || value === 'full';
+
+/** Adds or replaces one entry of the list in the record `grantId` shares. Online only, like a moment. */
+export async function saveSharedCareMedication(grantId: string, entry: CareMedicationDraft, client: Client = supabase): Promise<RequestResult<ListOutcome>> {
+  try {
+    const { data, error, status } = await client.rpc('save_care_medication', { p_medication: medicationBody(entry), p_id: grantId });
+    if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
+    return isListOutcome(data) ? { ok: true, value: data } : { ok: false, kind: 'unknown' };
+  } catch (error) {
+    return { ok: false, kind: toThrownErrorKind(error) };
+  }
+}
+
+/** Sets the answer for one medicine, day and part of the day. `closed`: the day, or the entry, can no longer be noted. */
+export async function logCareDose(grantId: string, dose: SharedCareDose, client: Client = supabase): Promise<RequestResult<DailyOutcome>> {
+  try {
+    const body = { medication_id: dose.medicationId, local_date: dose.localDate, day_part: dose.dayPart, status: dose.status };
+    const { data, error, status } = await client.rpc('log_care_dose', { p_id: grantId, p_dose: body });
+    if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
+    if (data !== 'saved' && data !== 'refused' && data !== 'limit' && data !== 'closed') return { ok: false, kind: 'unknown' };
+    return { ok: true, value: data };
+  } catch (error) {
+    return { ok: false, kind: toThrownErrorKind(error) };
+  }
+}
+
+/** A writer removes an answer while its day can still be changed. False when nothing was removed. */
+export async function removeSharedCareDose(grantId: string, dose: DoseKey, client: Client = supabase): Promise<RequestResult<boolean>> {
+  try {
+    const { data, error, status } = await client.rpc('remove_care_dose', { p_medication_id: dose.medicationId, p_local_date: dose.localDate, p_day_part: dose.dayPart, p_id: grantId });
     if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
     if (typeof data !== 'boolean') return { ok: false, kind: 'unknown' };
     return { ok: true, value: data };

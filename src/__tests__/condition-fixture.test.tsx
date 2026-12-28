@@ -131,6 +131,7 @@ const PATHS: ReadonlyMap<string, readonly Href[]> = new Map<string, readonly Hre
   ['memory', ['/memory']],
   ['evidence', ['/evidence']],
   ['care-log', ['/care-log']],
+  ['care-medications', ['/care-medications']],
   ['carer-check', ['/carer-check']],
   ['support', ['/support']],
 ]);

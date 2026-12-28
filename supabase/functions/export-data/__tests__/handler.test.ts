@@ -50,6 +50,9 @@ const ROWS: Record<Table, Row[]> = {
   carer_checks: [{ user_id: USER_ID, local_date: '2026-11-30', sleep: 2, own_time: 1, overwhelmed: 2, health: 0 }],
   // The stored sheet names the grant that saved it last; the export must not.
   care_days: [{ user_id: USER_ID, local_date: '2026-12-02', author_label: 'Mi hija', sleep: 'well', fell: false, author_contact_id: idOf(7) }],
+  // Likewise the list's entries and the answers noted for them.
+  care_medications: [{ id: idOf(10), user_id: USER_ID, author_label: 'Mi hija', name: 'Losartán', dose_text: '50 mg', since_month: '2024-03', retired_on: null, author_contact_id: idOf(7) }],
+  care_doses: [{ medication_id: idOf(10), local_date: '2026-12-02', day_part: 'morning', user_id: USER_ID, status: 'given', author_label: 'Mi hija', author_contact_id: idOf(7) }],
 };
 const FOREIGN: Record<Table, Row> = {
   profiles: { user_id: OTHER_ID, language: 'pt' },
@@ -69,6 +72,8 @@ const FOREIGN: Record<Table, Row> = {
   care_moments: { id: idOf(98), user_id: OTHER_ID, author_label: 'Someone', local_date: '2026-12-02' },
   carer_checks: { user_id: OTHER_ID, local_date: '2026-11-30', sleep: 0, own_time: 0, overwhelmed: 0, health: 0 },
   care_days: { user_id: OTHER_ID, local_date: '2026-12-02', author_label: 'Someone', sleep: 'well' },
+  care_medications: { id: idOf(99), user_id: OTHER_ID, name: 'Someone else’s' },
+  care_doses: { medication_id: idOf(99), local_date: '2026-12-02', day_part: 'morning', user_id: OTHER_ID, status: 'given', author_label: 'Someone' },
 };
 // What another person shares with the caller; anything more the function answered would be dropped.
 const SHARED: Row[] = [{ id: idOf(8), shared_name: 'Mamá', since: '2026-12-01T10:00:00Z', user_id: OTHER_ID }];
@@ -168,7 +173,7 @@ describe('export-data', () => {
     const sql = readFileSync(new URL('../../../tests/account.test.sql', import.meta.url), 'utf8');
     const pinned = /create temporary table pinned_user_tables[\s\S]*?array\[([\s\S]*?)\]/.exec(sql)?.[1] ?? '';
     const names = [...pinned.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-    expect(names).toHaveLength(20);
+    expect(names).toHaveLength(22);
     expect([...names].sort()).toEqual([...EXPORTED_TABLES, ...EXCLUDED_TABLES].sort());
     expect(new Set([...EXPORTED_TABLES, ...EXCLUDED_TABLES]).size).toBe(EXPORTED_TABLES.length + EXCLUDED_TABLES.length);
     expect(EXCLUDED_TABLES).toEqual(['push_claims', 'push_claim_starts', 'push_tickets']);
@@ -205,6 +210,8 @@ describe('export-data', () => {
       careMoments: [{ id: idOf(9), user_id: USER_ID, author_label: 'Mi hija', local_date: '2026-12-02', day_part: 'evening', kinds: ['restlessness'], distress: 2 }],
       carerChecks: ROWS.carer_checks,
       careDays: [{ user_id: USER_ID, local_date: '2026-12-02', author_label: 'Mi hija', sleep: 'well', fell: false }],
+      careMedications: [{ id: idOf(10), user_id: USER_ID, author_label: 'Mi hija', name: 'Losartán', dose_text: '50 mg', since_month: '2024-03', retired_on: null }],
+      careDoses: [{ medication_id: idOf(10), local_date: '2026-12-02', day_part: 'morning', user_id: USER_ID, status: 'given', author_label: 'Mi hija' }],
       sharedWithMe: [{ id: idOf(8), shared_name: 'Mamá', since: '2026-12-01T10:00:00Z' }],
     });
   });
@@ -270,6 +277,14 @@ describe('export-data', () => {
 
     const select = calls.find(({ url }) => url.pathname === '/rest/v1/care_days')?.url.searchParams.get('select') ?? '';
     expect(select).toBe('user_id,local_date,author_label,sleep,ate,drank,pain,fell,hit_head,updated_at');
+  });
+
+  test('asks the care record’s list and its answers for every column but the grant that saved each', async () => {
+    const { calls } = await run(world());
+
+    const selectOf = (table: string): string => calls.find(({ url }) => url.pathname === `/rest/v1/${table}`)?.url.searchParams.get('select') ?? '';
+    expect(selectOf('care_medications')).toBe('id,user_id,author_label,name,dose_text,since_month,retired_on,created_at,updated_at');
+    expect(selectOf('care_doses')).toBe('medication_id,local_date,day_part,user_id,status,author_label,updated_at');
   });
 
   test('asks push_tokens for neither the token nor the secret hash, and the file carries neither', async () => {
