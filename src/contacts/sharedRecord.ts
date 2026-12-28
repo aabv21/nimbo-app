@@ -49,6 +49,17 @@ export interface SharedMoment {
   mine: boolean;
 }
 
+/** One day's sheet in the owner's care record. An answer nobody gave is null; `hitHead` only goes with a fall. */
+export interface SharedCareDay {
+  localDate: string;
+  sleep: string | null;
+  ate: string | null;
+  drank: string | null;
+  pain: boolean | null;
+  fell: boolean | null;
+  hitHead: boolean | null;
+}
+
 export interface SharedRecord {
   sharedName: string;
   /** What the owner follows, for the pack their sections and numbers come from. */
@@ -64,6 +75,10 @@ export interface SharedRecord {
   writing: Writing;
   /** Null when the owner does not follow the care record, or the grant's text does not cover it. */
   moments: readonly SharedMoment[] | null;
+  /** Whether the daily sheet can be filled through this grant now. */
+  dailyWriting: Writing;
+  /** Null when the owner does not follow the care record, or the grant's text is from before the daily sheet. */
+  careDays: readonly SharedCareDay[] | null;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -116,6 +131,7 @@ function habitDay(row: Record<string, unknown>): SharedHabitDay | null {
 
 const isKeys = (value: unknown): value is string[] => Array.isArray(value) && value.every((key) => typeof key === 'string');
 const isText = (value: unknown): value is string | null => value === null || typeof value === 'string';
+const isWriting = (value: unknown): value is Writing => value === 'no' || value === 'consent' || value === 'yes';
 /** The longest note the care log takes. */
 export const NOTE_MAX = 280;
 
@@ -129,6 +145,16 @@ export function parseMoment(row: Record<string, unknown>): Omit<SharedMoment, 'm
   return { id, localDate, dayPart, kinds, distress, before, helped, length, note };
 }
 
+const isAnswer = (value: unknown): value is boolean | null => value === null || typeof value === 'boolean';
+
+/** A day's sheet, whoever reads it: every answer's key is there, null when not answered. */
+export function parseCareDay(row: Record<string, unknown>): SharedCareDay | null {
+  const { localDate, sleep, ate, drank, pain, fell, hitHead } = row;
+  if (!isDate(localDate) || !isText(sleep) || !isText(ate) || !isText(drank)) return null;
+  if (!isAnswer(pain) || !isAnswer(fell) || !isAnswer(hitHead) || (hitHead !== null && fell !== true)) return null;
+  return { localDate, sleep, ate, drank, pain, fell, hitHead };
+}
+
 function moment(row: Record<string, unknown>): SharedMoment | null {
   const parsed = parseMoment(row);
   return parsed === null || typeof row.mine !== 'boolean' ? null : { ...parsed, mine: row.mine };
@@ -136,15 +162,16 @@ function moment(row: Record<string, unknown>): SharedMoment | null {
 
 export function parseSharedRecord(value: unknown): SharedRecord | null {
   if (!isRecord(value)) return null;
-  const { sharedName, following, today, role, writing } = value;
+  const { sharedName, following, today, role, writing, dailyWriting } = value;
   if (typeof sharedName !== 'string' || !isDate(today)) return null;
-  if ((role !== 'viewer' && role !== 'writer') || (writing !== 'no' && writing !== 'consent' && writing !== 'yes')) return null;
+  if ((role !== 'viewer' && role !== 'writer') || !isWriting(writing) || !isWriting(dailyWriting)) return null;
   if (!Array.isArray(following) || !following.every((id): id is string => typeof id === 'string')) return null;
   const episodes = part(value.episodes, episode);
   const medications = part(value.medications, medication);
   const checkins = part(value.checkins, checkin);
   const habitDays = part(value.habitDays, habitDay);
   const moments = part(value.moments, moment);
-  if (episodes === undefined || medications === undefined || checkins === undefined || habitDays === undefined || moments === undefined) return null;
-  return { sharedName, following, today, episodes, medications, checkins, habitDays, role, writing, moments };
+  const careDays = part(value.careDays, parseCareDay);
+  if (episodes === undefined || medications === undefined || checkins === undefined || habitDays === undefined || moments === undefined || careDays === undefined) return null;
+  return { sharedName, following, today, episodes, medications, checkins, habitDays, role, writing, moments, dailyWriting, careDays };
 }

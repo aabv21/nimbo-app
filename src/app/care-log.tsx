@@ -1,11 +1,13 @@
-// The care log: the difficult moments the user's trusted contacts wrote in their record, what repeats in them, and a
-// delete on each. Read online; offline it shows the copy on this phone with deletes off.
+// The care record: the daily sheets and the difficult moments the user's trusted contacts wrote, what repeats in the
+// moments, and a delete on each entry. Read online; offline it shows the copy on this phone with deletes off.
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '../auth/AuthProvider';
+import { removeCareDay } from '../care/careDailyRepository';
 import { writeCareLogSeen } from '../care/careLogRepository';
+import { DayRow } from '../care/DayRow';
 import { MomentRow } from '../care/MomentRow';
 import { PatternBlock } from '../care/PatternBlock';
 import { useCareLog } from '../care/useCareLog';
@@ -33,7 +35,7 @@ function Log({ userId, settings }: { userId: string; settings: CareLogSettings }
   const { t, tp } = useI18n();
   const { color } = useTheme();
   const today = localDate(useMinuteClock());
-  const { moments, live, readError, refresh } = useCareLog(userId, today, settings.windowDays);
+  const { moments, days, live, readError, refresh } = useCareLog(userId, today, settings.windowDays);
 
   // Looking at a live list is what "since you last looked" on Today counts from.
   useEffect(() => {
@@ -53,16 +55,51 @@ function Log({ userId, settings }: { userId: string; settings: CareLogSettings }
         />
       </View>
       <Text accessibilityRole="header" style={[styles.title, { color: color.text }]}>
-        {t('care.log.title')}
+        {t('care.record.title')}
       </Text>
-      <Text style={[styles.sub, { color: color.textMuted }]}>{t('care.log.intro')}</Text>
+      <Text style={[styles.sub, { color: color.textMuted }]}>{t('care.record.intro')}</Text>
       {readError === undefined ? null : moments === null ? (
         <Notice tone="danger" title={t('care.log.error')} action={{ label: t('common.retry'), onPress: refresh }} />
       ) : (
         <Notice tone="info" title={t('care.log.offline')} announce={false} />
       )}
+      {days === null ? null : (
+        <>
+          <Text accessibilityRole="header" style={[styles.heading, { color: color.text }]}>
+            {t('care.sheet.title')}
+          </Text>
+          {days.length === 0 ? <Text style={[styles.body, { color: color.text }]}>{t('care.sheet.none')}</Text> : null}
+          {days.map((day) => (
+            <DayRow
+              key={day.localDate}
+              testID="care-log-day"
+              day={day}
+              author={day.authorLabel}
+              settings={settings}
+              {...(live
+                ? {
+                    remove: {
+                      testID: 'care-log-day-remove',
+                      confirmTestID: 'care-log-day-remove-confirm',
+                      onRemove: async (): Promise<boolean> => {
+                        const result = await removeCareDay(day.localDate);
+                        // Removed, or already gone since this list was read: either way it is read again.
+                        if (!result.ok) return false;
+                        refresh();
+                        return true;
+                      },
+                    },
+                  }
+                : {})}
+            />
+          ))}
+        </>
+      )}
       {moments === null ? null : (
         <>
+          <Text accessibilityRole="header" style={[styles.heading, { color: color.text }]}>
+            {t('care.log.title')}
+          </Text>
           <Text testID="care-log-count" style={[styles.body, { color: color.text }]}>
             {moments.length === 0 ? t('care.log.count.none') : tp('care.log.count', moments.length)}
           </Text>
@@ -99,6 +136,7 @@ function Log({ userId, settings }: { userId: string; settings: CareLogSettings }
 const styles = StyleSheet.create({
   top: { alignItems: 'flex-start' },
   title: { fontFamily: fonts.display, fontSize: type.display, lineHeight: 34 },
+  heading: { fontFamily: fonts.bodyBold, fontSize: type.body, lineHeight: 24, marginTop: space[2] },
   body: { fontFamily: fonts.body, fontSize: type.body, lineHeight: 24 },
   sub: { fontFamily: fonts.body, fontSize: type.label, lineHeight: 20, marginBottom: space[1] },
 });

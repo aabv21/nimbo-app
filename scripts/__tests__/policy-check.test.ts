@@ -65,7 +65,7 @@ describe.each(POLICY_FILES)('%s', (path) => {
 
   test('carries the version line, equal to TERMS_VERSION', () => {
     expect(markdown).toContain(`${VERSION_LABELS.get(path) ?? 'missing label'} ${termsVersion()} · `);
-    expect(termsVersion()).toBe('2026-12-01');
+    expect(termsVersion()).toBe('2026-12-27');
   });
 
   test('gives the contact address and never a percentage', () => {

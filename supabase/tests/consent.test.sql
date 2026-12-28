@@ -21,9 +21,10 @@ select has_index('public', 'consent_events', 'consent_events_user_id_created_at_
 
 select results_eq(
   $$ select kind, version, published_at::text from public.consent_texts order by kind, version $$,
-  $$ values ('ai', '2026-12-01', '2026-12-01'), ('share', '2026-12-11', '2026-12-11'), ('share', '2026-12-12', '2026-12-12'),
-            ('share_member', '2026-12-11', '2026-12-11'), ('share_member', '2026-12-12', '2026-12-12'), ('terms', '2026-12-01', '2026-12-01') $$,
-  'the migrations seed the terms and ai versions 2026-12-01 and the sharing versions 2026-12-11 and 2026-12-12'
+  $$ values ('ai', '2026-12-01', '2026-12-01'), ('share', '2026-12-11', '2026-12-11'), ('share', '2026-12-12', '2026-12-12'), ('share', '2026-12-27', '2026-12-27'),
+            ('share_member', '2026-12-11', '2026-12-11'), ('share_member', '2026-12-12', '2026-12-12'), ('share_member', '2026-12-27', '2026-12-27'),
+            ('terms', '2026-12-01', '2026-12-01'), ('terms', '2026-12-27', '2026-12-27') $$,
+  'the migrations seed the terms versions 2026-12-01 and 2026-12-27, the ai version 2026-12-01 and the three sharing versions'
 );
 
 select throws_ok(
@@ -196,7 +197,7 @@ select results_eq(
 select set_config('request.jwt.claims', json_build_object('sub', '22222222-2222-2222-2222-222222222222', 'role', 'authenticated')::text, true);
 
 select is_empty($$ select 1 from public.consent_events $$, 'user B cannot see user A''s consent events');
-select is((select count(*)::int from public.consent_texts), 8, 'a signed-in user reads the published texts');
+select is((select count(*)::int from public.consent_texts), 11, 'a signed-in user reads the published texts');
 
 select throws_ok(
   $$ insert into public.consent_events (user_id, kind, version, locale, granted)

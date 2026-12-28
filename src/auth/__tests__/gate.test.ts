@@ -10,7 +10,7 @@ jest.mock('../../lib/supabase', () => ({ supabase: {} }));
 const done = '2026-11-26T00:00:00Z';
 const seen = { introSeen: true };
 // Answered to this build's texts, with the AI off, and what to follow chosen.
-const current = { termsVersion: '2026-12-01', aiEnabled: false, aiConsentVersion: '2026-12-01', followingChosenAt: '2026-11-26T00:00:00Z' };
+const current = { termsVersion: '2026-12-27', aiEnabled: false, aiConsentVersion: '2026-12-01', followingChosenAt: '2026-11-26T00:00:00Z' };
 const pending = { ...current, adultConfirmedAt: null, boundaryAcceptedAt: null, aiConsentAnsweredAt: null, onboardingCompletedAt: null };
 const consented = { ...current, adultConfirmedAt: done, boundaryAcceptedAt: done, aiConsentAnsweredAt: done };
 const onboarded = { ...consented, onboardingCompletedAt: done };

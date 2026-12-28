@@ -3,7 +3,8 @@
 The live session that takes Nimbo from this repository to a closed-testing build and the `v1.0.0` release. Everything
 here needs the owner's accounts, a hosted project, a device or a merge; everything else runs offline
 ([`testing.md`](testing.md)). [`owner-runbook.md`](owner-runbook.md) keeps the standing decisions and the status of each
-owner step, and links here for how to do it.
+owner step, and links here for how to do it. [Section 12](#12-the-v110-release) is the order for `v1.1.0`, the
+release that brings the care record's daily sheet with a new terms version.
 
 Work through the sections in order: each one needs the one before it. Every step has its command or action, the
 condition that makes it pass, and a status. **Status words:** Done (with the date), Pending, Blocked (waiting on
@@ -172,6 +173,7 @@ APK against the hosted project unless the line says otherwise.
 | The boundary and AI screens with TalkBack (VoiceOver once iOS unparks) | The health header and checkbox are read with their state, the links as links, the `info` notice politely | Pending |
 | A re-consent pass on the local stack: bump `TERMS_VERSION`, seed a newer `consent_texts` row | Boundary → Today, with the emergency call row; then an AI bump: Today with the AI paused, `/ai-consent` → Today; reminders back. On the server: after the AI bump, an older build (without the new `AI_CONSENT_VERSION`) gets `403 consent_required` and the companion shows its update note; after the terms bump, a run of `monitor` sends that user no push, overuse warnings included, until they accept the new terms | Pending |
 | The boundary screen's policy link and the AI screen's `#ai` link, in each language, once the policy is published ([§2](#2-the-privacy-policy)) | The browser opens the right page and section | Pending |
+| The terms accepted again on the `v1.1.0` build, with an account that accepted `2026-12-01` ([§12](#12-the-v110-release)) | The boundary opens before anything else, says the text is newer and shows the emergency call row; after the three boxes the app goes on to Today; `profiles.terms_version` is `2026-12-27` and `consent_events` holds a second `terms` event; before accepting, a run of `monitor` sends that account no push, and after it the pushes are back | Pending |
 | The onboarding flow on a small screen (the emulator's smallest phone profile) | Its two `scrollUntilVisible` steps reach the health-data box and Continue | Pending |
 
 ### Tracking, sync and the phone
@@ -253,9 +255,9 @@ record as well as what they follow already.
 
 | Check | Pass when | Status |
 |---|---|---|
-| A invites B as a writer (or, for a grant made before, opens B's row → "Review what they can see", picks "See and write down difficult moments", ticks the box and saves) | A's row says B can see and write down difficult moments; `consent_events` holds A's `share` event on `2026-12-12` | Pending |
+| A invites B as a writer (or, for a grant made before, opens B's row → "Review what they can see", picks the choice to see and write, "See and write in your care record" from `v1.1.0`, ticks the box and saves) | A's row says B can see and write down difficult moments; `consent_events` holds A's `share` event on the build's share text (`2026-12-12` on `v1.0.0`, `2026-12-27` from `v1.1.0`) | Pending |
 | B, who accepted under the newer text, opens A's record and writes a moment (the evening, two kinds, how much, something before, something that helped, a short note) | The pill says B can write; the moment shows at once as "You"; no consent question, since the acceptance covered it | Pending |
-| A grant B accepted under the earlier text, made a writer: B taps Write | B is asked what writing means once; after Continue the form opens, and `consent_events` holds B's `share_member` event on `2026-12-12` | Pending |
+| A grant B accepted under the earlier text, made a writer: B taps Write | B is asked what writing means once; after Continue the form opens, and `consent_events` holds B's `share_member` event on the build's text (`2026-12-12` on `v1.0.0`, `2026-12-27` from `v1.1.0`) | Pending |
 | A opens Today | The care log card counts the moment and "1 since you last looked"; the page lists it with B's label and every answer; after looking, the "since" line is gone | Pending |
 | B saves while the phone loses its connection, then again online | Offline the form stays as typed and says nothing was saved; online one save answers once, and A sees one moment, not two | Pending |
 | A lowers B to "Only see" while B has the form open; B taps Save | B sees "Your access changed" with the text still there; nothing new reaches A's log; B still reads the moments | Pending |
@@ -265,6 +267,25 @@ record as well as what they follow already.
 | A removes B's access; B deletes their account; A exports | A's moments stay with B's label; the file has `careMoments` without any grant id; B's own export had none of what B wrote | Pending |
 | A stops following the care record, then follows it again | While it is off B sees no moments and cannot write; back on, the kept moments return | Pending |
 | The care log, the role setting and the moment form with TalkBack and at font scale 200 % | Every chip and row is read with its state and wraps; nothing is clipped | Pending |
+
+The daily sheet, with the same two accounts on the `v1.1.0` build, once that release's migrations and `export-data`
+are deployed ([§12](#12-the-v110-release)). B holds a writer's grant made on `v1.0.0`, so it is on the `2026-12-12`
+texts.
+
+| Check | Pass when | Status |
+|---|---|---|
+| Before A reviews anything, A opens Today and B opens A's record | A's care record card says "No one can fill the daily sheet yet" with "Review what they can see"; B still reads and writes moments, sees no daily sheet and no "Fill the daily sheet", and one line saying A can also share the daily sheet and the medications | Pending |
+| A opens B's row → "Review what they can see", ticks the box and saves | The setting lists the moments, the daily sheet and the medication list; `consent_events` holds A's `share` event on `2026-12-27`; A's card now says today's sheet is not written yet | Pending |
+| B taps "Fill the daily sheet" | B is asked once, under the text that says the sheet is shared work; after Continue the form opens, and `consent_events` holds B's `share_member` event on `2026-12-27` | Pending |
+| B answers sleep and eating for today and saves; later B opens the form again, changes eating only and saves | The sheet shows in the record at once with no author; the second save keeps the sleep answer; the form opens with what the day already has | Pending |
+| A opens Today, then the care record | The card says today's sheet is written; the page lists the sheet above the moments with B's label and both answers | Pending |
+| B answers a fall, then "hit their head: yes" | The record's urgent help opens and the sheet is still saved; B's own urgent care does not open; no push reaches A | Pending |
+| B picks the oldest day offered and saves an answer | The form offers A's today and the six days before, by A's calendar, and no earlier day; the sheet is saved under the day picked | Pending |
+| B saves in airplane mode; A lowers B to "Only see" while B has the form open and B saves | Offline the form says nothing was saved; lowered, B sees "Your access changed" and nothing new reaches A's record; B still reads the sheets and, once the form is closed, is not offered it again | Pending |
+| A deletes a sheet; A opens the care record in airplane mode | The delete asks first and the sheet is gone for both; offline A sees the copy on the phone with a notice and no Delete | Pending |
+| A exports; A removes B's access | The file has `careDays` with B's label and no grant id; the sheets stay in A's record with B's label | Pending |
+| A second contact still on a `2026-12-12` grant, never reviewed | Reads and writes moments as before and gets nothing of the daily sheet | Pending |
+| The care record page, Today's card and the sheet form with TalkBack and at font scale 200 % | Every question is read above its answers with their state; rows wrap and nothing is clipped | Pending |
 
 Caring for someone, with a third account C that follows only "Caring for someone", once its migration and `export-data`
 are deployed ([3.2](#3-after-the-merges-the-supabase-project), [3.5](#3-after-the-merges-the-supabase-project)).
@@ -316,7 +337,7 @@ captcha off, as the local stack is ([`local-stack.md`](local-stack.md#the-bot-ch
 
 | Step | Command | Pass when | Status |
 |---|---|---|---|
-| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts` (with the care record's steps: a writer's moment found in the owner's care log), `privacy` | Done, 2026-12-12: seven of seven on the Pixel 9 emulator (API 36), `contacts` with its second account and the care record's steps among them. Pending: `contacts` again since its second account follows only caring for someone and answers its check |
+| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts` (with the care record's steps: a writer's moment and today's sheet found in the owner's care record), `privacy` | Done, 2026-12-12: seven of seven on the Pixel 9 emulator (API 36), `contacts` with its second account and the care record's steps among them. Pending: `contacts` again since its second account follows only caring for someone and answers its check, and since it fills today's sheet |
 | 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same seven pass | Pending |
 
 ## 8. The mid-range Android check
@@ -357,8 +378,8 @@ options → "Profile HWUI rendering" (or read `adb shell dumpsys gfxinfo com.aab
 | The password minimum decision (SEC-17) | Decided and, if raised, changed in the hosted setting, `config.toml` and the three catalogs | Pending |
 | The emergency number for each launch country, and the notification texts review | As in [`owner-runbook.md`](owner-runbook.md#steps) | Pending |
 | Embed the fonts with the `expo-font` config plugin ([`audits/react-native-performance.md`](audits/react-native-performance.md) RNP-10): add the plugin with the six faces to `app.json`, `pnpm expo prebuild --clean`, rebuild, and compare cold start to Today before and after on the mid-range phone ([§8](#8-the-mid-range-android-check)) | Cold start is no slower, and the fonts render without the runtime load; RNP-10 updated | Pending |
-| A clinician reviews the care log's words in the three languages: the catalogs of a difficult moment (what happened, what came before, what helped), the four record signs and their lines (`care.sign.*`, the missing-person steps among them) and the pattern lines with their footer | Changes merged in the three catalogs, or the copy confirmed; until then the sign lines keep quoting their sources in `careRecord.ts` | Pending |
-| The lawyer of the first row also reviews the care record: the two sharing texts of `2026-12-12` (what a contact sees of the care log, what writing means) and the health-data sentence that now covers what the people one allows write; what a contact wrote staying in the person's record after they leave or delete their account; and whether a contact's export should include what they wrote in someone else's record (today it does not) | Changes merged in the catalogs, the three policies and, if a text's meaning changes, a new consent text version | Pending |
+| A clinician reviews the care log's words in the three languages: the catalogs of a difficult moment (what happened, what came before, what helped), the daily sheet's five questions and their answers ("signs of pain" and the question about a blow to the head among them), the four record signs and their lines (`care.sign.*`, the missing-person steps among them) and the pattern lines with their footer | Changes merged in the three catalogs, or the copy confirmed; until then the sign lines keep quoting their sources in `careRecord.ts` | Pending |
+| The lawyer of the first row also reviews the care record: the two sharing texts of `2026-12-12` (what a contact sees of the care log, what writing means), the two of `2026-12-27` (the daily sheet and the medication list as shared work that another contact can correct) and the health-data sentence that now covers what the people one allows write; what a contact wrote staying in the person's record after they leave or delete their account; and whether a contact's export should include what they wrote in someone else's record (today it does not) | Changes merged in the catalogs, the three policies and, if a text's meaning changes, a new consent text version | Pending |
 | The clinician of the row above also reviews caring for someone: the weekly check's four questions and their answers, whether the check should ask about self-harm (today it does not: "I need help now" and the red-flag check stand in for it), and the line after saving | Changes merged in the three catalogs and the pack, or the copy confirmed | Pending |
 | Re-verify the three crisis lines on each service's own page (988 in the United States, 188 in Brazil, 800 911 2000 in Mexico) and the directory's address, and spot-check that each line still has national coverage | The pack's `crisisLines` and `directoryUrl` unchanged, or a change merged with its source | Pending |
 | **Before iOS:** the backup exclusion of `Documents/SQLite` (Apple 5.1.3, SEC-12) | A device backup no longer lists the databases ([`native-config.md`](native-config.md#ios-backup-apple-513)) | Blocked (iOS parked) |
@@ -378,3 +399,22 @@ version, and what those checks find goes into patch releases.
 | 11.3 | The owner merges it in the GitHub UI **with a merge commit** | `release.yml` runs | Done, 2026-12-24 (merge commit `8dc6ab4`) |
 | 11.4 | `gh release view v1.0.0` and `git ls-remote --tags origin v1.0.0` | The tag points at the merge commit and the release page has its notes | Done, 2026-12-24 |
 | 11.5 | `gh workflow run keepalive.yml` (the daily ping starts with the release, once the workflow is on `main`), then `gh run list --workflow keepalive.yml --limit 1` | The run succeeds and calls `keep_alive()`, not the "aren't set" notice | Done, 2026-12-24 |
+
+## 12. The `v1.1.0` release
+
+The care record's second delivery: the daily sheet, the medication list with what was given, and the one-page
+summary, three pull requests into `develop` released as one version
+([`owner-runbook.md`](owner-runbook.md#decisions-on-record)). Its migration seeds a new terms text, so the order below
+keeps the time between `db push` and the new build in people's hands short: in that gap every account gets no push,
+and the build they have cannot ask for the new terms. No release is cut from `develop`, and nothing of the delivery
+is pushed, deployed or built for the hosted project, until the third pull request has merged.
+
+| Step | Command or action | Pass when | Status |
+|---|---|---|---|
+| 12.1 | The three pull requests merged into `develop`, with `package.json` and `app.json` saying `1.1.0` | `develop` is green and holds all three | Pending |
+| 12.2 | `release/v1.1.0` from `develop` and the pull request `release: v1.1.0` into `main`, as in [11.1 to 11.4](#11-the-release); the owner merges it with a merge commit | `release.yml` tags `v1.1.0` on the merge commit | Pending |
+| 12.3 | `pnpm dlx eas-cli@27 build -p android --profile preview` from the released code ([4.3](#4-eas-and-the-preview-apk)) | The build finishes and its APK is ready to install | Pending |
+| 12.4 | With the APK ready: `pnpm exec supabase db push --dry-run`, then `pnpm exec supabase db push` | The dry run lists exactly the delivery's migrations, `20261227120000_care_entry_quota.sql` (the quota kind alone) first, then `20261227120100_care_daily.sql`, then the ones the next two pull requests add; `consent_texts` lists `terms`, `share` and `share_member` on `2026-12-27` | Pending |
+| 12.5 | `pnpm exec supabase functions deploy export-data` | It answers 401 without a session, and an export of an account with a sheet has `careDays` | Pending |
+| 12.6 | Install the APK on the test phones and hand it to the testers | Each account meets the boundary again and, once it accepts, gets its pushes back ([§5](#consent-and-the-policy-on-the-phone)) | Pending |
+| 12.7 | The live checks: the terms accepted again ([§5](#consent-and-the-policy-on-the-phone)) and the daily sheet with two accounts ([§5](#trusted-contacts)) | Each check passes or its finding is recorded for a patch release | Pending |

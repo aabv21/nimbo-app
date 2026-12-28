@@ -82,7 +82,7 @@ test('acceptTerms then setAiConsent(false) round-trip through the RPCs', async (
   // Each answer is kept in the history the user can read, with the language it was given in.
   const { data: events } = await client.from('consent_events').select('kind,version,locale,granted').order('created_at');
   expect(events).toEqual([
-    { kind: 'terms', version: '2026-12-01', locale: 'en', granted: true },
+    { kind: 'terms', version: '2026-12-27', locale: 'en', granted: true },
     { kind: 'ai', version: '2026-12-01', locale: 'es', granted: false },
     { kind: 'ai', version: '2026-12-01', locale: 'en', granted: true },
   ]);
@@ -93,7 +93,7 @@ test('acceptTerms records this build\'s terms version, which fetchProfile then r
 
   expect((await acceptTerms('pt', client)).ok).toBe(true);
 
-  expect(await fetchProfile(client)).toMatchObject({ ok: true, value: { termsVersion: '2026-12-01' } });
+  expect(await fetchProfile(client)).toMatchObject({ ok: true, value: { termsVersion: '2026-12-27' } });
 });
 
 test('updateProfile changes only what it is given', async () => {

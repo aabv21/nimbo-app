@@ -101,6 +101,11 @@ export const careRecord: ConditionPack = Object.freeze({
       windowDays: 90,
       patterns: Object.freeze({ minMoments: 5, minCount: 3, maxPerGroup: 2 }),
       recordSigns,
+      sheet: Object.freeze({
+        sleep: items('care.sleep', ['well', 'woke_often', 'hardly_slept']),
+        intake: items('care.intake', ['well', 'little', 'almost_nothing']),
+        editDays: 7,
+      }),
     }),
   }),
 });

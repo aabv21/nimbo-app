@@ -2,8 +2,9 @@
 // summary, see the look on the owner's side, and lose access the moment it is removed.
 
 import { signInWithEmail } from '../src/auth/emailAuth';
+import { fetchCareDays, removeCareDay } from '../src/care/careDailyRepository';
 import { fetchCareLog } from '../src/care/careLogRepository';
-import { acceptInvite, acceptWriting, endContact, fetchContacts, fetchSharedRecord, fetchSharedWithMe, inviteContact, logMoment, removeMoment, setContactRole } from '../src/contacts/contactsRepository';
+import { acceptInvite, acceptWriting, endContact, fetchContacts, fetchSharedRecord, fetchSharedWithMe, inviteContact, logMoment, removeMoment, removeSharedCareDay, saveCareDay, setContactRole } from '../src/contacts/contactsRepository';
 import type { MomentDraft } from '../src/contacts/contactsRepository';
 import { anonClient, createUser, deleteUser, loadIntegrationEnv, serviceClient, uniqueEmail } from './helpers';
 
@@ -21,7 +22,7 @@ async function onboarded(label: string, following: string[]): Promise<Session> {
   users.push(id);
   const client = anonClient();
   expect(await signInWithEmail(email, PASSWORD, client)).toEqual({ ok: true });
-  expect((await client.rpc('accept_terms', { p_adult: true, p_boundary: true, p_health: true, p_version: '2026-12-01', p_locale: 'en' })).error).toBeNull();
+  expect((await client.rpc('accept_terms', { p_adult: true, p_boundary: true, p_health: true, p_version: '2026-12-27', p_locale: 'en' })).error).toBeNull();
   expect((await client.from('profiles').update({ following }).eq('user_id', id)).error).toBeNull();
   expect((await client.rpc('complete_onboarding')).error).toBeNull();
   return { client, id };
@@ -173,7 +174,75 @@ test('a writer logs a difficult moment in the owner\'s care record, and only whi
 
   // Each change of what the contact can do is a consent on record.
   const events = await serviceClient().from('consent_events').select('kind,granted,version').eq('user_id', owner.id).eq('kind', 'share');
-  expect(events.data).toEqual([{ kind: 'share', granted: true, version: '2026-12-12' }, { kind: 'share', granted: true, version: '2026-12-12' }]);
+  expect(events.data).toEqual([{ kind: 'share', granted: true, version: '2026-12-27' }, { kind: 'share', granted: true, version: '2026-12-27' }]);
+});
+
+// The daily sheet with two real sessions and a third that has only the grant's id. The grant starts on the texts from
+// before the sheet: it keeps its moments and gains the sheet only when the owner confirms the new text and the contact
+// agrees to it.
+test('a writer fills the daily sheet only once both texts cover it, both read it, and the owner removes it', async () => {
+  const owner = await onboarded('daily-owner', ['care_record']);
+  const writer = await onboarded('daily-writer', ['migraine']);
+  const stranger = await onboarded('daily-stranger', ['migraine']);
+  const since = new Date(Date.now() - 100 * 86_400_000).toISOString().slice(0, 10);
+
+  // A grant as the build before this one made it.
+  const invited = await owner.client.rpc('invite_contact', { p_label: 'My daughter', p_shared_name: 'Mum', p_version: '2026-12-12', p_locale: 'en', p_role: 'writer' });
+  const grant = invited.data as { id: string; code: string } | null;
+  if (invited.error !== null || grant === null) throw new Error('the earlier invitation failed');
+  expect((await writer.client.rpc('accept_invite', { p_code: grant.code, p_version: '2026-12-12', p_locale: 'en' })).data).toBe('accepted');
+  const listed = await fetchContacts(owner.client);
+  expect(listed.ok && listed.value[0]).toMatchObject({ role: 'writer', current: false, covers: { moments: true, daily: false } });
+
+  const before = await fetchSharedRecord(grant.id, writer.client);
+  if (!before.ok || before.value === null) throw new Error('the writer could not read the shared record');
+  const today = before.value.today;
+  expect(before.value).toMatchObject({ writing: 'yes', moments: [], dailyWriting: 'no', careDays: null });
+  expect(await saveCareDay(grant.id, { localDate: today, sleep: 'well' }, writer.client)).toEqual({ ok: true, value: 'refused' });
+  const moment: MomentDraft = { id: crypto.randomUUID(), localDate: today, dayPart: 'evening', kinds: ['restlessness'], distress: 1, before: [], helped: [], length: null, note: null };
+  expect(await logMoment(grant.id, moment, writer.client)).toEqual({ ok: true, value: 'saved' });
+
+  // The owner confirms the new text for this contact; the contact is asked for theirs before the first sheet.
+  expect(await setContactRole(grant.id, 'writer', 'en', owner.client)).toEqual({ ok: true, value: undefined });
+  const asked = await fetchSharedRecord(grant.id, writer.client);
+  expect(asked.ok && asked.value).toMatchObject({ dailyWriting: 'consent', careDays: [] });
+  expect(await saveCareDay(grant.id, { localDate: today, sleep: 'well' }, writer.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await acceptWriting(grant.id, 'en', writer.client)).toEqual({ ok: true, value: undefined });
+
+  // A stranger with the grant's id fills, removes and reads nothing.
+  expect(await saveCareDay(grant.id, { localDate: today, sleep: 'hardly_slept' }, stranger.client)).toEqual({ ok: true, value: 'refused' });
+  expect(await removeSharedCareDay(grant.id, today, stranger.client)).toEqual({ ok: true, value: false });
+  expect(await removeCareDay(today, stranger.client)).toEqual({ ok: true, value: false });
+
+  // Saved, then one answer corrected: what the second save did not carry stays.
+  expect(await saveCareDay(grant.id, { localDate: today, sleep: 'well', fell: true, hitHead: false }, writer.client)).toEqual({ ok: true, value: 'saved' });
+  expect(await saveCareDay(grant.id, { localDate: today, ate: 'little', sleep: 'woke_often' }, writer.client)).toEqual({ ok: true, value: 'saved' });
+  const sheet = { localDate: today, sleep: 'woke_often', ate: 'little', drank: null, pain: null, fell: true, hitHead: false };
+  const read = await fetchSharedRecord(grant.id, writer.client);
+  expect(read.ok && read.value).toMatchObject({ dailyWriting: 'yes', careDays: [sheet] });
+  expect(await fetchCareDays(since, owner.client)).toEqual({ ok: true, value: [{ ...sheet, authorLabel: 'My daughter' }] });
+
+  // The table gives the writer nothing, they cannot write it directly, and no id of the owner reached them.
+  expect((await writer.client.from('care_days').select('local_date')).data).toEqual([]);
+  expect((await writer.client.from('care_days').insert({ user_id: owner.id, local_date: today, author_label: 'x', sleep: 'well' })).error).not.toBeNull();
+  expect(JSON.stringify(read)).not.toContain(owner.id);
+
+  // A day past the editing days is closed to a writer.
+  const old = new Date(Date.parse(`${today}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+  expect(await saveCareDay(grant.id, { localDate: old, sleep: 'well' }, writer.client)).toEqual({ ok: true, value: 'closed' });
+
+  // The owner removes the sheet; nothing is left for either side.
+  expect(await removeCareDay(today, owner.client)).toEqual({ ok: true, value: true });
+  expect(await fetchCareDays(since, owner.client)).toEqual({ ok: true, value: [] });
+  const emptied = await fetchSharedRecord(grant.id, writer.client);
+  expect(emptied.ok && emptied.value?.careDays).toEqual([]);
+
+  // Lowered to a viewer, the contact still reads the sheets and fills none.
+  expect(await saveCareDay(grant.id, { localDate: today, drank: 'well' }, writer.client)).toEqual({ ok: true, value: 'saved' });
+  expect(await setContactRole(grant.id, 'viewer', 'en', owner.client)).toEqual({ ok: true, value: undefined });
+  expect(await saveCareDay(grant.id, { localDate: today, drank: 'little' }, writer.client)).toEqual({ ok: true, value: 'refused' });
+  const lowered = await fetchSharedRecord(grant.id, writer.client);
+  expect(lowered.ok && lowered.value).toMatchObject({ role: 'viewer', dailyWriting: 'no', careDays: [expect.objectContaining({ drank: 'well' })] });
 });
 
 // The caregiver's weekly check is theirs alone: not another account's, and not a trusted contact's of their own record.

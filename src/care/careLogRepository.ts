@@ -8,6 +8,7 @@ import { kvGet, kvGetJson, kvRemove, kvSet } from '../lib/kv';
 import { toRequestErrorKind, toThrownErrorKind } from '../lib/requestResult';
 import type { RequestResult } from '../lib/requestResult';
 import { supabase } from '../lib/supabase';
+import { removeCachedCareDays } from './careDailyRepository';
 
 export interface OwnMoment extends Omit<SharedMoment, 'mine'> {
   /** What the owner called the contact who wrote it, as it was then. */
@@ -72,4 +73,5 @@ export function writeCareLogSeen(userId: string, createdAt: string): void {
 export function removeCachedCareLog(userId: string): void {
   kvRemove(cacheKey(userId));
   kvRemove(seenKey(userId));
+  removeCachedCareDays(userId);
 }

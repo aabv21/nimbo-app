@@ -341,6 +341,35 @@ appId: com.aabv21.nimbo
     centerElement: true
     timeout: 20000
 
+# The contact fills today's sheet with one answer, and it shows in the record.
+- scrollUntilVisible:
+    element:
+      id: "shared-sheet"
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: "shared-sheet"
+- scrollUntilVisible:
+    element:
+      id: "sheet-sleep-well"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "sheet-sleep-well"
+- scrollUntilVisible:
+    element:
+      id: "sheet-save"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "sheet-save"
+- scrollUntilVisible:
+    element:
+      id: "shared-day"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+
 # The contact signs out; the owner signs back in.
 - scrollUntilVisible:
     element:
@@ -386,7 +415,7 @@ appId: com.aabv21.nimbo
       id: "tab-profile"
     timeout: 60000
 
-# The owner finds the moment in their care log, under the care record's cards on Today.
+# The owner finds the moment and the sheet in their care record, under its card on Today.
 - tapOn:
     id: "today-view-care_record"
 - scrollUntilVisible:
@@ -401,6 +430,12 @@ appId: com.aabv21.nimbo
     visible:
       id: "care-log-moment"
     timeout: 20000
+# And the sheet the contact filled, above the moments.
+- scrollUntilVisible:
+    element:
+      id: "care-log-day"
+    direction: UP
+    centerElement: true
 - scrollUntilVisible:
     element:
       id: "care-log-back"

@@ -181,6 +181,14 @@ export interface CareLogSettings {
     readonly maxPerGroup: number;
   };
   readonly recordSigns: readonly RecordSign[];
+  /** The daily sheet a contact fills: sleep, eating and drinking; pain and falls are yes or no. */
+  readonly sheet: {
+    readonly sleep: readonly CatalogItem[];
+    /** Eating and drinking share these answers. */
+    readonly intake: readonly CatalogItem[];
+    /** Days a writer can still fill or correct, today included, on the owner's calendar. */
+    readonly editDays: number;
+  };
 }
 
 /** The weekly check of someone who accompanies another person, and their short path to people who help. No score. */

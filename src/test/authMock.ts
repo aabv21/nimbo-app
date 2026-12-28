@@ -20,7 +20,7 @@ export const READY_PROFILE: Profile = {
   aiConsentAnsweredAt: '2026-11-01T10:01:00Z',
   aiEnabled: true,
   onboardingCompletedAt: '2026-11-01T10:05:00Z',
-  termsVersion: '2026-12-01',
+  termsVersion: '2026-12-27',
   aiConsentVersion: '2026-12-01',
   knownTriggers: [],
   priority: null,
