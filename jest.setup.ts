@@ -135,6 +135,7 @@ jest.mock('expo-sqlite/kv-store', () => {
 // The native WebView has no module under Jest; the captcha host's own suite replaces this with one it can drive.
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 jest.mock('expo-file-system', () => require('./src/test/fileSystemMock'));
+jest.mock('expo-print', () => require('./src/test/printMock'));
 jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn(() => Promise.resolve(true)),
   shareAsync: jest.fn(() => Promise.resolve()),

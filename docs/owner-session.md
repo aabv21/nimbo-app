@@ -4,7 +4,7 @@ The live session that takes Nimbo from this repository to a closed-testing build
 here needs the owner's accounts, a hosted project, a device or a merge; everything else runs offline
 ([`testing.md`](testing.md)). [`owner-runbook.md`](owner-runbook.md) keeps the standing decisions and the status of each
 owner step, and links here for how to do it. [Section 12](#12-the-v110-release) is the order for `v1.1.0`, the
-release that brings the care record's daily sheet and its medication list with a new terms version.
+release that brings the care record's daily sheet, its medication list and its summary with a new terms version.
 
 Work through the sections in order: each one needs the one before it. Every step has its command or action, the
 condition that makes it pass, and a status. **Status words:** Done (with the date), Pending, Blocked (waiting on
@@ -309,6 +309,22 @@ on the `2026-12-27` texts and B has agreed to them.
 | A second contact still on a `2026-12-12` grant, never reviewed | Sees no "Medications" section and no "Note the medications" | Pending |
 | The medication list, the day's medications and the care record's "Medications" block with TalkBack and at font scale 200 % | Every answer chip is read with its medicine and its state; rows wrap and nothing is clipped | Pending |
 
+The care summary, on the same build and after the checks above, so A's record holds moments, sheets, a list and
+answers. Its PDF needs that build: `expo-print` is a native module, so no over-the-air update brings it.
+
+| Check | Pass when | Status |
+|---|---|---|
+| A opens the care record → "Summary for the visit" | The page shows the last 30 days: the period, the line saying the people who accompany wrote it and that it is not a diagnosis, the difficult moments, the daily sheet and one row per medicine with their counts, and the day it was made, with no author, no note and no percentage; "Last 90 days" counts again at once | Pending |
+| B opens A's record → "Summary for the visit", as a writer and again once A lowers B to "Only see" | The same counts under the name A shares, with "Close the summary" and no way to share, save or print; a second contact still on a `2026-12-12` grant is offered no summary | Pending |
+| A taps "Share as a PDF" and sends the file with a mail app, on an Android phone and on an iPhone | The share sheet opens with `nimbo-summary-<A's today>.pdf`; the message arrives with the file attached, and the file opens from the mail app after sharing, on both; it holds the lines of the page in the app's language, no name of A and no label of B | Pending |
+| After sharing, on the iPhone and on the Android phone | On the iPhone the file is gone from the app's cache directory once the share sheet closes (the app's container, read on a development build), and the copy in the mail still opens; on Android the file still opens from the mail app after sharing, and it is gone from the cache directory once A opens the summary again or signs out | Pending |
+| A opens the summary, leaves the app, and comes back to it with a poor connection | "Share as a PDF" is off from the moment the app is back until the new read lands, with no line about the copy on the phone, and on again once the page shows the new read | Pending |
+| The PDF opened on the Android phone and on the iPhone | The margins are the same half inch on every side on both (iOS takes them from the print call, Android from the page's own rule); no line touches an edge and none is cut | Pending |
+| The PDF printed at Letter, from a phone whose region is the United States or Colombia, and at A4, from one set to Brazil or Spain | Each prints on one sheet for a list of twelve entries of ordinary length; a longer list, or entries whose name and dose text are very long, run onto a second page with nothing cut; the Letter file printed on A4 paper, and the A4 file on Letter, still prints whole | Pending |
+| B names a medicine `<b>Test</b>` and another with 60 characters and no space in "Edit the list"; A shares the summary | The PDF shows the first name as typed, as text, and the long one wrapped with its three counts on the page | Pending |
+| A opens the summary in airplane mode | The page shows the copy on the phone under the offline notice; "Share as a PDF" is off, with the line that says to connect | Pending |
+| The summary on A's phone and on B's with TalkBack and at font scale 200 % | Each part is read as a heading and each period chip with its state; lines wrap and nothing is clipped | Pending |
+
 Caring for someone, with a third account C that follows only "Caring for someone", once its migration and `export-data`
 are deployed ([3.2](#3-after-the-merges-the-supabase-project), [3.5](#3-after-the-merges-the-supabase-project)).
 
@@ -354,12 +370,12 @@ With both keys in this shell only (`read -s` then `export`), never in `.env.loca
 ## 7. Maestro
 
 On the local stack, with the mocks serving ([`testing.md`](testing.md#end-to-end-flows-maestro)). The dev build must be
-rebuilt first, since `expo-file-system`, `expo-sharing` and `react-native-webview` are native. The flows run with the
+rebuilt first, since `expo-file-system`, `expo-sharing`, `expo-print` and `react-native-webview` are native. The flows run with the
 captcha off, as the local stack is ([`local-stack.md`](local-stack.md#the-bot-check)).
 
 | Step | Command | Pass when | Status |
 |---|---|---|---|
-| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts` (with the care record's steps: a writer's moment, today's sheet and a medication noted as given found in the owner's care record), `privacy` | Done, 2026-12-12: seven of seven on the Pixel 9 emulator (API 36), `contacts` with its second account and the care record's steps among them. Pending: `contacts` again since its second account follows only caring for someone and answers its check, since it fills today's sheet, and since it adds a medication to the list and notes it as given (those steps are written and have not run on a device) |
+| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts` (with the care record's steps: a writer's moment, today's sheet and a medication noted as given found in the owner's care record), `privacy` | Done, 2026-12-12: seven of seven on the Pixel 9 emulator (API 36), `contacts` with its second account and the care record's steps among them. Pending: `contacts` again since its second account follows only caring for someone and answers its check, since it fills today's sheet, since it adds a medication to the list and notes it as given, and since the run's user opens the summary and sees the sheet and the entry counted (those steps are written and have not run on a device) |
 | 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same seven pass | Pending |
 
 ## 8. The mid-range Android check
@@ -428,16 +444,17 @@ The care record's second delivery: the daily sheet, the medication list with wha
 summary, three pull requests into `develop` released as one version
 ([`owner-runbook.md`](owner-runbook.md#decisions-on-record)). Its migration seeds a new terms text, so the order below
 keeps the time between `db push` and the new build in people's hands short: in that gap every account gets no push,
-and the build they have cannot ask for the new terms. The daily sheet and the medication list are built; the one-page
-summary is not. No release is cut from `develop`, and nothing of the delivery
+and the build they have cannot ask for the new terms. The three are built. The third, the summary, adds no migration
+and no consent text, and one native module, `expo-print`, so its PDF arrives only with the new build
+([`native-config.md`](native-config.md#permissions)). No release is cut from `develop`, and nothing of the delivery
 is pushed, deployed or built for the hosted project, until the third pull request has merged.
 
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
 | 12.1 | The three pull requests merged into `develop`, with `package.json` and `app.json` saying `1.1.0` | `develop` is green and holds all three | Pending |
 | 12.2 | `release/v1.1.0` from `develop` and the pull request `release: v1.1.0` into `main`, as in [11.1 to 11.4](#11-the-release); the owner merges it with a merge commit | `release.yml` tags `v1.1.0` on the merge commit | Pending |
-| 12.3 | `pnpm dlx eas-cli@27 build -p android --profile preview` from the released code ([4.3](#4-eas-and-the-preview-apk)) | The build finishes and its APK is ready to install | Pending |
-| 12.4 | With the APK ready: `pnpm exec supabase db push --dry-run`, then `pnpm exec supabase db push` | The dry run lists exactly the delivery's migrations, `20261227120000_care_entry_quota.sql` (the quota kind alone) first, then `20261227120100_care_daily.sql`, then `20261228120000_care_medications.sql`, then any the third pull request adds; `consent_texts` lists `terms`, `share` and `share_member` on `2026-12-27` | Pending |
+| 12.3 | `pnpm dlx eas-cli@27 build -p android --profile preview` from the released code ([4.3](#4-eas-and-the-preview-apk)). The build carries a new native module, `expo-print`, so it is a build and not an over-the-air update | The build finishes and its APK is ready to install | Pending |
+| 12.4 | With the APK ready: `pnpm exec supabase db push --dry-run`, then `pnpm exec supabase db push` | The dry run lists exactly the delivery's migrations, `20261227120000_care_entry_quota.sql` (the quota kind alone) first, then `20261227120100_care_daily.sql`, then `20261228120000_care_medications.sql`, and no other, since the third pull request adds none; `consent_texts` lists `terms`, `share` and `share_member` on `2026-12-27` | Pending |
 | 12.5 | `pnpm exec supabase functions deploy export-data` | It answers 401 without a session, and an export of an account with a sheet, a list entry and an answer has `careDays`, `careMedications` and `careDoses` | Pending |
 | 12.6 | Install the APK on the test phones and hand it to the testers | Each account meets the boundary again and, once it accepts, gets its pushes back ([§5](#consent-and-the-policy-on-the-phone)) | Pending |
-| 12.7 | The live checks: the terms accepted again ([§5](#consent-and-the-policy-on-the-phone)) and the daily sheet, then the medication list and what was given, with two accounts ([§5](#trusted-contacts)) | Each check passes or its finding is recorded for a patch release | Pending |
+| 12.7 | The live checks: the terms accepted again ([§5](#consent-and-the-policy-on-the-phone)) and the daily sheet, then the medication list and what was given, with two accounts, then the care summary on both phones and its PDF shared, opened and printed ([§5](#trusted-contacts)) | Each check passes or its finding is recorded for a patch release | Pending |

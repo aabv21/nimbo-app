@@ -200,6 +200,13 @@ export interface CareLogSettings {
     /** Entries of any kind a record keeps, the retired ones included. */
     readonly keptMax: number;
   };
+  /** The one-page summary: a report of what was written, so no pattern minimum applies. */
+  readonly summary: {
+    /** Periods a reader can choose, in days ending today; the first is the default. */
+    readonly periods: readonly number[];
+    /** Lines of "just before" and of "noted as helping". */
+    readonly topPerGroup: number;
+  };
 }
 
 /** The weekly check of someone who accompanies another person, and their short path to people who help. No score. */

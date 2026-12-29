@@ -1,10 +1,12 @@
 import { act, render } from '@testing-library/react-native';
+import { File, Paths } from 'expo-file-system';
 import { useEffect } from 'react';
 
 import { markDeletion } from '../../../account/deletionMarker';
 import { kvGet, kvKeys, kvRemove, kvSet } from '../../kv';
 import { readStoredSession } from '../../supabase';
 import { resetAuth, setAuth } from '../../../test/authMock';
+import { cacheFiles, resetFiles } from '../../../test/fileSystemMock';
 import { clearLocalDb, insertEpisode } from '../../../test/localDbTest';
 import { localDb, notifyChanged } from '../../local/db';
 import { enqueue, listOutbox } from '../../outbox/outbox';
@@ -266,6 +268,27 @@ describe('rows left on the phone', () => {
 
     expect(episodeCount('user-1')).toBe(0);
     expect(kvGet('profile.user-1')).toBeNull();
+  });
+
+  test('sign-out removes the export file and the care summary left in the cache directory, and nothing else there', async () => {
+    resetFiles();
+    await new File(Paths.cache, 'nimbo-data-2026-12-10.json').write('{}');
+    await new File(Paths.cache, 'nimbo-summary-2026-12-10.pdf').write('pdf');
+    await new File(Paths.cache, 'image-cache.bin').write('x');
+    await render(
+      <SyncProvider>
+        <Probe />
+      </SyncProvider>,
+    );
+    await flush();
+    expect(cacheFiles()).toHaveLength(3);
+
+    await act(() => {
+      setAuth({ status: 'signedOut', userId: null });
+    });
+    await flush();
+
+    expect(cacheFiles()).toEqual(['image-cache.bin']);
   });
 
   test("an account switch purges the previous user's clean rows", async () => {

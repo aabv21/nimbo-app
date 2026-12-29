@@ -1,6 +1,5 @@
-// The care record: the daily sheets, what was noted for each medicine and the difficult moments the user's trusted
-// contacts wrote, what repeats in the moments, and a delete on each entry. Read online; offline it shows the copy on this
-// phone with deletes off.
+// The person's care record: the way to its summary, the daily sheets, what was noted for each medicine and the difficult
+// moments, each with a delete. Read online; offline it shows the copy on this phone with deletes off.
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -73,6 +72,16 @@ function Log({ userId, settings }: { userId: string; settings: CareLogSettings }
         <Notice tone="danger" title={t('care.log.error')} action={{ label: t('common.retry'), onPress: refresh }} />
       ) : (
         <Notice tone="info" title={t('care.log.offline')} announce={false} />
+      )}
+      {moments === null ? null : (
+        <Button
+          testID="care-summary-open"
+          variant="secondary"
+          label={t('care.summary.open')}
+          onPress={() => {
+            router.push('/care-summary');
+          }}
+        />
       )}
       {days === null ? null : (
         <>

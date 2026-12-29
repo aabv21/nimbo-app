@@ -1,11 +1,13 @@
-// The care record's part of a shared record, for someone who accompanies: writing a difficult moment, filling the daily
-// sheet and noting the medications (each with the consent to write, asked once), and urgent help for the person.
-// Rendered under `SharedProvider`, so the settings are the owner's.
+// The care record's part of a shared record, for someone who accompanies: what they can write, each with the consent
+// asked once, the summary of what the record holds, and urgent help. Under `SharedProvider`: the settings are the owner's.
 import { ChevronRight } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
+import { careSummary } from '../care';
 import { MedicationList } from '../care/MedicationList';
+import { SummaryPage } from '../care/SummaryPage';
+import type { CareLogSettings } from '../condition';
 import { useModule } from '../condition/ConditionProvider';
 import { useI18n } from '../i18n';
 import { Button } from '../ui/Button';
@@ -16,7 +18,7 @@ import { DayMedications } from './DayMedications';
 import { DaySheetForm } from './DaySheetForm';
 import { MomentForm } from './MomentForm';
 import { RecordUrgentHelp } from './RecordUrgentHelp';
-import type { SharedRecord } from './sharedRecord';
+import type { SharedCareDay, SharedCareDose, SharedCareMedication, SharedMoment, SharedRecord } from './sharedRecord';
 import { WritingConsent } from './WritingConsent';
 
 export function CareArea({
@@ -41,7 +43,7 @@ export function CareArea({
   const { t } = useI18n();
   const { color } = useTheme();
   const settings = useModule('carelog');
-  const [step, setStep] = useState<'idle' | 'consent' | 'form' | 'dailyConsent' | 'sheet' | 'medsConsent' | 'meds' | 'list'>('idle');
+  const [step, setStep] = useState<'idle' | 'consent' | 'form' | 'dailyConsent' | 'sheet' | 'medsConsent' | 'meds' | 'list' | 'summary'>('idle');
   const [urgent, setUrgent] = useState(false);
   /** A new list entry is being typed. */
   const [typing, setTyping] = useState(false);
@@ -208,12 +210,67 @@ export function CareArea({
           }}
         />
       )}
+      {/* For anyone whose grant covers the daily part, a viewer included: counted from the record in memory. */}
+      {!recordShown || record.moments === null || record.careDays === null || record.careMedications === null || record.careDoses === null ? null : step === 'summary' ? (
+        <RecordSummary
+          title={t('care.summary.title.named', { name: record.sharedName })}
+          today={record.today}
+          moments={record.moments}
+          days={record.careDays}
+          medications={record.careMedications}
+          doses={record.careDoses}
+          settings={settings}
+          onClose={() => {
+            setStep('idle');
+          }}
+        />
+      ) : step !== 'idle' ? null : (
+        <Button
+          testID="shared-summary"
+          variant="secondary"
+          label={t('care.summary.open')}
+          onPress={() => {
+            setStep('summary');
+          }}
+        />
+      )}
       {/* A grant from before the daily sheet: the person shares it, when they choose, from their own contacts. */}
       {recordShown && record.careDays === null ? (
         <Text testID="shared-daily-ask" style={[styles.body, { color: color.textMuted }]}>
           {t('care.sheet.ask', { name: record.sharedName })}
         </Text>
       ) : null}
+    </>
+  );
+}
+
+/** The summary of a shared record: the page and a way back, with nothing to share, save or print. */
+function RecordSummary({
+  title,
+  today,
+  moments,
+  days,
+  medications,
+  doses,
+  settings,
+  onClose,
+}: {
+  title: string;
+  /** The owner's calendar day. */
+  today: string;
+  moments: readonly SharedMoment[];
+  days: readonly SharedCareDay[];
+  medications: readonly SharedCareMedication[];
+  doses: readonly SharedCareDose[];
+  settings: CareLogSettings;
+  onClose: () => void;
+}): React.JSX.Element {
+  const { t } = useI18n();
+  const [period, setPeriod] = useState(settings.summary.periods[0] ?? settings.windowDays);
+  return (
+    <>
+      <SummaryPage testID="shared-summary-page" summary={careSummary({ moments, days, medications, doses }, settings, { today, days: period })} settings={settings} title={title} onPeriod={setPeriod} />
+      <Button testID="summary-close" variant="secondary" label={t('care.summary.close')} onPress={onClose} />
     </>
   );
 }
