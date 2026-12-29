@@ -60,6 +60,26 @@ export interface SharedCareDay {
   hitHead: boolean | null;
 }
 
+/** An entry of the care record's medication list. Its id names nothing but itself: a dose is noted and the entry edited by it. */
+export interface SharedCareMedication {
+  id: string;
+  name: string;
+  /** As it is written on the prescription; a record, never an instruction. */
+  doseText: string | null;
+  /** `YYYY-MM`. */
+  sinceMonth: string | null;
+  /** The owner's day it was retired; null while it is on the list. */
+  retiredOn: string | null;
+}
+
+/** What was noted for one medicine, day and part of the day. */
+export interface SharedCareDose {
+  medicationId: string;
+  localDate: string;
+  dayPart: string;
+  status: string;
+}
+
 export interface SharedRecord {
   sharedName: string;
   /** What the owner follows, for the pack their sections and numbers come from. */
@@ -79,6 +99,10 @@ export interface SharedRecord {
   dailyWriting: Writing;
   /** Null when the owner does not follow the care record, or the grant's text is from before the daily sheet. */
   careDays: readonly SharedCareDay[] | null;
+  /** Every entry of the list, by name, the retired ones included. Null like `careDays`. */
+  careMedications: readonly SharedCareMedication[] | null;
+  /** The window's answers, newest first. Null like `careDays`. */
+  careDoses: readonly SharedCareDose[] | null;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -155,6 +179,24 @@ export function parseCareDay(row: Record<string, unknown>): SharedCareDay | null
   return { localDate, sleep, ate, drank, pain, fell, hitHead };
 }
 
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const isName = (value: unknown): value is string => typeof value === 'string' && value !== '';
+
+/** A list entry, whoever reads it. */
+export function parseCareMedication(row: Record<string, unknown>): SharedCareMedication | null {
+  const { id, name, doseText, sinceMonth, retiredOn } = row;
+  if (!isName(id) || !isName(name) || !isText(doseText)) return null;
+  if (!(sinceMonth === null || (typeof sinceMonth === 'string' && MONTH.test(sinceMonth))) || !(retiredOn === null || isDate(retiredOn))) return null;
+  return { id, name, doseText, sinceMonth, retiredOn };
+}
+
+/** An answer, whoever reads it. */
+export function parseCareDose(row: Record<string, unknown>): SharedCareDose | null {
+  const { medicationId, localDate, dayPart, status } = row;
+  if (!isName(medicationId) || !isDate(localDate) || !isName(dayPart) || !isName(status)) return null;
+  return { medicationId, localDate, dayPart, status };
+}
+
 function moment(row: Record<string, unknown>): SharedMoment | null {
   const parsed = parseMoment(row);
   return parsed === null || typeof row.mine !== 'boolean' ? null : { ...parsed, mine: row.mine };
@@ -172,6 +214,9 @@ export function parseSharedRecord(value: unknown): SharedRecord | null {
   const habitDays = part(value.habitDays, habitDay);
   const moments = part(value.moments, moment);
   const careDays = part(value.careDays, parseCareDay);
+  const careMedications = part(value.careMedications, parseCareMedication);
+  const careDoses = part(value.careDoses, parseCareDose);
   if (episodes === undefined || medications === undefined || checkins === undefined || habitDays === undefined || moments === undefined || careDays === undefined) return null;
-  return { sharedName, following, today, episodes, medications, checkins, habitDays, role, writing, moments, dailyWriting, careDays };
+  if (careMedications === undefined || careDoses === undefined) return null;
+  return { sharedName, following, today, episodes, medications, checkins, habitDays, role, writing, moments, dailyWriting, careDays, careMedications, careDoses };
 }

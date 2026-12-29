@@ -4,8 +4,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { router } from 'expo-router';
 
 import CareLog from '../app/care-log';
-import { fetchCareDays, removeCareDay, writeCachedCareDays } from '../care/careDailyRepository';
-import type { OwnCareDay } from '../care/careDailyRepository';
+import CareMedications from '../app/care-medications';
+import {
+  fetchCareDays, fetchCareDoses, fetchCareMedications, removeCareDay, removeCareDose, removeCareMedication, saveCareMedication, writeCachedCareDays, writeCachedCareDoses,
+  writeCachedCareMedications,
+} from '../care/careDailyRepository';
+import type { OwnCareDay, OwnCareDose, OwnCareMedication } from '../care/careDailyRepository';
 import { readCachedCareLog, readCareLogSeen, fetchCareLog, writeCachedCareLog, writeCareLogSeen } from '../care/careLogRepository';
 import type { OwnMoment } from '../care/careLogRepository';
 import { CareLogCard } from '../care/CareLogCard';
@@ -19,8 +23,9 @@ import { es } from '../i18n/es';
 import { translatePlural } from '../i18n/plural';
 import { pt } from '../i18n/pt';
 import { kvRemove } from '../lib/kv';
+import { showUrgentCare } from '../redflags/urgentCare';
 import { resetAuth } from '../test/authMock';
-import { careRecord } from '../test/conditionFixture';
+import { careRecord, migraine } from '../test/conditionFixture';
 
 jest.mock('../auth/AuthProvider', () => require('../test/authMock'));
 jest.mock('expo-router', () => ({
@@ -40,6 +45,20 @@ jest.mock('../care/careDailyRepository', () => ({
   ...jest.requireActual<typeof import('../care/careDailyRepository')>('../care/careDailyRepository'),
   fetchCareDays: jest.fn(),
   removeCareDay: jest.fn(),
+  fetchCareMedications: jest.fn(),
+  fetchCareDoses: jest.fn(),
+  saveCareMedication: jest.fn(),
+  removeCareMedication: jest.fn(),
+  removeCareDose: jest.fn(),
+}));
+jest.mock('../redflags/urgentCare', () => ({ showUrgentCare: jest.fn() }));
+// Each new entry draws one id, so a test can tell an entry sent again from a new one.
+let mockIds = 0;
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => {
+    mockIds += 1;
+    return `30000000-0000-4000-8000-00000000000${String(mockIds)}`;
+  },
 }));
 jest.mock('../contacts/contactsRepository', () => ({
   ...jest.requireActual<typeof import('../contacts/contactsRepository')>('../contacts/contactsRepository'),
@@ -73,6 +92,14 @@ beforeEach(() => {
   kvRemove(`carelog.${USER}`);
   kvRemove(`carelog.seen.${USER}`);
   kvRemove(`careday.${USER}`);
+  kvRemove(`caremeds.${USER}`);
+  kvRemove(`caredoses.${USER}`);
+  mockIds = 0;
+  jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [] });
+  jest.mocked(fetchCareDoses).mockResolvedValue({ ok: true, value: [] });
+  jest.mocked(saveCareMedication).mockResolvedValue({ ok: true, value: 'saved' });
+  jest.mocked(removeCareMedication).mockResolvedValue({ ok: true, value: true });
+  jest.mocked(removeCareDose).mockResolvedValue({ ok: true, value: true });
   jest.mocked(removeCareDay).mockResolvedValue({ ok: true, value: true });
   jest.mocked(removeMoment).mockResolvedValue({ ok: true, value: true });
   jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [] });
@@ -378,6 +405,320 @@ describe("Today's card and the daily sheet", () => {
     });
     expect(screen.queryByTestId('today-carelog-sheet')).not.toBeOnTheScreen();
     expect(screen.queryByText(t('today.carelog.sheet.nobody'))).not.toBeOnTheScreen();
+  });
+});
+
+const entry = (n: number, more: Partial<OwnCareMedication> = {}): OwnCareMedication => ({
+  id: `med-${String(n)}`, name: n === 1 ? 'Losartán' : 'Metformina', doseText: n === 1 ? '50 mg' : '850 mg', sinceMonth: '2024-03', retiredOn: null, authorLabel: null, ...more,
+});
+const noted = (more: Partial<OwnCareDose> = {}): OwnCareDose => ({ medicationId: 'med-1', localDate: '2026-12-10', dayPart: 'morning', status: 'given', authorLabel: 'My daughter', ...more });
+const doseLine = (date: string, part: 'morning' | 'afternoon' | 'evening' | 'night', name: string, status: 'given' | 'not_given' | 'refused'): string =>
+  t('care.med.dose.line', { date, part: t(`care.part.${part}`), name, answer: t(`care.dose.${status}`) });
+
+describe('the medications on the care record', () => {
+  test('lists what was noted in the window, newest day first, with the medicine, the part of the day, the answer and who noted it', async () => {
+    answers([]);
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1), entry(2, { retiredOn: '2026-12-09' })] });
+    jest.mocked(fetchCareDoses).mockResolvedValue({
+      ok: true,
+      value: [noted({ dayPart: 'night' }), noted({ medicationId: 'med-2', status: 'refused', authorLabel: 'My son' }), noted({ localDate: '2026-12-09', dayPart: 'evening', status: 'not_given' }), noted()],
+    });
+    await render(<CareLog />, { wrapper: followed });
+    const rows = await screen.findAllByTestId('care-log-dose');
+    expect(fetchCareDoses).toHaveBeenCalledWith('2026-09-12');
+    expect(rows.map((row) => row).length).toBe(4);
+    // Within a day: by the part of the day, then by name.
+    expect(rows[0]).toHaveTextContent(doseLine('Dec 10', 'morning', 'Losartán', 'given'), { exact: false });
+    expect(rows[1]).toHaveTextContent(doseLine('Dec 10', 'morning', 'Metformina', 'refused'), { exact: false });
+    expect(rows[1]).toHaveTextContent(/My son/);
+    expect(rows[2]).toHaveTextContent(doseLine('Dec 10', 'night', 'Losartán', 'given'), { exact: false });
+    expect(rows[3]).toHaveTextContent(doseLine('Dec 9', 'evening', 'Losartán', 'not_given'), { exact: false });
+    expect(rows[3]).toHaveTextContent(/My daughter/);
+    expect(screen.getAllByTestId('care-log-dose-remove')).toHaveLength(4);
+    expect(screen.queryByText(t('care.med.dose.none'))).not.toBeOnTheScreen();
+  });
+
+  test('with nothing noted it says so, and the list opens from there', async () => {
+    answers([]);
+    await render(<CareLog />, { wrapper: followed });
+    expect(await screen.findByText(t('care.med.dose.none'))).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('care-meds-open'));
+    expect(router.push).toHaveBeenCalledWith('/care-medications');
+  });
+
+  test('deleting an answer asks first, removes that one and reads the record again', async () => {
+    answers([]);
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1)] });
+    jest.mocked(fetchCareDoses).mockResolvedValue({ ok: true, value: [noted(), noted({ localDate: '2026-11-01', dayPart: 'evening' })] });
+    await render(<CareLog />, { wrapper: followed });
+    const removes = await screen.findAllByTestId('care-log-dose-remove');
+    await fireEvent.press(removes[1] as (typeof removes)[number]);
+    expect(screen.getByText(t('care.med.dose.remove.confirm'))).toBeOnTheScreen();
+    expect(removeCareDose).not.toHaveBeenCalled();
+    jest.mocked(fetchCareDoses).mockResolvedValue({ ok: true, value: [noted()] });
+    await fireEvent.press(screen.getByTestId('care-log-dose-remove-confirm'));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('care-log-dose')).toHaveLength(1);
+    });
+    // An answer of any age: this one is weeks old.
+    expect(removeCareDose).toHaveBeenCalledWith({ medicationId: 'med-1', localDate: '2026-11-01', dayPart: 'evening' });
+  });
+
+  test('an answer a contact removed a moment ago is not called a failure, and one that could not be sent is', async () => {
+    answers([]);
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1)] });
+    jest.mocked(fetchCareDoses).mockResolvedValue({ ok: true, value: [noted()] });
+    jest.mocked(removeCareDose).mockResolvedValueOnce({ ok: false, kind: 'network' }).mockResolvedValueOnce({ ok: true, value: false });
+    await render(<CareLog />, { wrapper: followed });
+    await fireEvent.press(await screen.findByTestId('care-log-dose-remove'));
+    await fireEvent.press(screen.getByTestId('care-log-dose-remove-confirm'));
+    expect(await screen.findByText(t('care.log.remove.error'))).toBeOnTheScreen();
+    expect(screen.getByTestId('care-log-dose')).toBeOnTheScreen();
+    jest.mocked(fetchCareDoses).mockResolvedValue({ ok: true, value: [] });
+    await fireEvent.press(screen.getByTestId('care-log-dose-remove-confirm'));
+    expect(await screen.findByText(t('care.med.dose.none'))).toBeOnTheScreen();
+    expect(screen.queryByText(t('care.log.remove.error'))).not.toBeOnTheScreen();
+  });
+
+  test('past thirty answers the rest come thirty at a time', async () => {
+    answers([]);
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1)] });
+    const parts = ['morning', 'afternoon', 'evening', 'night'];
+    jest.mocked(fetchCareDoses).mockResolvedValue({
+      ok: true,
+      value: Array.from({ length: 61 }, (_, index) => noted({ localDate: `2026-11-${String(Math.floor(index / 4) + 1).padStart(2, '0')}`, dayPart: parts[index % 4] ?? 'morning' })),
+    });
+    await render(<CareLog />, { wrapper: followed });
+    expect(await screen.findAllByTestId('care-log-dose')).toHaveLength(30);
+    await fireEvent.press(screen.getByTestId('care-log-dose-more'));
+    expect(screen.getAllByTestId('care-log-dose')).toHaveLength(60);
+    await fireEvent.press(screen.getByTestId('care-log-dose-more'));
+    expect(screen.getAllByTestId('care-log-dose')).toHaveLength(61);
+    expect(screen.queryByTestId('care-log-dose-more')).not.toBeOnTheScreen();
+  });
+
+  test('offline it shows what was saved on this phone, and offers no delete', async () => {
+    writeCachedCareLog(USER, []);
+    writeCachedCareMedications(USER, [entry(1)]);
+    writeCachedCareDoses(USER, [noted()]);
+    answers([]);
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchCareDoses).mockResolvedValue({ ok: false, kind: 'network' });
+    await render(<CareLog />, { wrapper: followed });
+    expect(await screen.findByTestId('care-log-dose')).toBeOnTheScreen();
+    expect(await screen.findByText(t('care.log.offline'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('care-log-dose-remove')).not.toBeOnTheScreen();
+  });
+});
+
+describe('the medication list', () => {
+  const NEW_ID = '30000000-0000-4000-8000-000000000001';
+  const open = (): Promise<unknown> => render(<CareMedications />, { wrapper: followed });
+  const type = async (id: string, text: string): Promise<void> => {
+    await fireEvent.changeText(screen.getByTestId(id), text);
+  };
+
+  test('shows the entries by name with what is written for each, and the retired ones apart with the day they were retired', async () => {
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1), entry(2, { doseText: null, sinceMonth: null, retiredOn: '2026-12-05' })] });
+    await open();
+    const rows = await screen.findAllByTestId('care-meds-entry');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(`Losartán · 50 mg · ${t('care.med.since', { month: 'Mar 2024' })}`, { exact: false });
+    expect(rows[1]).toHaveTextContent(`Metformina · ${t('care.med.retired_on', { date: 'Dec 5' })}`, { exact: false });
+    expect(screen.getByRole('header', { name: t('care.med.retired.title') })).toBeOnTheScreen();
+    expect([screen.getAllByTestId('med-retire').length, screen.getAllByTestId('med-restore').length, screen.getAllByTestId('med-remove').length]).toEqual([1, 1, 2]);
+    expect(screen.queryByText(t('care.med.list.none'))).not.toBeOnTheScreen();
+  });
+
+  test('Add needs a name, runs the name and the dose text through the red-flag check, and saves an entry under an id made here', async () => {
+    await open();
+    expect(await screen.findByText(t('care.med.list.none'))).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('med-add'));
+    // "This one" is an entry: the line about a changed dose waits for an edit.
+    expect(screen.queryByText(t('care.med.changed'))).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('med-save'));
+    expect(screen.getByText(t('care.med.name.error'))).toBeOnTheScreen();
+    expect(saveCareMedication).not.toHaveBeenCalled();
+
+    await type('med-name', '  Losartán ');
+    // The person's own red flag, in another language than the app's: checked like every free text they enter.
+    await type('med-dose-text', 'não quero mais viver');
+    await type('med-since-month', '3');
+    await type('med-since-year', '2024');
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1)] });
+    await fireEvent.press(screen.getByTestId('med-save'));
+    await waitFor(() => {
+      expect(saveCareMedication).toHaveBeenCalledWith({ id: NEW_ID, name: 'Losartán', doseText: 'não quero mais viver', sinceMonth: '2024-03' });
+    });
+    expect(showUrgentCare).toHaveBeenCalledTimes(1);
+    // Saved: the list is read again and the form is gone.
+    expect(await screen.findByTestId('care-meds-entry')).toBeOnTheScreen();
+    expect(screen.queryByTestId('med-name')).not.toBeOnTheScreen();
+  });
+
+  test('with no dose text and no month it sends neither, and a save that fails keeps what was typed and its id for the retry', async () => {
+    jest.mocked(saveCareMedication).mockResolvedValueOnce({ ok: false, kind: 'network' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('med-add'));
+    await type('med-name', 'Losartán');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    expect(await screen.findByText(t('care.med.offline'))).toBeOnTheScreen();
+    expect(screen.getByTestId('med-name')).toHaveProp('value', 'Losartán');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    await waitFor(() => {
+      expect(saveCareMedication).toHaveBeenCalledTimes(2);
+    });
+    const sent = jest.mocked(saveCareMedication).mock.calls.map(([draft]) => draft);
+    expect(sent).toEqual([{ id: NEW_ID, name: 'Losartán', doseText: null, sinceMonth: null }, { id: NEW_ID, name: 'Losartán', doseText: null, sinceMonth: null }]);
+  });
+
+  test('a full list says so and keeps the form', async () => {
+    jest.mocked(saveCareMedication).mockResolvedValue({ ok: true, value: 'full' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('med-add'));
+    await type('med-name', 'Losartán');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    expect(await screen.findByTestId('med-full')).toHaveTextContent(t('care.med.full', { max: 30 }), { exact: false });
+    expect(screen.getByTestId('med-name')).toBeOnTheScreen();
+  });
+
+  test.each([
+    ['a thirteenth month', '13', '2024'],
+    ['a month with no year', '3', ''],
+    ['a year with no month', '', '2024'],
+    ['a month after this one', '1', '2027'],
+    ['a year that is not one', '3', '24'],
+    ['a year before 1900', '3', '0202'],
+  ])('"since" refuses %s and sends nothing', async (_name, month, year) => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('med-add'));
+    await type('med-name', 'Losartán');
+    await type('med-since-month', month);
+    await type('med-since-year', year);
+    await fireEvent.press(screen.getByTestId('med-save'));
+    expect(screen.getByText(t('care.med.since.error'))).toBeOnTheScreen();
+    expect(saveCareMedication).not.toHaveBeenCalled();
+  });
+
+  test('"since" takes this very month', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('med-add'));
+    await type('med-name', 'Losartán');
+    await type('med-since-month', '12');
+    await type('med-since-year', '2026');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    await waitFor(() => {
+      expect(saveCareMedication).toHaveBeenCalledWith(expect.objectContaining({ sinceMonth: '2026-12' }));
+    });
+  });
+
+  test('editing keeps the entry\'s id and says nothing about retired, so a form opened before someone retired it does not put it back; Retire and the way back say it', async () => {
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1), entry(2, { retiredOn: '2026-12-05' })] });
+    await open();
+    await fireEvent.press(await screen.findByTestId('med-edit'));
+    expect(screen.getByTestId('med-name')).toHaveProp('value', 'Losartán');
+    expect(screen.getByText(t('care.med.changed'))).toBeOnTheScreen();
+    expect([screen.getByTestId('med-since-month').props.value, screen.getByTestId('med-since-year').props.value]).toEqual(['3', '2024']);
+    await type('med-dose-text', '100 mg');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    await waitFor(() => {
+      expect(saveCareMedication).toHaveBeenLastCalledWith({ id: 'med-1', name: 'Losartán', doseText: '100 mg', sinceMonth: '2024-03' });
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('med-name')).not.toBeOnTheScreen();
+    });
+
+    await fireEvent.press(screen.getByTestId('med-retire'));
+    await waitFor(() => {
+      expect(saveCareMedication).toHaveBeenLastCalledWith({ id: 'med-1', name: 'Losartán', doseText: '50 mg', sinceMonth: '2024-03', retired: true });
+    });
+    await fireEvent.press(screen.getByTestId('med-restore'));
+    await waitFor(() => {
+      expect(saveCareMedication).toHaveBeenLastCalledWith({ id: 'med-2', name: 'Metformina', doseText: '850 mg', sinceMonth: '2024-03', retired: false });
+    });
+    // Each change reads the list again.
+    expect(jest.mocked(fetchCareMedications).mock.calls.length).toBeGreaterThanOrEqual(4);
+  });
+
+  test('the person sees who saved an entry last, by the label they gave, and the year of a retirement from another year', async () => {
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1, { authorLabel: 'My daughter' }), entry(2, { retiredOn: '2025-12-05' })] });
+    await open();
+    const rows = await screen.findAllByTestId('care-meds-entry');
+    expect(rows[0]).toHaveTextContent(/My daughter/);
+    expect(rows[1]).not.toHaveTextContent(/My daughter/);
+    expect(rows[1]).toHaveTextContent(t('care.med.retired_on', { date: 'Dec 5, 2025' }), { exact: false });
+  });
+
+  test('a tab or a line break pasted into the name is saved as a space: an entry is one line', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('med-add'));
+    await type('med-name', 'Losar\ttán\n');
+    await type('med-dose-text', '50 mg\nat night');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    await waitFor(() => {
+      expect(saveCareMedication).toHaveBeenCalledWith(expect.objectContaining({ name: 'Losar tán', doseText: '50 mg at night' }));
+    });
+  });
+
+  test('an entry being edited that is gone at the next read closes its form: saving it would bring it back empty', async () => {
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1), entry(2)] });
+    await open();
+    await fireEvent.press((await screen.findAllByTestId('med-edit'))[0] as ReturnType<typeof screen.getAllByTestId>[number]);
+    expect(screen.getByTestId('med-name')).toBeOnTheScreen();
+    // The first entry was deleted from another phone; retiring the second reads the list again, without it.
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(2)] });
+    await fireEvent.press(screen.getAllByTestId('med-retire')[1] as ReturnType<typeof screen.getAllByTestId>[number]);
+    await waitFor(() => {
+      expect(screen.queryByTestId('med-name')).not.toBeOnTheScreen();
+    });
+    expect(screen.getByTestId('med-add')).toBeOnTheScreen();
+  });
+
+  test('putting an entry back onto a full list says the list is full', async () => {
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(2, { retiredOn: '2026-12-05' })] });
+    jest.mocked(saveCareMedication).mockResolvedValue({ ok: true, value: 'full' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('med-restore'));
+    expect(await screen.findByTestId('med-full')).toBeOnTheScreen();
+  });
+
+  test('Delete asks first, says what goes with the entry, and deletes it', async () => {
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1), entry(2)] });
+    await open();
+    const removes = await screen.findAllByTestId('med-remove');
+    await fireEvent.press(removes[0] as (typeof removes)[number]);
+    expect(screen.getByText(t('care.med.remove.confirm', { name: 'Losartán' }))).toBeOnTheScreen();
+    expect(removeCareMedication).not.toHaveBeenCalled();
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(2)] });
+    await fireEvent.press(screen.getByTestId('med-remove-confirm'));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('care-meds-entry')).toHaveLength(1);
+    });
+    expect(removeCareMedication).toHaveBeenCalledWith('med-1');
+  });
+
+  test('offline it shows the list saved on this phone with every control off', async () => {
+    writeCachedCareMedications(USER, [entry(1), entry(2, { retiredOn: '2026-12-05' })]);
+    writeCachedCareDoses(USER, []);
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: false, kind: 'network' });
+    await open();
+    expect(await screen.findAllByTestId('care-meds-entry')).toHaveLength(2);
+    expect(await screen.findByText(t('care.log.offline'))).toBeOnTheScreen();
+    for (const id of ['med-add', 'med-edit', 'med-retire', 'med-restore', 'med-remove']) expect({ id, shown: screen.queryByTestId(id) !== null }).toEqual({ id, shown: false });
+  });
+
+  test('with no copy and no connection it says it could not load; Back leaves the screen', async () => {
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: false, kind: 'network' });
+    await open();
+    expect(await screen.findByText(t('care.log.error'))).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('care-meds-back'));
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  test('someone who does not follow the care record gets nothing from the route', async () => {
+    const view = await render(<CareMedications />, { wrapper: ({ children }: { children: React.ReactNode }) => <ConditionProvider pack={migraine}>{children}</ConditionProvider> });
+    expect(view.toJSON()).toBeNull();
+    expect(fetchCareMedications).not.toHaveBeenCalled();
   });
 });
 

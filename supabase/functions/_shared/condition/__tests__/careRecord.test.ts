@@ -69,6 +69,9 @@ test('the catalogs and the limits', () => {
   expect(carelog.sheet.sleep.map((item) => item.key)).toEqual(['well', 'woke_often', 'hardly_slept']);
   expect(carelog.sheet.intake.map((item) => item.key)).toEqual(['well', 'little', 'almost_nothing']);
   expect(carelog.sheet.editDays).toBe(7);
+  expect(carelog.medications.doseStatus.map((item) => item.key)).toEqual(['given', 'not_given', 'refused']);
+  expect(carelog.medications.doseStatus.map((item) => item.labelKey)).toEqual(['care.dose.given', 'care.dose.not_given', 'care.dose.refused']);
+  expect({ ...carelog.medications, doseStatus: undefined }).toEqual({ doseStatus: undefined, nameMax: 60, doseTextMax: 60, listMax: 30, keptMax: 200 });
   // No medicine in any catalog.
   expect(JSON.stringify([carelog.kinds, carelog.before, carelog.helped])).not.toMatch(/medic|pill|sedat|drug/i);
 });

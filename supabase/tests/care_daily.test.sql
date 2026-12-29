@@ -80,7 +80,7 @@ insert into kept select 'old', public.shared_record(pg_temp.grant_id('writer')):
 select is((select (value::jsonb -> 'careDays')::text || ',' || (value::jsonb ->> 'dailyWriting') || ',' || (value::jsonb ->> 'writing') || ',' || jsonb_array_length(value::jsonb -> 'moments') from kept where name = 'old'),
   'null,no,yes,1', 'its record has no days and no daily writing, and its moments as before');
 select is((select array(select jsonb_object_keys(value::jsonb) order by 1)::text from kept where name = 'old'),
-  '{careDays,checkins,dailyWriting,episodes,following,habitDays,medications,moments,role,sharedName,today,writing}', 'the summary gains the days and whether they can be filled, nothing else');
+  '{careDays,careDoses,careMedications,checkins,dailyWriting,episodes,following,habitDays,medications,moments,role,sharedName,today,writing}', 'the summary has these parts and no other');
 
 -- 4. The owner confirms the new text for that contact; the contact is then asked for theirs.
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');

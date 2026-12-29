@@ -91,6 +91,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"care_doses": {
+                  Row: {
+                    "author_contact_id": string | null,"author_label": string,"day_part": string,"local_date": string,"medication_id": string,"status": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_contact_id"?: string | null,"author_label": string,"day_part": string,"local_date": string,"medication_id": string,"status": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "author_contact_id"?: string | null,"author_label"?: string,"day_part"?: string,"local_date"?: string,"medication_id"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "care_doses_author_contact_id_fkey"
+      columns: ["author_contact_id"]
+isOneToOne: false
+      referencedRelation: "care_contacts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "care_doses_medication_id_fkey"
+      columns: ["medication_id"]
+isOneToOne: false
+      referencedRelation: "care_medications"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"care_medications": {
+                  Row: {
+                    "author_contact_id": string | null,"author_label": string | null,"created_at": string,"dose_text": string | null,"id": string,"name": string,"retired_on": string | null,"since_month": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_contact_id"?: string | null,"author_label"?: string | null,"created_at"?: string,"dose_text"?: string | null,"id": string,"name": string,"retired_on"?: string | null,"since_month"?: string | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "author_contact_id"?: string | null,"author_label"?: string | null,"created_at"?: string,"dose_text"?: string | null,"id"?: string,"name"?: string,"retired_on"?: string | null,"since_month"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "care_medications_author_contact_id_fkey"
+      columns: ["author_contact_id"]
+isOneToOne: false
+      referencedRelation: "care_contacts"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"care_moments": {
                   Row: {
                     "author_contact_id": string | null,"author_label": string,"before": (string)[],"created_at": string,"day_part": string,"distress": number,"helped": (string)[],"id": string,"kinds": (string)[],"length": string | null,"local_date": string,"note": string | null,"user_id": string
@@ -435,6 +481,9 @@ isOneToOne: false
 "keep_alive":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"log_care_dose":
+{ Args: { "p_dose": Json,"p_id": string }; Returns: string
+                           },
 "log_dose":
 { Args: { "p_episode_id"?: string,"p_id": string,"p_medication_id": string,"p_taken_at": string }; Returns: undefined
                            },
@@ -469,6 +518,12 @@ isOneToOne: false
 "remove_care_day":
 { Args: { "p_id"?: string,"p_local_date": string }; Returns: boolean
                            },
+"remove_care_dose":
+{ Args: { "p_day_part": string,"p_id"?: string,"p_local_date": string,"p_medication_id": string }; Returns: boolean
+                           },
+"remove_care_medication":
+{ Args: { "p_medication_id": string }; Returns: boolean
+                           },
 "remove_moment":
 { Args: { "p_moment_id": string }; Returns: boolean
                            },
@@ -480,6 +535,9 @@ isOneToOne: false
                            },
 "save_care_day":
 { Args: { "p_day": Json,"p_id": string }; Returns: string
+                           },
+"save_care_medication":
+{ Args: { "p_id"?: string,"p_medication": Json }; Returns: string
                            },
 "save_carer_check":
 { Args: { "p_fields": Json,"p_local_date": string }; Returns: undefined

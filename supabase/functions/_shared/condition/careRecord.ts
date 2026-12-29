@@ -106,6 +106,13 @@ export const careRecord: ConditionPack = Object.freeze({
         intake: items('care.intake', ['well', 'little', 'almost_nothing']),
         editDays: 7,
       }),
+      medications: Object.freeze({
+        doseStatus: items('care.dose', ['given', 'not_given', 'refused']),
+        nameMax: 60,
+        doseTextMax: 60,
+        listMax: 30,
+        keptMax: 200,
+      }),
     }),
   }),
 });

@@ -92,15 +92,50 @@ const CARE_SQL = readFileSync(`${MIGRATIONS_DIR}20261212120100_care_log.sql`, 'u
 // The care log's catalogs are checked in SQL when a contact writes; the server's copy against the pack's.
 const DAILY_SQL = readFileSync(`${MIGRATIONS_DIR}20261227120100_care_daily.sql`, 'utf8');
 
-test("care_keys lists the care record's seven catalogs, key for key and in order", () => {
+const MEDS_SQL = readFileSync(`${MIGRATIONS_DIR}20261228120000_care_medications.sql`, 'utf8');
+
+test("care_keys lists the care record's eight catalogs, key for key and in order", () => {
   const { carelog } = requireModules(packFor('care_record'), 'carelog').modules;
-  const body = /create or replace function public\.care_keys[\s\S]*?\n\$\$;/.exec(DAILY_SQL)?.[0] ?? '';
+  const body = /create or replace function public\.care_keys[\s\S]*?\n\$\$;/.exec(MEDS_SQL)?.[0] ?? '';
   const inSql = Object.fromEntries([...body.matchAll(/when '(\w+)' then array\[([^\]]*)\]/g)].map((match) => [match[1] ?? '', [...(match[2] ?? '').matchAll(/'(\w+)'/g)].map((key) => key[1] ?? '')]));
   const keys = (items: readonly { key: string }[]): string[] => items.map((item) => item.key);
   expect(inSql).toEqual({
     kinds: keys(carelog.kinds), before: keys(carelog.before), helped: keys(carelog.helped), day_parts: keys(carelog.dayParts), lengths: keys(carelog.lengths),
-    sleep: keys(carelog.sheet.sleep), intake: keys(carelog.sheet.intake),
+    sleep: keys(carelog.sheet.sleep), intake: keys(carelog.sheet.intake), dose_status: keys(carelog.medications.doseStatus),
   });
+});
+
+// The two functions that write the medication list hold the caller's row while they count, and their numbers are the pack's.
+test("save_care_medication and log_care_dose lock the caller before they count, with the pack's lengths, list size, editing days and window", () => {
+  const { carelog } = requireModules(packFor('care_record'), 'carelog').modules;
+  const bodies = new Map([...MEDS_SQL.matchAll(/create function public\.(\w+)\([\s\S]*?\n\$\$;/g)].map((match) => [match[1] ?? '', match[0]]));
+  const bodyOf = (name: string): string => bodies.get(name) ?? '';
+  const save = bodyOf('save_care_medication');
+  const log = bodyOf('log_care_dose');
+  for (const body of [save, log]) {
+    const lock = body.indexOf('from public.profiles where user_id = v_user for update');
+    expect(lock).toBeGreaterThan(0);
+    expect(body.indexOf("consume_quota(v_user, 'care_entry'")).toBeGreaterThan(lock);
+    expect(body.indexOf('for share')).toBeGreaterThan(lock);
+    expect(Number(/consume_quota\(v_user, 'care_entry', (\d+), v_day\)/.exec(body)?.[1])).toBe(DAILY_LIMITS.care_entry);
+  }
+  expect(Number(/char_length\(v_name\) not between 1 and (\d+)/.exec(save)?.[1])).toBe(carelog.medications.nameMax);
+  expect(Number(/char_length\(v_dose\) not between 1 and (\d+)/.exec(save)?.[1])).toBe(carelog.medications.doseTextMax);
+  expect(Number(/m\.retired_on is null\) >= (\d+)/.exec(save)?.[1])).toBe(carelog.medications.listMax);
+  expect(Number(/m\.user_id = v_owner\) >= (\d+)/.exec(save)?.[1])).toBe(carelog.medications.keptMax);
+  expect(Number(/char_length\(name\) between 1 and (\d+)/.exec(MEDS_SQL)?.[1])).toBe(carelog.medications.nameMax);
+  expect(Number(/char_length\(dose_text\) between 1 and (\d+)/.exec(MEDS_SQL)?.[1])).toBe(carelog.medications.doseTextMax);
+  // Two people adding to one list: the lock comes before the look and the count, or both pass a list with one place left.
+  const listLock = save.indexOf("pg_advisory_xact_lock(pg_catalog.hashtextextended('care_meds:'");
+  expect(listLock).toBeGreaterThan(0);
+  expect(save.indexOf('from public.care_medications m where m.id = v_entry')).toBeGreaterThan(listLock);
+  // An entry retired or deleted while a writer has the day open: the dose reads it under a lock that waits for that change.
+  expect(/from public\.care_medications m\s+where m\.id = v_entry and m\.user_id = v_owner\s+for share/.test(log)).toBe(true);
+  expect(Number(/v_date <= v_today - (\d+)/.exec(log)?.[1])).toBe(carelog.sheet.editDays);
+  expect(Number(/p_local_date <= v_today - (\d+)/.exec(bodyOf('remove_care_dose'))?.[1])).toBe(carelog.sheet.editDays);
+  const shared = /create or replace function private\.shared_record_all[\s\S]*?\n\$\$;/.exec(MEDS_SQL)?.[0] ?? '';
+  expect(Number(/s\.local_date > v_today - (\d+)/.exec(shared)?.[1])).toBe(carelog.windowDays);
+  expect(Number(/d\.local_date > v_today - (\d+)/.exec(shared)?.[1])).toBe(carelog.windowDays);
 });
 
 // Which share text brought which part: the phone's copy against the database's, whose `else` is the first text.

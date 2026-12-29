@@ -159,8 +159,8 @@ select throws_ok(
 reset role;
 
 -- 27. The four RPCs above, save_habit_day (its unknown key is refused in habits.test.sql), log_moment (refused in
--- care_log.test.sql), save_carer_check (refused in carer_checks.test.sql) and save_care_day (refused in
--- care_daily.test.sql) are every client-executable
+-- care_log.test.sql), save_carer_check (refused in carer_checks.test.sql), save_care_day (refused in
+-- care_daily.test.sql), and save_care_medication and log_care_dose (refused in care_medications.test.sql) are every client-executable
 -- function with a jsonb argument; a new one fails here until its check_keys call is pinned above.
 select set_eq(
   $$
@@ -171,8 +171,9 @@ select set_eq(
       and 'jsonb'::regtype::oid = any (p.proargtypes::oid[])
       and has_function_privilege('authenticated', p.oid, 'execute')
   $$,
-  $$ values ('log_episode'), ('update_episode'), ('save_medication'), ('save_checkin'), ('save_habit_day'), ('log_moment'), ('save_carer_check'), ('save_care_day') $$,
-  'BOPLA: the client RPCs with a jsonb argument are exactly the eight whose key lists are pinned'
+  $$ values ('log_episode'), ('update_episode'), ('save_medication'), ('save_checkin'), ('save_habit_day'), ('log_moment'), ('save_carer_check'), ('save_care_day'),
+    ('save_care_medication'), ('log_care_dose') $$,
+  'BOPLA: the client RPCs with a jsonb argument are exactly the ten whose key lists are pinned'
 );
 
 -- 28. A client updates only the profile's settings columns: no consent stamp, version, onboarding stamp or user id.
@@ -286,7 +287,7 @@ select set_eq(
       ('register_push_token'), ('accept_terms'), ('set_ai_consent'),
       ('invite_contact'), ('accept_invite'), ('end_contact'), ('shared_with_me'), ('shared_record'),
       ('set_contact_role'), ('accept_writing'), ('log_moment'), ('remove_moment'), ('save_carer_check'),
-      ('save_care_day'), ('remove_care_day')
+      ('save_care_day'), ('remove_care_day'), ('save_care_medication'), ('remove_care_medication'), ('log_care_dose'), ('remove_care_dose')
   $$,
   'BFLA: authenticated executes exactly the reviewed client functions'
 );

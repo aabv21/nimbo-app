@@ -14,6 +14,8 @@ interface ChipProps {
   role: 'radio' | 'checkbox';
   /** A stable English id for the Maestro flows; never copy. */
   testID?: string;
+  /** What a screen reader says in place of `label`, when the same answers repeat on several rows. */
+  spoken?: string;
 }
 
 const MARK = 18;
@@ -22,7 +24,7 @@ const MARK = 18;
  * A rounded answer chip, 48 pt tall. Unselected, the mark's slot holds an empty ring (a circle for `radio`, a rounded
  * square for `checkbox`), so the slot reads as "tap to mark" rather than a gap; selecting never moves the label.
  */
-export function Chip({ label, selected, onPress, role, testID }: ChipProps): React.JSX.Element {
+export function Chip({ label, selected, onPress, role, testID, spoken }: ChipProps): React.JSX.Element {
   const { color } = useTheme();
   const tones = useTones();
   const { scaleStyle, pressedStyle, onPressIn, onPressOut } = usePressFeedback();
@@ -31,7 +33,7 @@ export function Chip({ label, selected, onPress, role, testID }: ChipProps): Rea
       <Pressable
         {...(testID === undefined ? {} : { testID })}
         accessibilityRole={role}
-        accessibilityLabel={label}
+        accessibilityLabel={spoken ?? label}
         accessibilityState={{ checked: selected }}
         onPress={onPress}
         onPressIn={onPressIn}

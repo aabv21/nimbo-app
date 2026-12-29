@@ -61,8 +61,11 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 - `evidence.tsx`: "What the evidence says" ([Habits and the evidence page](#habits-and-the-evidence-page-srchabits-srcappevidencetsx)),
   registered with the tabs and owned by the habits module, so it opens only for someone who follows a condition that
   declares it.
-- `care-log.tsx`: "Care record", the person's daily sheets and difficult moments ([Care log](#care-log-srccare-srcappcare-logtsx)),
+- `care-log.tsx`: "Care record", the person's daily sheets, what was noted for each medicine and their difficult moments ([Care log](#care-log-srccare-srcappcare-logtsx)),
   registered with the tabs and owned by the `carelog` module, so it opens only for someone who follows the care record.
+- `care-medications.tsx`: "Medication list", the care record's own list, which the person keeps there
+  ([Care log](#care-log-srccare-srcappcare-logtsx)); registered and owned the same way, and opened from the care
+  record page.
 - `carer-check.tsx` and `support.tsx`: the caregiver's weekly check and "People who can help"
   ([Caring for someone](#caring-for-someone-srcstrain-srcappcarer-checktsx-srcappsupporttsx)), registered with the
   tabs and owned by the `strain` module, so they open only for someone who follows caring for someone.
@@ -423,8 +426,8 @@ transaction, shows the change at once, and the outbox sends it when it can.
   sign-out or an account switch it pauses the previous user's outbox and, once that and any running
   cycle have settled, purges their rows and, when nothing of theirs is left queued, their cached
   profile (`removeCachedProfile`); at launch it purges every other user's, and sweeps the kv keys of every account
-  with nothing queued (`sweepOrphanKeys`). Its cleanup also forgets the user's cached notes, the care log's copy and "last looked" mark and the daily sheets' copy (kv `carelog.<userId>`,
-  `carelog.seen.<userId>` and `careday.<userId>`, all through `removeCachedCareLog`), finished debriefs, today's pressure row (kv
+  with nothing queued (`sweepOrphanKeys`). Its cleanup also forgets the user's cached notes, the care log's copy and "last looked" mark, the daily sheets' copy and the medication list's and its answers' (kv `carelog.<userId>`,
+  `carelog.seen.<userId>`, `careday.<userId>`, `caremeds.<userId>` and `caredoses.<userId>`, all through `removeCachedCareLog`), finished debriefs, today's pressure row (kv
   `signals.<userId>`), push token and any export file. While a deletion is marked it only verifies the
   account ([Account deletion on the phone](#account-deletion-on-the-phone)).
   `useSyncState()` gives `pending`, `failed`, `syncing`, `retry()` and `outboxFor(userId)` (the deletion's pause, clear
@@ -478,11 +481,11 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | Reader | Module | Without it |
 |---|---|---|
 | `visibleTabs` (`src/profile/tabs.ts`) | `episodes`, `companion` | No History tab; no Companion tab |
-| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits`, `carelog`, `strain` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory`, `evidence`, `care-log`, `carer-check` and `support` render a replace to the landing route, which lands on Today |
+| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits`, `carelog`, `strain` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory`, `evidence`, `care-log`, `care-medications`, `carer-check` and `support` render a replace to the landing route, which lands on Today |
 | The root layout (`src/app/_layout.tsx`) | `cabinet`, `signals` | Without `cabinet`: no `ReminderSync`, so no reminder is scheduled and any left are cancelled. Without `signals`: no `PushSync`, so no push token is registered |
 | `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin`, `habits`, `carelog`, `strain` | No signals, medication or check-in section; no habits entry or week; no care log card; no weekly check, accompany or support card |
 | `(tabs)/today.tsx` | `episodes`, `companion`, `habits` | Without `episodes`: no status line, Start an attack, attack card, "is it over?" question or companion note. Without `companion`: no AI-off or paused card, no Reply on the note, and a debrief row opens the episode editor. Without `habits`: no habits entry or week. Following several, the status line, the note and the AI cards follow the selected condition (`useTodayView`) |
-| `CareLogCard` (`src/care/`), `care-log.tsx` | `carelog` | No card and no page; each renders nothing without it |
+| `CareLogCard` (`src/care/`), `care-log.tsx`, `care-medications.tsx` | `carelog` | No card and neither page; each renders nothing without it |
 | `carer-check.tsx`, `support.tsx` | `strain` | No page; each renders nothing without it (the guard keeps both out of reach first) |
 | `app/contacts.tsx`, `InviteForm` (`src/contacts/`) | `carelog` | No choice of what a contact can do, in the invitation or on a contact's row, and no line saying a grant is on an earlier text; every invitation is for a viewer |
 | `(tabs)/companion.tsx` | the `crisis` route | No attack button (the tab itself shows only with the companion, which needs every module) |
@@ -496,8 +499,8 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | `crisis.tsx`, `episode/[id].tsx`, `episode/[id]/edit.tsx`, `(tabs)/history.tsx`, `cabinet/[id].tsx`, `DebriefCard` | the module whose settings they read | Nothing, or no chips in the debrief; the guard and the tab list keep the screens out of reach first |
 | `crisis.tsx`, `useTellMe` (`src/crisis/TellMe.tsx`) | `companion` | No "Tell me" in the dock, no promise of tomorrow's debrief on the ended view, no line about logging without the AI |
 | `welcome/triggers.tsx` | `episodes` | The step is not asked (`setupSteps`); opened anyway, it has no trigger chips |
-| `SharedSections` (`src/contacts/`), under `SharedProvider` | `episodes`, `cabinet`, `checkin`, `habits`, `carelog`, of what the record's owner follows | No attacks, medications, check-ins, habits, daily sheets or moments section, whatever the server sent; with none of them, one line saying there is nothing to show |
-| `CareArea` (`src/contacts/`), under `SharedProvider` | `carelog`, of what the record's owner follows, with its `recordSigns` | No urgent-help row, no "Write down a difficult moment", no "Fill the daily sheet" and no form |
+| `SharedSections` (`src/contacts/`), under `SharedProvider` | `episodes`, `cabinet`, `checkin`, `habits`, `carelog`, of what the record's owner follows | No attacks, medications, check-ins, habits, daily sheets, care record medications or moments section, whatever the server sent; with none of them, one line saying there is nothing to show |
+| `CareArea` (`src/contacts/`), under `SharedProvider` | `carelog`, of what the record's owner follows, with its `recordSigns` | No urgent-help row, no "Write down a difficult moment", no "Fill the daily sheet", no "Note the medications" and no form |
 
 The rest of the readers use only the pack's core (`redFlags`), so the safety path works for every condition:
 `useRedFlagCheck` (`src/redflags/`), `urgent-care.tsx`, the composer's check of a dictated transcript
@@ -784,7 +787,8 @@ Medications and doses live in the local mirrors and reach the server through the
   both with a success haptic and the card turns into the done line, with Change (reopens the questions with the saved answers
   marked) and More details (opens `/checkin`); `headingRef` gives Today its heading for a screen reader's focus.
   `checkin/Chip.tsx` is the 48 pt answer chip. The habits entry reuses the card's `Question` and the `Chip`, both of
-  which pass an optional `testID` through.
+  which pass an optional `testID` through; the chip also takes `spoken`, what a screen reader says in place of its
+  label when the same answers repeat on several rows.
 - `app/checkin.tsx`: the full check-in (sleep, its quality, stress, five optional facts, and the period question only when
   `profile.trackPeriod`). It is a transparent modal that draws its own scrim and bottom sheet with a grip: in Day the sheet
   slides up on a spring, in Dim and reduced motion it fades (Dim with an 8 pt rise). Tapping the scrim closes it. Save sends
@@ -1009,15 +1013,28 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   clears one), under the server's key names, and answers a `DailyOutcome`: `saved`, `refused`, `limit` or `closed`,
   the day being past the days a writer can still change; anything else is `unknown`, and nothing is queued.
   `removeSharedCareDay(grantId, localDate)` calls `remove_care_day` with the grant and answers whether a sheet was
-  removed. `LABEL_MAX` is 40, the longest label and shared name the server takes.
+  removed. `saveSharedCareMedication(grantId, entry)` sends one `CareMedicationDraft` (`id`, made on the phone,
+  `name`, `doseText`, `sinceMonth` and, only from the two controls that move an entry off the list or back,
+  `retired`: a save without it leaves the entry where it is), under the server's key names (`medicationBody`, which the
+  owner's own save shares), through `save_care_medication` with the grant, and answers a `ListOutcome`: `saved`,
+  `refused`, `limit` or `full`, the list already holding its entries not retired. `logCareDose(grantId, dose)` sets
+  the answer for one medicine, day and part of the day through `log_care_dose` and answers a `DailyOutcome`, `closed`
+  being a day or an entry that can no longer be noted. `removeSharedCareDose(grantId, key)` calls `remove_care_dose`
+  with the grant and a `DoseKey` (`medicationId`, `localDate`, `dayPart`) and answers whether an answer was removed.
+  Anything else any of the three hears is `unknown`, and nothing is queued. `LABEL_MAX` is 40, the longest label and
+  shared name the server takes.
 - `sharedRecord.ts`: `SharedRecord` and `parseSharedRecord`, strict: it keeps only the listed fields of each part
   (an attack is `localDate`, `minutes` and `intensity`; a medication `name` and `doseDaysThisMonth`; a moment its ten
-  keys; a day's sheet its seven), a null part stays null (the owner follows nothing it belongs to, or the grant's text does not cover it), and
+  keys; a day's sheet its seven; a list entry its five; an answer about a medicine its four), a null part stays null (the owner follows nothing it belongs to, or the grant's text does not cover it), and
   one field of another shape, in the record or in any row, drops the whole answer. `role` must be `viewer` or `writer`
   and `writing` and `dailyWriting` each `no`, `consent` or `yes`. `SharedCareDay` is a day's sheet (`localDate`,
   `sleep`, `ate`, `drank`, `pain`, `fell`, `hitHead`, null for an answer nobody gave), and `parseCareDay` reads one
   for the shared record and the owner's own sheets alike: every key must be there, and a blow to the head without a
-  fall is refused. `parseMoment` reads the fields every moment has, for the shared record and the
+  fall is refused. `SharedCareMedication` is an entry of the care record's medication list (`id`, `name`, `doseText`,
+  `sinceMonth` as `YYYY-MM`, `retiredOn`, the last three null when there is none) and `SharedCareDose` an answer
+  (`medicationId`, `localDate`, `dayPart`, `status`); `parseCareMedication` and `parseCareDose` read one for the
+  shared record and the owner's own list alike, and `SharedRecord.careMedications` and `.careDoses` are null like
+  `careDays`. `parseMoment` reads the fields every moment has, for the shared record and the
   owner's care log alike: an id, a day that exists, one to three kinds, a distress of 1 to 3, the optional answers and a
   note of at most `NOTE_MAX` (280); an extra key is dropped, not refused. A date must be a day that exists, since
   formatting an impossible one would throw while the screen renders, and a count must be a number that is not
@@ -1025,10 +1042,11 @@ store, the outbox, the local database or the kv store, and nothing of another pe
 - `format.ts`: `formatCode` writes the 8 characters as two groups (`K7QM-2XRD`), easier to read aloud, and
   `formatDay` a calendar day without its year: a `YYYY-MM-DD` date, as every date of a shared record is, is read at
   noon so no zone moves it, and an instant of the user's own (an invitation's expiry, a last look) in the phone's
-  zone.
+  zone. Asked for the year, it adds it, as for a retirement from another year. `formatMonth` writes a `YYYY-MM` month
+  with its year ("Mar 2024").
 - `InviteForm.tsx`: what the contact will see, line by line (for a medication, its name and how many days this month
   it was taken, the difficult moments of the care record, its daily sheet, and its medication list with the dose
-  written there and whether each was given, which the text names ahead of the release that brings it), and what they
+  written there and whether each was given), and what they
   never will (triggers, the time zone and the dose written in the medicine cabinet among them), that only what is followed is shared, that access can be removed at any time and that this is no legal
   document; then what the user calls the contact (`contacts-label`, seen only by the user), how the contact will see the
   user (`contacts-shared-name`, the same for every contact), while the user follows the care record what the contact
@@ -1055,7 +1073,9 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   month, check-ins of the last 14 days (sleep and stress, or "not answered"), the habits week
   (`shared-habits-total`), counted with `weekOf` over the owner's `today` and settings, alcohol and tobacco left out
   since they are not shared, the daily sheets of the last 90 days when the grant's text covers them (`shared-day`, a
-  `DayRow` with the answers, no author and no delete), and the difficult moments of the last 90 days (`shared-moment`), with what repeats
+  `DayRow` with the answers, no author and no delete), under "Medications" the care record's list (`shared-medications`, a
+  read-only `MedicationList`) and what was noted for each medicine in the last 90 days (`shared-dose`, `DoseRows` with no author and no
+  delete, or one line when nothing was noted), both for every grant whose text covers the daily part, and the difficult moments of the last 90 days (`shared-moment`), with what repeats
   (`PatternBlock`, `shared-pattern`) and each moment's author as "You" or "Someone else with access"; only the reader's
   own has Delete (`shared-moment-remove`, then `shared-moment-remove-confirm`), which removes it by its id and reads
   the record again. An empty part says so in words.
@@ -1064,10 +1084,16 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   urgent help; for a grant whose `writing` is not `no`, "Write down a difficult moment" (`shared-write`) opens the
   consent to write while `writing` is `consent`, then the form. For a grant whose text covers the daily part and
   whose `dailyWriting` is not `no`, "Fill the daily sheet" (`shared-sheet`) opens the same consent while
-  `dailyWriting` is `consent`, then `DaySheetForm`; one form is open at a time. A grant from before the daily sheet
+  `dailyWriting` is `consent`, then `DaySheetForm`. Under the same rule "Note the medications" (`shared-meds`) opens
+  that consent while `dailyWriting` is `consent`, then `DayMedications`, whose "Edit the list" opens the record's
+  list as an editable `MedicationList` (`shared-list`) that saves through `saveSharedCareMedication`, runs the
+  viewer's own red-flag check on what is typed, has no Delete, and goes back to the day with "Back to the day"
+  (`med-list-close`). A save the server would not take reads the record again, since the list on screen may show what
+  the record no longer holds. One form is open at a time. A grant from before the daily sheet
   (`careDays` null) shows one line instead (`shared-daily-ask`): the person can also share the daily sheet and the
-  medications, from their trusted contacts. Only a moment being written counts as open for `src/app/shared.tsx`: the
-  sheet form shows the record, so it closes with it when a read fails.
+  medications, from their trusted contacts. Only a moment or a new list entry being typed counts as open for
+  `src/app/shared.tsx`: the sheet form, the day's medications and an entry being edited show the record, so they
+  close with it when a read fails, and after one the list renders its form alone (`formOnly`).
 - `WritingConsent.tsx`: what writing in another person's record means (it goes into their record, they and the people
   they trust read it, only what was seen and no names of other people, that the daily sheet and the medication list
   are shared work another person with access can correct, either can delete it), its box
@@ -1098,6 +1124,22 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   saves are spent, `closed` that the day can no longer be changed here (`sheet-closed`, and the record is read
   again), and offline that nothing was saved. A day that has a sheet also offers Delete (`sheet-remove`, then
   `sheet-remove-confirm`), which calls `removeSharedCareDay`. There is no free text, so no red-flag check runs.
+- `DayMedications.tsx`: whether each medicine on the list was given, in component state only: the day (the owner's
+  today, `med-day-today`, and the six days before, `med-day-<n>`, as many as the pack's `sheet.editDays`, counted from
+  the record's `today`; the chosen day is kept as a date, so it stays the same day when the owner's day turns), the
+  part of the day (`med-part-<key>`), and then, for each entry not retired (`med-row`, its name and dose text), the
+  three answers (`med-dose-<key>`, each named to a screen reader with its medicine through the chip's `spoken`, since
+  the same three repeat on every row) and what that day already has for it (`med-noted`). A tap is the save: one
+  `logCareDose` call for that medicine, day and part, then the record is read again. The tapped answer shows as chosen
+  at once and until that read, and a tap that fails takes its mark back. One medicine's answer on its way does not
+  hold back a tap for another, while a second tap for the same one sends nothing. A chosen day the owner's calendar
+  has left behind is not swapped for today: the part of the day is asked again, so no tap goes to a day the writer
+  did not pick. A tap on the answer already chosen asks first (`med-dose-remove-confirm`) and then calls
+  `removeSharedCareDose`. `closed` says the day or the medicine can no longer be noted (`med-closed`) and reads the
+  record again, which takes a retired or deleted entry's row away; `refused` says the access changed, `limit` that the
+  day's saves are spent, and offline that nothing was saved. One fixed line says Nimbo keeps what is noted, gives no
+  schedule and does not say what to give. "Edit the list" (`med-list-open`) opens the list and Close
+  (`med-day-close`) leaves. There is no free text here, so no red-flag check runs.
 - `RecordUrgentHelp.tsx`: the record's urgent help: the four signs' lines (`care.sign.*`), the viewer's emergency call
   (`EmergencyCallRow`, `shared-urgent-call`) and a line to call the number where the person is, if that is another
   country.
@@ -1116,17 +1158,19 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   when the app comes back from the background or the network returns (`useOnResume`) and on Refresh
   (`shared-refresh`), keeps the answer in component state, and shows only the newest read: a null answer shows
   `shared.gone` and nothing of the record, with any open form, and a failed read takes the earlier answer off the
-  screen too, a sheet form with it, while a moment being written stays, with Try again under `shared.offline` for a network failure and `shared.failed` for any other,
+  screen too, a sheet form, the day's medications and a list entry being edited with it, while a moment or a new list entry being written stays, with Try again under `shared.offline` for a network failure and `shared.failed` for any other,
   such as an answer this build cannot read. It takes the viewer's own red-flag check from `useRedFlagCheck` outside
   `SharedProvider` and hands it to `CareArea`. "Stop seeing this record" (`shared-leave`) asks first, ends the grant and
   goes back.
 
 ## Care log (`src/care/`, `src/app/care-log.tsx`)
 
-The person's side of the care record: the daily sheets their contacts filled, the difficult moments they wrote and
+The person's side of the care record: the daily sheets their contacts filled, the medication list they and their
+contacts keep with what was noted for each medicine, the difficult moments contacts wrote and
 what repeats in those ([`architecture.md`](architecture.md#the-care-log), [`database.md`](database.md#the-care-log),
-[the daily sheet](database.md#the-daily-sheet)). Both are the person's own data, read online, with no local mirror
-and no outbox; a contact never reaches this module's repositories or hook.
+[the daily sheet](database.md#the-daily-sheet), [the medications](database.md#the-care-records-medications)). All
+are the person's own data, read online, with no local mirror
+and no outbox; a contact never reaches this module's repositories or hooks.
 
 - `index.ts` re-exports `momentPatterns` and its types from `supabase/functions/_shared/carePatterns.ts`, as
   `src/insights/` does for the insights.
@@ -1135,21 +1179,40 @@ and no outbox; a contact never reaches this module's repositories or hook.
   each with `parseMoment`; a row of another shape fails the read. It never caches, since only the hook knows whose
   answer it is. `readCachedCareLog`, `writeCachedCareLog` and `removeCachedCareLog` keep the last live list per account
   under kv `carelog.<userId>`, and `readCareLogSeen` and `writeCareLogSeen` the newest moment the owner looked at under
-  `carelog.seen.<userId>`; only the sign-out cleanup in `SyncProvider` calls `removeCachedCareLog`, which removes both
-  and the daily sheets' copy.
+  `carelog.seen.<userId>`; only the sign-out cleanup in `SyncProvider` calls `removeCachedCareLog`, which removes both,
+  the daily sheets' copy and the medication list's with its answers'.
 - `careDailyRepository.ts`: the owner's own daily sheets. `fetchCareDays(since)` selects them from `since` by eight
   named columns, all within the column grant and never `author_contact_id`, newest first, and parses each with
   `parseCareDay` into an `OwnCareDay`, a `SharedCareDay` plus `authorLabel`, what the owner called the contact who
   saved it last; a row of another shape fails the read. `removeCareDay(localDate)` calls `remove_care_day` without a
   grant, online, and answers whether a sheet was removed. `readCachedCareDays`, `writeCachedCareDays` and
   `removeCachedCareDays` keep the last live list per account under kv `careday.<userId>`; only `removeCachedCareLog`
-  calls the last.
+  calls the last. A row comes from the server under its column names and from the copy under the phone's, and the
+  column wins when it is there at all: a null it carries (a sheet with no answer about the head) is an answer, not a
+  missing field. The same file holds the owner's medication list and its answers. `fetchCareMedications()` selects
+  every entry by six named columns, never `author_contact_id`, by name, the retired ones included, into
+  `OwnCareMedication` (a `SharedCareMedication` plus `authorLabel`, null when the owner saved it).
+  `fetchCareDoses(since)` selects the answers from `since` by five named columns, newest first, into `OwnCareDose`
+  (a `SharedCareDose` plus `authorLabel`); it reads page by page, asking for 1,000 rows a page (the API's cap on one
+  answer) in an order that names every column of the key, until an empty page. The next page starts after the rows
+  received, so a server that gives fewer is still read whole, and a row met twice, because someone wrote between two
+  pages, is kept once. A row of another shape or a failed page fails the whole read. `saveCareMedication(entry)` calls `save_care_medication`
+  without a grant and answers a `ListOutcome`, `removeCareMedication(id)` calls `remove_care_medication`, and
+  `removeCareDose(key)` calls `remove_care_dose` without a grant; all three are online calls, with no outbox.
+  `readCachedCareMedications`, `writeCachedCareMedications`, `readCachedCareDoses` and `writeCachedCareDoses` keep
+  the last live read per account under kv `caremeds.<userId>` and `caredoses.<userId>`, and
+  `removeCachedCareMedications` removes both; only `removeCachedCareLog` calls it.
 - `useCareLog.ts`: `useCareLog(userId, today, windowDays)` shows the copies on this phone at once, then reads the
   moments, the daily sheets (`days`, from the same first day) and the contacts on every focus and resume. It counts
   the contacts who can write moments now (`writers`: active writers whose grant covers the moments, so one on the
   text from before the daily sheet still counts) and those who can also fill the daily sheet (`dailyWriters`: their
   grant covers the daily part), each null when it could not ask. `live` is true only when both reads succeeded; an
   answer that settles after the account changed is dropped, and a live answer is written back to the copies.
+- `useCareMedications.ts`: `useCareMedications(userId, today, windowDays)` does the same for the list and its
+  answers: the copies on this phone at once, then both reads on every focus and resume, the answers from the window's
+  first day (`firstDay`, which `useCareLog.ts` exports). `live` is true only when both reads succeeded, a failed read
+  keeps the copy on screen and gives `readError`, an answer that settles after the account changed or after a newer
+  read was asked for is dropped, and only a live read is written back to the copies.
 - `CareLogCard.tsx`: Today's card (`today-carelog`, under `today.carelog.title`): how many moments in the last 90 days,
   how many since the owner last looked, "No one can write in your care record yet" with "Choose who can write" (to
   `/contacts`) when no contact can, and the row that opens `/care-log`. One more line is about the daily sheet: when
@@ -1165,17 +1228,55 @@ and no outbox; a contact never reaches this module's repositories or hook.
 - `DayRow.tsx`: one day's sheet: its day, the answers that were given (sleep, eating and drinking on one line, signs
   of pain and the fall with its blow to the head on another), who saved it last when the caller passes `author`,
   which only the owner's screen does, and an optional Delete. The shared record reuses it without either.
-- `RemoveAsk.tsx`: the Delete on an entry of a care record, shared by `MomentRow`, `DayRow` and the sheet form: it
-  asks first, says so when nothing was removed and leaves the row to the next read. `RemoveControl` is its two
-  `testID`s and the call.
+- `MedicationList.tsx`: the care record's medication list, one component for the person's own list, a writer's
+  editable one and a read-only one: the entries on the list by name (`<testID>-entry`: the name, the dose text,
+  "since" its month), then the retired ones under "Retired" with the day each was retired, with its year when that is
+  not the current one. Given `authors`, which only the person's own screen passes, each entry also shows the label of
+  the contact who saved it last. It reads and saves through
+  its props and imports no repository. Given `edit` (`ListEditing`: `checkText`, `onSave` and, for the person only,
+  `onRemove`), each entry on the list has Edit (`med-edit`) and Retire (`med-retire`), each retired one "Put back on
+  the list" (`med-restore`), and, with `onRemove`, Delete (`med-remove`, then `med-remove-confirm`, a `RemoveAsk` that
+  says everything noted for the entry goes too). Add (`med-add`) opens the form: the name (`med-name`, required, at
+  most `medications.nameMax`), the dose as the prescription says (`med-dose-text`, optional, at most `doseTextMax`),
+  the month and the year it is taken since (`med-since-month`, `med-since-year`, both or neither, from 1900 and not
+  after the owner's current month) and, when an entry is being edited, a line saying to retire it and add a new one
+  when the dose changed. Save (`med-save`) makes the name and the dose text one line each (a tab or a line break
+  pasted in becomes a space), runs `checkText` over them and sends the name, the dose text and the month under an id
+  made once (`expo-crypto`), so a retry after a failure is the same entry. The form's save says nothing about
+  `retired`: only Retire and "Put back on the list" send it, so a form opened before someone retired the entry does
+  not put it back. `full` says the list holds its 30 (`med-full`), and `refused`, `limit`, offline and any other
+  failure each say so in the list's own words (`care.med.refused`, `care.med.offline`, `care.med.error`) and keep
+  what was typed. An entry being edited that is gone at the next read closes its form, since saving it would bring it
+  back with nothing noted for it. `onTyping` tells a contact's
+  screen that a new entry is being typed, and `formOnly` renders that form with nothing of the record around it.
+- `DoseRow.tsx`: `DoseRow`, one answer on one line (the day, the part of the day, the medicine's name and the
+  answer), with who noted it last when the caller passes `author`, which only the owner's screen does, and an optional
+  Delete. `doseLines` orders the answers as a screen lists them, the newest day first, then by the part of the day,
+  then by name, and leaves out one whose entry is not in the list read with it. `DoseRows` draws thirty and thirty more
+  at each tap of "Show more" (`<testID>-more`), so a screen never draws the whole window at once. The shared record
+  reuses it with no author and no Delete.
+- `RemoveAsk.tsx`: the Delete on an entry of a care record, shared by `MomentRow`, `DayRow`, `DoseRow`,
+  `MedicationList` and the sheet form: it asks first, says so when nothing was removed and leaves the row to the next
+  read. `RemoveControl` is its two `testID`s and the call.
 - `app/care-log.tsx`: "Care record" (`care-log-back` to leave). First the daily sheets, under "Daily sheet": each
   one (`care-log-day`) with the label the person gave whoever saved it last and, while the list is live, Delete
   (`care-log-day-remove`, then `care-log-day-remove-confirm`), which calls `removeCareDay` and reads the record
-  again; with none it says so. Then "Difficult moments": the count (`care-log-count`), the pattern block
+  again; with none it says so. Then "Medications" (`useCareMedications`): "List" (`care-meds-open`), which opens
+  `/care-medications`, and what was noted in the last 90 days (`care-log-dose`, `DoseRows`), each with the label the
+  person gave whoever noted it last and, while the list is live, Delete (`care-log-dose-remove`, then
+  `care-log-dose-remove-confirm`), which calls `removeCareDose` and reads the list again; with nothing noted it says
+  so. Then "Difficult moments": the count (`care-log-count`), the pattern block
   (`care-log-pattern-<group>-<key>`) and each moment (`care-log-moment`) with the label the person gave its author and
   Delete (`care-log-remove`, then `care-log-remove-confirm`), which removes it and reads the record again. Looking at a live
   list marks its newest moment as seen. Offline it shows the copies with a notice and no Delete; with no copy and no
   connection it says it could not load, with Try again.
+- `app/care-medications.tsx`: "Medication list" (`care-meds-back` to leave), for a signed-in account that follows the
+  care record, and nothing otherwise. It shows `MedicationList` (`care-meds`) over `useCareMedications`, with the
+  label of the contact who saved each entry last (`authors`). While the
+  read is live the person adds, edits, retires, puts back and deletes: a save calls `saveCareMedication` after their
+  own red-flag check (`useRedFlagCheck`) on the name and the dose text, a delete calls `removeCareMedication`, and
+  each reads the list again. Offline it shows the copy on this phone with a notice and every control off; with no
+  copy and no connection it says it could not load, with Try again.
 
 ## Caring for someone (`src/strain/`, `src/app/carer-check.tsx`, `src/app/support.tsx`)
 

@@ -8,8 +8,10 @@ import { router } from 'expo-router';
 
 import Shared from '../app/shared';
 import { ConditionProvider } from '../condition/ConditionProvider';
-import { acceptWriting, endContact, fetchSharedRecord, logMoment, removeMoment, removeSharedCareDay, saveCareDay } from '../contacts/contactsRepository';
-import type { SharedCareDay, SharedMoment, SharedRecord } from '../contacts/sharedRecord';
+import {
+  acceptWriting, endContact, fetchSharedRecord, logCareDose, logMoment, removeMoment, removeSharedCareDay, removeSharedCareDose, saveCareDay, saveSharedCareMedication,
+} from '../contacts/contactsRepository';
+import type { SharedCareDay, SharedCareDose, SharedCareMedication, SharedMoment, SharedRecord } from '../contacts/sharedRecord';
 import { translate } from '../i18n';
 import type { MessageKey, Params } from '../i18n';
 import { kvKeys } from '../lib/kv';
@@ -42,6 +44,9 @@ jest.mock('../contacts/contactsRepository', () => ({
   removeMoment: jest.fn(),
   saveCareDay: jest.fn(),
   removeSharedCareDay: jest.fn(),
+  saveSharedCareMedication: jest.fn(),
+  logCareDose: jest.fn(),
+  removeSharedCareDose: jest.fn(),
 }));
 jest.mock('../redflags/urgentCare', () => ({ showUrgentCare: jest.fn() }));
 // Each form draws one id, so a test can tell a moment sent again from a new one.
@@ -74,6 +79,8 @@ const RECORD: SharedRecord = {
   writing: 'no',
   dailyWriting: 'no',
   careDays: null,
+  careMedications: null,
+  careDoses: null,
   moments: null,
 };
 const answer = (record: SharedRecord | null): void => {
@@ -99,6 +106,9 @@ beforeEach(() => {
   jest.mocked(removeMoment).mockResolvedValue({ ok: true, value: true });
   jest.mocked(saveCareDay).mockResolvedValue({ ok: true, value: 'saved' });
   jest.mocked(removeSharedCareDay).mockResolvedValue({ ok: true, value: true });
+  jest.mocked(saveSharedCareMedication).mockResolvedValue({ ok: true, value: 'saved' });
+  jest.mocked(logCareDose).mockResolvedValue({ ok: true, value: 'saved' });
+  jest.mocked(removeSharedCareDose).mockResolvedValue({ ok: true, value: true });
   mockIds = 0;
 });
 
@@ -292,6 +302,8 @@ describe('the files', () => {
       'src/contacts/CareArea.tsx', 'src/contacts/MomentForm.tsx', 'src/contacts/WritingConsent.tsx', 'src/contacts/RecordUrgentHelp.tsx', 'src/care/MomentRow.tsx', 'src/care/PatternBlock.tsx', 'src/care/index.ts',
       // The daily sheet: its form, the row that draws a day, and the delete every row of a care record shares.
       'src/contacts/DaySheetForm.tsx', 'src/care/DayRow.tsx', 'src/care/RemoveAsk.tsx',
+      // The medications: the day's answers, the list both sides keep, and the row that draws an answer.
+      'src/contacts/DayMedications.tsx', 'src/care/MedicationList.tsx', 'src/care/DoseRow.tsx',
       // Today's card for the records shared with someone who accompanies: a list read online, never kept.
       'src/strain/AccompanyCard.tsx',
     ]) {
@@ -302,7 +314,7 @@ describe('the files', () => {
   });
 
   test('nothing the companion or the monitor runs names a contact table or function', () => {
-    const named = /care_contacts|care_access_log|care_moments|shared_record|shared_with_me|invite_contact|accept_invite|end_contact|set_contact_role|accept_writing|log_moment|remove_moment|carer_checks|save_carer_check|care_days|save_care_day|remove_care_day/;
+    const named = /care_contacts|care_access_log|care_moments|shared_record|shared_with_me|invite_contact|accept_invite|end_contact|set_contact_role|accept_writing|log_moment|remove_moment|carer_checks|save_carer_check|care_days|save_care_day|remove_care_day|care_medications|care_doses|save_care_medication|remove_care_medication|log_care_dose|remove_care_dose/;
     const sources = ['supabase/functions/companion', 'supabase/functions/_shared/companion', 'supabase/functions/monitor'].flatMap(files);
     expect(sources.length).toBeGreaterThan(5);
     expect(sources.filter((path) => named.test(read(path)))).toEqual([]);
@@ -905,6 +917,406 @@ describe('the daily sheet on a shared record', () => {
     await fireEvent.press(screen.getByTestId('sheet-save'));
     await waitFor(() => {
       expect(saveCareDay).toHaveBeenCalled();
+    });
+    expect(kvKeys().sort()).toEqual(before);
+  });
+});
+
+describe('the medications on a shared record', () => {
+  // The owner's today is 2026-12-10. Two entries on the list, one retired; one answer today and one yesterday.
+  const LOSARTAN: SharedCareMedication = { id: 'med-1', name: 'Losartán', doseText: '50 mg', sinceMonth: '2024-03', retiredOn: null };
+  const METFORMIN: SharedCareMedication = { id: 'med-2', name: 'Metformina', doseText: null, sinceMonth: null, retiredOn: null };
+  const RETIRED: SharedCareMedication = { id: 'med-3', name: 'Omeprazol', doseText: '20 mg', sinceMonth: null, retiredOn: '2026-12-05' };
+  const GIVEN: SharedCareDose = { medicationId: 'med-1', localDate: '2026-12-10', dayPart: 'morning', status: 'given' };
+  const REFUSED: SharedCareDose = { medicationId: 'med-1', localDate: '2026-12-09', dayPart: 'night', status: 'refused' };
+  const MEDS: SharedRecord = {
+    ...RECORD, following: ['care_record'], episodes: null, medications: null, checkins: null, habitDays: null,
+    role: 'writer', writing: 'yes', moments: [], dailyWriting: 'yes', careDays: [], careMedications: [LOSARTAN, METFORMIN, RETIRED], careDoses: [GIVEN, REFUSED],
+  };
+  const VIEWER: SharedRecord = { ...MEDS, role: 'viewer', writing: 'no', dailyWriting: 'no' };
+  const FIRST_ID = '20000000-0000-4000-8000-000000000001';
+  const line = (date: string, part: 'morning' | 'night', status: 'given' | 'refused'): string =>
+    t('care.med.dose.line', { date, part: t(`care.part.${part}`), name: 'Losartán', answer: t(`care.dose.${status}`) });
+  const resume = async (): Promise<void> => {
+    await act(async () => {
+      mockRoute.resume?.('foreground');
+      await Promise.resolve();
+    });
+  };
+  /** Opens the day's medications and picks a part of the day. */
+  async function openDay(part = 'morning'): Promise<void> {
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    await fireEvent.press(screen.getByTestId(`med-part-${part}`));
+  }
+  const chips = (status: string): ReturnType<typeof screen.getAllByTestId> => screen.getAllByTestId(`med-dose-${status}`);
+
+  beforeEach(() => {
+    answer(MEDS);
+  });
+
+  test('a viewer whose grant covers it reads the list and each answer, with no author, no delete and no control', async () => {
+    answer(VIEWER);
+    await open();
+    const entries = await screen.findAllByTestId('shared-medications-entry');
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).toHaveTextContent(`Losartán · 50 mg · ${t('care.med.since', { month: 'Mar 2024' })}`, { exact: false });
+    expect(entries[2]).toHaveTextContent(`Omeprazol · 20 mg · ${t('care.med.retired_on', { date: 'Dec 5' })}`, { exact: false });
+    const answers = screen.getAllByTestId('shared-dose');
+    expect(answers).toHaveLength(2);
+    expect(answers[0]).toHaveTextContent(line('Dec 10', 'morning', 'given'), { exact: false });
+    expect(answers[1]).toHaveTextContent(line('Dec 9', 'night', 'refused'), { exact: false });
+    for (const id of ['shared-meds', 'med-add', 'med-edit', 'med-retire', 'med-restore', 'med-remove', 'care-log-dose-remove', 'med-row']) {
+      expect({ id, shown: screen.queryByTestId(id) !== null }).toEqual({ id, shown: false });
+    }
+  });
+
+  test('a grant from before the daily part shows neither the list nor a way to note', async () => {
+    answer({ ...MEDS, dailyWriting: 'no', careDays: null, careMedications: null, careDoses: null });
+    await open();
+    expect(await screen.findByTestId('shared-daily-ask')).toBeOnTheScreen();
+    for (const id of ['shared-meds', 'shared-medications-entry', 'shared-dose']) expect({ id, shown: screen.queryByTestId(id) !== null }).toEqual({ id, shown: false });
+  });
+
+  test('a writer who has not agreed to the text is asked first, and then gets the day', async () => {
+    answer({ ...MEDS, dailyWriting: 'consent' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    expect(screen.getByText(t('shared.writing.body', { name: 'Mum' }))).toBeOnTheScreen();
+    expect(screen.queryByTestId('med-row')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('shared-writing-consent'));
+    await fireEvent.press(screen.getByTestId('shared-writing-accept'));
+    expect(await screen.findAllByTestId('med-row')).toHaveLength(2);
+    expect(acceptWriting).toHaveBeenCalledWith(GRANT, 'en');
+  });
+
+  test('each entry on the list shows its three answers once a part of the day is chosen, what that day already has for it, and the fixed line', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    const rows = screen.getAllByTestId('med-row');
+    // The retired entry is not offered.
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Losartán · 50 mg', { exact: false });
+    expect(rows[1]).toHaveTextContent('Metformina', { exact: false });
+    expect(screen.queryByTestId('med-dose-given')).not.toBeOnTheScreen();
+    // What the day has, in any part: shown before a part is chosen.
+    expect(screen.getAllByTestId('med-noted')).toHaveLength(1);
+    expect(screen.getByTestId('med-noted')).toHaveTextContent(t('care.med.noted', { list: `${t('care.part.morning').toLowerCase()}, ${t('care.dose.given').toLowerCase()}` }));
+    expect(screen.getByText(t('care.med.fixed'))).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId('med-part-morning'));
+    expect([chips('given').length, chips('not_given').length, chips('refused').length]).toEqual([2, 2, 2]);
+    expect(chips('given')[0]).toBeChecked();
+    expect(chips('given')[1]).not.toBeChecked();
+    await fireEvent.press(screen.getByTestId('med-part-night'));
+    expect(chips('given')[0]).not.toBeChecked();
+  });
+
+  test('a tap saves that one answer and reads the record again; a second tap while it is on its way sends nothing more', async () => {
+    let settle: (value: { ok: true; value: 'saved' }) => void = () => undefined;
+    jest.mocked(logCareDose).mockReturnValue(new Promise((resolve) => { settle = resolve; }));
+    await open();
+    await openDay();
+    await fireEvent.press(chips('refused')[1] as ReturnType<typeof chips>[number]);
+    await fireEvent.press(chips('given')[1] as ReturnType<typeof chips>[number]);
+    expect(logCareDose).toHaveBeenCalledTimes(1);
+    expect(logCareDose).toHaveBeenCalledWith(GRANT, { medicationId: 'med-2', localDate: '2026-12-10', dayPart: 'morning', status: 'refused' });
+    answer({ ...MEDS, careDoses: [GIVEN, { ...GIVEN, medicationId: 'med-2', status: 'refused' }, REFUSED] });
+    await act(async () => {
+      settle({ ok: true, value: 'saved' });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(chips('refused')[1]).toBeChecked();
+    });
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+  });
+
+  test('answers for two medicines tapped one after the other are both sent, each marked at once; each chip says whose it is', async () => {
+    const settle: ((value: { ok: true; value: 'saved' }) => void)[] = [];
+    jest.mocked(logCareDose).mockImplementation(() => new Promise((resolve) => { settle.push(resolve); }));
+    await open();
+    await openDay('evening');
+    await fireEvent.press(chips('given')[0] as ReturnType<typeof chips>[number]);
+    await fireEvent.press(chips('refused')[1] as ReturnType<typeof chips>[number]);
+    expect(logCareDose).toHaveBeenCalledTimes(2);
+    expect(logCareDose).toHaveBeenCalledWith(GRANT, { medicationId: 'med-1', localDate: '2026-12-10', dayPart: 'evening', status: 'given' });
+    expect(logCareDose).toHaveBeenCalledWith(GRANT, { medicationId: 'med-2', localDate: '2026-12-10', dayPart: 'evening', status: 'refused' });
+    // Shown as chosen while they are on their way, so the writer sees each tap took.
+    expect(chips('given')[0]).toBeChecked();
+    expect(chips('refused')[1]).toBeChecked();
+    // A second tap for a medicine whose answer is still on its way sends nothing more.
+    await fireEvent.press(chips('not_given')[0] as ReturnType<typeof chips>[number]);
+    expect(logCareDose).toHaveBeenCalledTimes(2);
+    // A screen reader hears the medicine with the answer: the same three answers repeat on every row.
+    expect(screen.getByLabelText(`Losartán, ${t('care.dose.given')}`)).toBe(chips('given')[0]);
+    expect(screen.getByLabelText(`Metformina, ${t('care.dose.refused')}`)).toBe(chips('refused')[1]);
+    await act(async () => {
+      for (const done of settle) done({ ok: true, value: 'saved' });
+      await Promise.resolve();
+    });
+  });
+
+  test('a tap that fails takes its mark back', async () => {
+    jest.mocked(logCareDose).mockResolvedValue({ ok: false, kind: 'network' });
+    await open();
+    await openDay('evening');
+    await fireEvent.press(chips('given')[0] as ReturnType<typeof chips>[number]);
+    expect(await screen.findByText(t('care.med.offline'))).toBeOnTheScreen();
+    expect(chips('given')[0]).not.toBeChecked();
+  });
+
+  test("a day chosen that the owner's calendar has left behind is not swapped for today: the part of the day is asked again", async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    await fireEvent.press(screen.getByTestId('med-day-6'));
+    await fireEvent.press(screen.getByTestId('med-part-morning'));
+    expect(chips('given')).toHaveLength(2);
+    answer({ ...MEDS, today: '2026-12-11' });
+    await resume();
+    await waitFor(() => {
+      expect(screen.queryByTestId('med-dose-given')).not.toBeOnTheScreen();
+    });
+    expect(screen.getByTestId('med-day-today')).toBeChecked();
+    expect(screen.getByTestId('med-part-morning')).not.toBeChecked();
+    expect(logCareDose).not.toHaveBeenCalled();
+  });
+
+  test("the days offered are the owner's today and the six before it; an answer goes to the day chosen", async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    expect(screen.getByTestId('med-day-today')).toBeChecked();
+    expect(screen.getByTestId('med-day-6')).toBeOnTheScreen();
+    expect(screen.queryByTestId('med-day-7')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('med-day-1'));
+    await fireEvent.press(screen.getByTestId('med-part-night'));
+    expect(chips('refused')[0]).toBeChecked();
+    await fireEvent.press(chips('given')[1] as ReturnType<typeof chips>[number]);
+    await waitFor(() => {
+      expect(logCareDose).toHaveBeenCalledWith(GRANT, { medicationId: 'med-2', localDate: '2026-12-09', dayPart: 'night', status: 'given' });
+    });
+  });
+
+  test("a day chosen stays with its date when the owner's day turns", async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    await fireEvent.press(screen.getByTestId('med-part-morning'));
+    answer({ ...MEDS, today: '2026-12-11' });
+    await resume();
+    await waitFor(() => {
+      expect(screen.getByTestId('med-day-1')).toBeChecked();
+    });
+    await fireEvent.press(chips('given')[1] as ReturnType<typeof chips>[number]);
+    await waitFor(() => {
+      expect(logCareDose).toHaveBeenCalledWith(GRANT, expect.objectContaining({ localDate: '2026-12-10' }));
+    });
+  });
+
+  test('a tap on the answer already chosen for that part asks first, then removes it and reads the record again', async () => {
+    await open();
+    await openDay();
+    await fireEvent.press(chips('given')[0] as ReturnType<typeof chips>[number]);
+    expect(screen.getByText(t('care.med.dose.remove.confirm'))).toBeOnTheScreen();
+    expect(logCareDose).not.toHaveBeenCalled();
+    expect(removeSharedCareDose).not.toHaveBeenCalled();
+    // Already gone since this was read: not a failure, the record is read again.
+    jest.mocked(removeSharedCareDose).mockResolvedValue({ ok: true, value: false });
+    answer({ ...MEDS, careDoses: [REFUSED] });
+    await fireEvent.press(screen.getByTestId('med-dose-remove-confirm'));
+    await waitFor(() => {
+      expect(chips('given')[0]).not.toBeChecked();
+    });
+    expect(removeSharedCareDose).toHaveBeenCalledWith(GRANT, { medicationId: 'med-1', localDate: '2026-12-10', dayPart: 'morning' });
+    expect(screen.queryByText(t('care.med.dose.remove.confirm'))).not.toBeOnTheScreen();
+    expect(screen.queryByText(t('care.log.remove.error'))).not.toBeOnTheScreen();
+  });
+
+  test('an answer that could not be removed says so and stays', async () => {
+    jest.mocked(removeSharedCareDose).mockResolvedValue({ ok: false, kind: 'network' });
+    await open();
+    await openDay();
+    await fireEvent.press(chips('given')[0] as ReturnType<typeof chips>[number]);
+    await fireEvent.press(screen.getByTestId('med-dose-remove-confirm'));
+    expect(await screen.findByText(t('care.med.offline'))).toBeOnTheScreen();
+    expect(chips('given')[0]).toBeChecked();
+  });
+
+  test('an entry retired or deleted while the day is open: the tap says it is closed, the record is read again and its row goes', async () => {
+    jest.mocked(logCareDose).mockResolvedValue({ ok: true, value: 'closed' });
+    await open();
+    await openDay();
+    answer({ ...MEDS, careMedications: [LOSARTAN, { ...METFORMIN, retiredOn: '2026-12-10' }, RETIRED] });
+    await fireEvent.press(chips('given')[1] as ReturnType<typeof chips>[number]);
+    expect(await screen.findByTestId('med-closed')).toHaveTextContent(t('care.med.closed'), { exact: false });
+    await waitFor(() => {
+      expect(screen.getAllByTestId('med-row')).toHaveLength(1);
+    });
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    ['refused', 'care.med.refused', 1],
+    ['limit', 'care.sheet.limit', 1],
+  ] as const)('an answer the server gave as %s says why, and nothing is read again', async (outcome, key, reads) => {
+    jest.mocked(logCareDose).mockResolvedValue({ ok: true, value: outcome });
+    await open();
+    await openDay();
+    await fireEvent.press(chips('given')[1] as ReturnType<typeof chips>[number]);
+    expect(await screen.findByText(t(key))).toBeOnTheScreen();
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(reads);
+  });
+
+  test('a tap that could not be sent says so; one the server would not take reads the record again', async () => {
+    jest.mocked(logCareDose).mockResolvedValue({ ok: false, kind: 'network' });
+    await open();
+    await openDay();
+    await fireEvent.press(chips('given')[1] as ReturnType<typeof chips>[number]);
+    expect(await screen.findByText(t('care.med.offline'))).toBeOnTheScreen();
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(1);
+    jest.mocked(logCareDose).mockResolvedValue({ ok: false, kind: 'unknown' });
+    await fireEvent.press(chips('given')[1] as ReturnType<typeof chips>[number]);
+    expect(await screen.findByText(t('care.med.error'))).toBeOnTheScreen();
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+  });
+
+  test("the list opens from the day: a writer adds and edits through their grant, with their own signs checked, and cannot delete", async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    await fireEvent.press(screen.getByTestId('med-list-open'));
+    expect(screen.getAllByTestId('shared-list-entry')).toHaveLength(3);
+    expect(screen.queryByTestId('med-remove')).not.toBeOnTheScreen();
+    expect(screen.queryByTestId('med-row')).not.toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId('med-add'));
+    // One of the writer's own signs (they follow migraine): checked like every free text, and the entry is still saved.
+    await fireEvent.changeText(screen.getByTestId('med-name'), 'worst headache of my life');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    await waitFor(() => {
+      expect(saveSharedCareMedication).toHaveBeenCalledWith(GRANT, { id: FIRST_ID, name: 'worst headache of my life', doseText: null, sinceMonth: null });
+    });
+    expect(showUrgentCare).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(fetchSharedRecord).toHaveBeenCalledTimes(2);
+    });
+
+    await fireEvent.press(screen.getAllByTestId('med-retire')[0] as ReturnType<typeof screen.getAllByTestId>[number]);
+    await waitFor(() => {
+      expect(saveSharedCareMedication).toHaveBeenLastCalledWith(GRANT, { id: 'med-1', name: 'Losartán', doseText: '50 mg', sinceMonth: '2024-03', retired: true });
+    });
+    // Back to the day.
+    await fireEvent.press(screen.getByTestId('med-list-close'));
+    expect(screen.getAllByTestId('med-row')).toHaveLength(2);
+  });
+
+  test('a save that fails from the list says so, keeps what was typed, and a full list says it is full', async () => {
+    jest.mocked(saveSharedCareMedication).mockResolvedValueOnce({ ok: false, kind: 'network' }).mockResolvedValueOnce({ ok: true, value: 'full' });
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    await fireEvent.press(screen.getByTestId('med-list-open'));
+    await fireEvent.press(screen.getByTestId('med-add'));
+    await fireEvent.changeText(screen.getByTestId('med-name'), 'Aspirina');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    expect(await screen.findByText(t('care.med.offline'))).toBeOnTheScreen();
+    expect(screen.getByTestId('med-name').props.value).toBe('Aspirina');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    expect(await screen.findByTestId('med-full')).toBeOnTheScreen();
+    const sent = jest.mocked(saveSharedCareMedication).mock.calls.map(([, draft]) => draft.id);
+    expect(sent).toEqual([FIRST_ID, FIRST_ID]);
+  });
+
+  // A new entry being typed is the writer's own words: it stays through a read that fails, with nothing of the record
+  // around it, and goes with the record when access ended.
+  test('a read that fails while a new entry is being typed hides the record and keeps what was typed', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    await fireEvent.press(screen.getByTestId('med-list-open'));
+    await fireEvent.press(screen.getByTestId('med-add'));
+    await fireEvent.changeText(screen.getByTestId('med-name'), 'Aspirina');
+    jest.mocked(fetchSharedRecord).mockResolvedValue({ ok: false, kind: 'network' });
+    await resume();
+    expect(await screen.findByText(t('shared.offline'))).toBeOnTheScreen();
+    expect(screen.getByTestId('med-name').props.value).toBe('Aspirina');
+    for (const id of ['shared-title', 'shared-list-entry', 'shared-medications-entry', 'shared-dose', 'med-row', 'med-list-close']) {
+      expect({ id, shown: screen.queryByTestId(id) !== null }).toEqual({ id, shown: false });
+    }
+    const drawn = JSON.stringify(screen.toJSON());
+    expect([drawn.includes('Mum'), drawn.includes('Losartán')]).toEqual([false, false]);
+
+    answer(MEDS);
+    await fireEvent.press(screen.getByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByTestId('shared-title')).toBeOnTheScreen();
+    expect(screen.getByTestId('med-name').props.value).toBe('Aspirina');
+    expect(screen.getAllByTestId('shared-list-entry')).toHaveLength(3);
+  });
+
+  test('access that ended while a new entry was being typed takes the form away with the record', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    await fireEvent.press(screen.getByTestId('med-list-open'));
+    await fireEvent.press(screen.getByTestId('med-add'));
+    await fireEvent.changeText(screen.getByTestId('med-name'), 'Aspirina');
+    answer(null);
+    await resume();
+    expect(await screen.findByText(t('shared.gone'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('med-name')).not.toBeOnTheScreen();
+  });
+
+  test('an entry being edited shows the record, so a read that fails closes it; so does the day', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    await fireEvent.press(screen.getByTestId('med-list-open'));
+    await fireEvent.press(screen.getAllByTestId('med-edit')[0] as ReturnType<typeof screen.getAllByTestId>[number]);
+    expect(screen.getByTestId('med-name').props.value).toBe('Losartán');
+    jest.mocked(fetchSharedRecord).mockResolvedValue({ ok: false, kind: 'network' });
+    await resume();
+    expect(await screen.findByText(t('shared.offline'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('med-name')).not.toBeOnTheScreen();
+    expect(JSON.stringify(screen.toJSON())).not.toContain('Losartán');
+
+    answer(MEDS);
+    await fireEvent.press(screen.getByRole('button', { name: t('common.retry') }));
+    await openDay();
+    jest.mocked(fetchSharedRecord).mockResolvedValue({ ok: false, kind: 'network' });
+    await resume();
+    expect(await screen.findByText(t('shared.offline'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('med-row')).not.toBeOnTheScreen();
+  });
+
+  test('the day and the list left open when the owner lowers the contact go at the next read', async () => {
+    await open();
+    await openDay();
+    answer(VIEWER);
+    await resume();
+    await waitFor(() => {
+      expect(screen.queryByTestId('med-row')).not.toBeOnTheScreen();
+    });
+    expect(screen.queryByTestId('shared-meds')).not.toBeOnTheScreen();
+    expect(screen.getAllByTestId('shared-dose')).toHaveLength(2);
+  });
+
+  test('past thirty answers the rest come behind one button', async () => {
+    const many = Array.from({ length: 31 }, (_, index): SharedCareDose => ({ ...GIVEN, localDate: `2026-11-${String(index < 30 ? index + 1 : 30).padStart(2, '0')}`, dayPart: index < 30 ? 'morning' : 'night' }));
+    answer({ ...VIEWER, careDoses: many });
+    await open();
+    expect(await screen.findAllByTestId('shared-dose')).toHaveLength(30);
+    await fireEvent.press(screen.getByTestId('shared-dose-more'));
+    expect(screen.getAllByTestId('shared-dose')).toHaveLength(31);
+    expect(screen.queryByTestId('shared-dose-more')).not.toBeOnTheScreen();
+  });
+
+  test("nothing of an answer or of an entry being written reaches this phone's storage", async () => {
+    const before = kvKeys().sort();
+    await open();
+    await openDay();
+    await fireEvent.press(chips('given')[1] as ReturnType<typeof chips>[number]);
+    await waitFor(() => {
+      expect(logCareDose).toHaveBeenCalled();
+    });
+    await fireEvent.press(screen.getByTestId('med-list-open'));
+    await fireEvent.press(screen.getByTestId('med-add'));
+    await fireEvent.changeText(screen.getByTestId('med-name'), 'Aspirina');
+    await fireEvent.press(screen.getByTestId('med-save'));
+    await waitFor(() => {
+      expect(saveSharedCareMedication).toHaveBeenCalled();
     });
     expect(kvKeys().sort()).toEqual(before);
   });

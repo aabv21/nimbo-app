@@ -192,6 +192,7 @@ function GatedStack(): React.JSX.Element {
           {screen('memory')}
           {screen('evidence')}
           {screen('care-log')}
+          {screen('care-medications')}
           {screen('carer-check')}
           {screen('support')}
           {/* Sharing belongs to the account, like the data rights: no manifest row owns these two. */}

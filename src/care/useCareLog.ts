@@ -31,7 +31,7 @@ export interface CareLog {
 const DAY_MS = 86_400_000;
 
 /** The first day of a window of `windowDays` that ends on `today`: the same days `shared_record` sends a contact. */
-function firstDay(today: string, windowDays: number): string {
+export function firstDay(today: string, windowDays: number): string {
   return new Date(Date.parse(`${today}T12:00:00Z`) - (windowDays - 1) * DAY_MS).toISOString().slice(0, 10);
 }
 

@@ -189,6 +189,17 @@ export interface CareLogSettings {
     /** Days a writer can still fill or correct, today included, on the owner's calendar. */
     readonly editDays: number;
   };
+  /** The care record's own medication list: a record of what people wrote, never a schedule. */
+  readonly medications: {
+    /** The answers for one medicine, day and part of the day. */
+    readonly doseStatus: readonly CatalogItem[];
+    readonly nameMax: number;
+    readonly doseTextMax: number;
+    /** Entries not retired the list holds. */
+    readonly listMax: number;
+    /** Entries of any kind a record keeps, the retired ones included. */
+    readonly keptMax: number;
+  };
 }
 
 /** The weekly check of someone who accompanies another person, and their short path to people who help. No score. */
