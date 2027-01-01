@@ -1,7 +1,7 @@
 # Trusted contacts with two accounts: the run's user follows the care record too, invites someone who may write and
 # gets a code, signs out; a second account signs up, follows only "Caring for someone" (so it lands on Today with no
 # setup step), answers its weekly check, opens the page of people who can help, accepts the code from Today's card, reads
-# the shared record and writes a difficult moment in it; then the first user signs back in, finds the moment in their care log, sees that the
+# the shared record and writes a difficult moment in it; then the first user signs back in, finds the moment in their care log and counted in the summary, sees that the
 # contact looked and removes the access. Ends signed in as the run's user, which privacy.yaml then deletes. Runs after
 # brain-health.yaml, so the shared record has a habit day to show.
 appId: com.aabv21.nimbo
@@ -503,13 +503,49 @@ appId: com.aabv21.nimbo
     element:
       id: "care-log-day"
     direction: UP
-    centerElement: true
 # And what the contact noted for the medicine, between the two.
 - scrollUntilVisible:
     element:
       id: "care-log-dose"
     direction: DOWN
-    centerElement: true
+# The summary for a visit, from the top of the care record: the moment, the one day's sheet and the entry are counted.
+# Share is there and is not tapped: the share sheet and the printed page are checked by hand.
+- scrollUntilVisible:
+    element:
+      id: "care-summary-open"
+    direction: UP
+- tapOn:
+    id: "care-summary-open"
+- extendedWaitUntil:
+    visible:
+      id: "summary-moments-total"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "summary-days-written"
+    direction: DOWN
+# "1 of 30 days written", in whichever language the run is in.
+- assertVisible:
+    id: "summary-days-written"
+    text: ".*1 \\w+ 30 .*"
+- scrollUntilVisible:
+    element:
+      id: "summary-med-row"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: "summary-share"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: "care-summary-back"
+    direction: UP
+- tapOn:
+    id: "care-summary-back"
+- extendedWaitUntil:
+    visible:
+      id: "care-summary-open"
+    timeout: 20000
 - scrollUntilVisible:
     element:
       id: "care-log-back"

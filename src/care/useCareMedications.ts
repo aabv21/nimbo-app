@@ -19,22 +19,27 @@ export interface CareMedications {
   live: boolean;
   /** Why the last read failed; the copy, if any, stays shown. */
   readError: RequestErrorKind | undefined;
+  /** A read is on its way: what is shown, live or not, is from before it. */
+  reading: boolean;
   refresh: () => void;
 }
 
 /** Bound to one account: an answer that settles after the account changed is dropped, never shown or cached. */
 export function useCareMedications(userId: string, today: string, windowDays: number): CareMedications {
-  const [shown, setShown] = useState<Omit<CareMedications, 'refresh'>>(() => ({
+  const [shown, setShown] = useState<Omit<CareMedications, 'refresh' | 'reading'>>(() => ({
     medications: readCachedCareMedications(userId), doses: readCachedCareDoses(userId), live: false, readError: undefined,
   }));
+  const [reading, setReading] = useState(false);
   const reads = useRef(0);
   const since = firstDay(today, windowDays);
 
   const refresh = useCallback(() => {
     reads.current += 1;
     const read = reads.current;
+    setReading(true);
     void Promise.all([fetchCareMedications(), fetchCareDoses(since)]).then(([medications, doses]) => {
       if (read !== reads.current || currentUserId() !== userId) return;
+      setReading(false);
       if (!medications.ok || !doses.ok) {
         setShown((previous) => ({ ...previous, live: false, readError: !medications.ok ? medications.kind : !doses.ok ? doses.kind : undefined }));
         return;
@@ -53,5 +58,5 @@ export function useCareMedications(userId: string, today: string, windowDays: nu
     if (shown.doses !== null) writeCachedCareDoses(userId, shown.doses);
   }, [shown, userId]);
 
-  return { ...shown, refresh };
+  return { ...shown, reading, refresh };
 }

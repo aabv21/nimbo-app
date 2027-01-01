@@ -113,6 +113,7 @@ export const careRecord: ConditionPack = Object.freeze({
         listMax: 30,
         keptMax: 200,
       }),
+      summary: Object.freeze({ periods: Object.freeze([30, 90]), topPerGroup: 3 }),
     }),
   }),
 });

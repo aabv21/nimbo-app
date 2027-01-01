@@ -1,7 +1,7 @@
 // A record shared with the user: the owner's sections with the owner's numbers whatever the viewer follows, read-only,
 // read from the server on every visit, and gone from the screen the moment access is.
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
@@ -294,8 +294,8 @@ describe('the files', () => {
       return /\.tsx?$/.test(entry.name) ? [path] : [];
     });
 
-  test('the shared record\'s screen, sections and parser import nothing that stores: no store, outbox, local database, kv, file or secure storage', () => {
-    const storing = /Store'?$|\/outbox\/|\/local\/|\/lib\/kv$|\/sync\/|^expo-(file-system|secure-store|sqlite|sharing)|async-storage|\/account\/export/;
+  test('the shared record\'s screen, sections and parser import nothing that stores: no store, outbox, local database, kv, file or secure storage, no sharing and no print', () => {
+    const storing = /Store'?$|\/outbox\/|\/local\/|\/lib\/kv$|\/sync\/|^expo-(file-system|secure-store|sqlite|sharing|print)|async-storage|\/account\/export|\/account\/deviceFiles$|\/summaryFile$|\/summaryHtml$/;
     for (const path of [
       'src/app/shared.tsx', 'src/contacts/SharedSections.tsx', 'src/contacts/sharedRecord.ts', 'src/contacts/contactsRepository.ts', 'src/contacts/format.ts', 'src/condition/SharedProvider.tsx',
       // Writing a moment: the form, the consent to write, the record's urgent help, and what draws a moment and its counts.
@@ -304,6 +304,8 @@ describe('the files', () => {
       'src/contacts/DaySheetForm.tsx', 'src/care/DayRow.tsx', 'src/care/RemoveAsk.tsx',
       // The medications: the day's answers, the list both sides keep, and the row that draws an answer.
       'src/contacts/DayMedications.tsx', 'src/care/MedicationList.tsx', 'src/care/DoseRow.tsx',
+      // The summary: its words and the page that draws them, on both sides. The file is the person's route's alone.
+      'src/care/SummaryPage.tsx', 'src/care/summaryText.ts',
       // Today's card for the records shared with someone who accompanies: a list read online, never kept.
       'src/strain/AccompanyCard.tsx',
     ]) {
@@ -311,6 +313,41 @@ describe('the files', () => {
       expect(imports.length).toBeGreaterThan(0);
       expect({ path, bad: imports.filter((name) => storing.test(name)) }).toEqual({ path, bad: [] });
     }
+  });
+
+  // The list above is the screen's own files. This walks what they load, at any depth: a file two imports away that
+  // prints, shares or writes a file would put another person's record within reach of one.
+  test('nothing the shared screen loads, however deep, reaches a file, a share sheet, a printer or the clipboard', () => {
+    const resolve = (from: string, name: string): string | null => {
+      const base = join(dirname(from), name);
+      return [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')].find((path) => /\.tsx?$/.test(path) && existsSync(join(root, path))) ?? null;
+    };
+    const seen = new Set<string>();
+    const packages = new Set<string>();
+    const reaching: string[] = [];
+    const walk = (path: string): void => {
+      if (seen.has(path)) return;
+      seen.add(path);
+      const source = read(path);
+      if (/import\s*\{[^}]*\b(Share|Clipboard)\b[^}]*\}\s*from 'react-native'/.test(source)) reaching.push(`${path}: Share or Clipboard`);
+      // Every `from '…'`, `require('…')` and `import('…')` but a type-only import, which loads nothing.
+      const names = [...source.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?!type\b)[^;]*?\sfrom\s+'([^']+)'|(?:require|import)\(\s*'([^']+)'\s*\)/g)].map((match) => match[1] ?? match[2] ?? '');
+      for (const name of names) {
+        if (!name.startsWith('.')) {
+          packages.add(name);
+          continue;
+        }
+        const next = resolve(path, name);
+        if (next !== null) walk(next);
+      }
+    };
+    walk('src/app/shared.tsx');
+
+    expect(seen.size).toBeGreaterThan(40);
+    expect(seen.has('src/care/SummaryPage.tsx') && seen.has('src/contacts/CareArea.tsx')).toBe(true);
+    expect([...packages].filter((name) => /^expo-(print|sharing|file-system|clipboard|document-picker|media-library)|clipboard/.test(name))).toEqual([]);
+    expect([...seen].filter((path) => /summaryFile|summaryHtml|deviceFiles|usePrivacyActions|accountClient/.test(path))).toEqual([]);
+    expect(reaching).toEqual([]);
   });
 
   test('nothing the companion or the monitor runs names a contact table or function', () => {
@@ -1319,5 +1356,111 @@ describe('the medications on a shared record', () => {
       expect(saveSharedCareMedication).toHaveBeenCalled();
     });
     expect(kvKeys().sort()).toEqual(before);
+  });
+});
+
+// The owner follows the care record and the grant covers the daily part: the same one-page summary, from the record in
+// memory, with the name the owner shares and no file.
+describe('the summary on a shared record', () => {
+  const calm = (n: number, more: Partial<SharedMoment> = {}): SharedMoment => ({
+    id: `m${String(n)}`, localDate: '2026-12-09', dayPart: 'evening', kinds: ['restlessness'], distress: 2, before: ['tired'], helped: ['calm_voice'], length: null, note: 'A note of hers.', mine: n === 1, ...more,
+  });
+  const SUMMARY: SharedRecord = {
+    ...RECORD, following: ['care_record'], episodes: null, medications: null, checkins: null, habitDays: null,
+    moments: [calm(1), calm(2, { distress: 3 }), calm(3, { localDate: '2026-10-01' })],
+    careDays: [
+      { localDate: '2026-12-10', sleep: 'well', ate: 'little', drank: null, pain: false, fell: true, hitHead: true },
+      { localDate: '2026-10-02', sleep: 'well', ate: null, drank: null, pain: null, fell: null, hitHead: null },
+    ],
+    careMedications: [{ id: 'med-1', name: 'Losartán', doseText: '50 mg', sinceMonth: '2024-03', retiredOn: null }],
+    careDoses: [
+      { medicationId: 'med-1', localDate: '2026-12-10', dayPart: 'morning', status: 'given' },
+      { medicationId: 'med-1', localDate: '2026-10-03', dayPart: 'morning', status: 'refused' },
+    ],
+  };
+  const counts = (given: number, notGiven: number, refused: number): string =>
+    [`${t('care.dose.given')} ${String(given)}`, `${t('care.dose.not_given')} ${String(notGiven)}`, `${t('care.dose.refused')} ${String(refused)}`].join(' · ');
+
+  beforeEach(() => {
+    answer(SUMMARY);
+  });
+
+  test('a viewer whose grant covers the daily part opens it from the care area, under the name the owner shares, with no way to share it', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-summary'));
+    expect(screen.getByRole('header', { name: t('care.summary.title.named', { name: 'Mum' }) })).toBeOnTheScreen();
+    expect(screen.getByText(t('care.summary.period', { from: 'Nov 11', to: 'Dec 10, 2026' }))).toBeOnTheScreen();
+    expect(screen.getByText(t('care.summary.wrote'))).toBeOnTheScreen();
+    expect(screen.getByTestId('summary-moments-total')).toHaveTextContent(t('care.summary.moments', { count: 2 }));
+    expect(screen.getByText(t('care.summary.distress', { count: 1, total: 2 }))).toBeOnTheScreen();
+    expect(screen.getByTestId('summary-days-written')).toHaveTextContent(t('care.summary.sheet', { count: 1, days: 30 }));
+    expect(screen.getByText(t('care.summary.fell', { yes: 1, no: 0, head: 1 }))).toBeOnTheScreen();
+    expect(screen.getByTestId('summary-med-row')).toHaveTextContent(counts(1, 0, 0), { exact: false });
+    expect(screen.getByText(t('care.summary.made', { date: 'Dec 10, 2026' }))).toBeOnTheScreen();
+    for (const id of ['summary-share', 'summary-offline', 'shared-summary', 'shared-write', 'shared-sheet', 'shared-meds']) expect({ id, shown: screen.queryByTestId(id) !== null }).toEqual({ id, shown: false });
+
+    await fireEvent.press(screen.getByTestId('summary-close'));
+    expect(screen.queryByTestId('summary-moments-total')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('shared-summary')).toBeOnTheScreen();
+  });
+
+  test('ninety days count again from the record in memory: nothing is read for it', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-summary'));
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByTestId('summary-period-90'));
+    expect(screen.getByTestId('summary-moments-total')).toHaveTextContent(t('care.summary.moments', { count: 3 }));
+    expect(screen.getByTestId('summary-days-written')).toHaveTextContent(t('care.summary.sheet', { count: 2, days: 90 }));
+    expect(screen.getByTestId('summary-med-row')).toHaveTextContent(counts(1, 0, 1), { exact: false });
+    expect(fetchSharedRecord).toHaveBeenCalledTimes(1);
+  });
+
+  test('a writer opens it too, beside what they can write', async () => {
+    answer({ ...SUMMARY, role: 'writer', writing: 'yes', dailyWriting: 'yes' });
+    await open();
+    expect(await screen.findByTestId('shared-write')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('shared-summary'));
+    expect(screen.getByTestId('summary-moments-total')).toBeOnTheScreen();
+    expect(screen.queryByTestId('summary-share')).not.toBeOnTheScreen();
+  });
+
+  test('a grant from before the daily part has no way to it', async () => {
+    answer({ ...SUMMARY, careDays: null, careMedications: null, careDoses: null });
+    await open();
+    expect(await screen.findByTestId('shared-daily-ask')).toBeOnTheScreen();
+    expect(screen.queryByTestId('shared-summary')).not.toBeOnTheScreen();
+  });
+
+  test('a record whose owner does not follow the care record has none', async () => {
+    answer(RECORD);
+    await open();
+    expect(await screen.findByText('Sumatriptan · 3 days this month')).toBeOnTheScreen();
+    expect(screen.queryByTestId('shared-summary')).not.toBeOnTheScreen();
+  });
+
+  test('a read that fails takes it off the screen with the record', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-summary'));
+    expect(screen.getByTestId('summary-med-row')).toBeOnTheScreen();
+    jest.mocked(fetchSharedRecord).mockResolvedValue({ ok: false, kind: 'network' });
+    await act(async () => {
+      mockRoute.resume?.('foreground');
+      await Promise.resolve();
+    });
+    expect(await screen.findByText(t('shared.offline'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('summary-moments-total')).not.toBeOnTheScreen();
+    expect(JSON.stringify(screen.toJSON())).not.toContain('Losartán');
+  });
+
+  test('access that ended takes it away too', async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-summary'));
+    answer(null);
+    await act(async () => {
+      mockRoute.resume?.('foreground');
+      await Promise.resolve();
+    });
+    expect(await screen.findByText(t('shared.gone'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('summary-moments-total')).not.toBeOnTheScreen();
   });
 });

@@ -72,6 +72,9 @@ test('the catalogs and the limits', () => {
   expect(carelog.medications.doseStatus.map((item) => item.key)).toEqual(['given', 'not_given', 'refused']);
   expect(carelog.medications.doseStatus.map((item) => item.labelKey)).toEqual(['care.dose.given', 'care.dose.not_given', 'care.dose.refused']);
   expect({ ...carelog.medications, doseStatus: undefined }).toEqual({ doseStatus: undefined, nameMax: 60, doseTextMax: 60, listMax: 30, keptMax: 200 });
+  expect(carelog.summary).toEqual({ periods: [30, 90], topPerGroup: 3 });
+  // A period longer than the window would count days nobody read.
+  expect(Math.max(...carelog.summary.periods)).toBeLessThanOrEqual(carelog.windowDays);
   // No medicine in any catalog.
   expect(JSON.stringify([carelog.kinds, carelog.before, carelog.helped])).not.toMatch(/medic|pill|sedat|drug/i);
 });

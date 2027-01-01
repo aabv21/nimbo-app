@@ -1,10 +1,15 @@
 // The person's own care log: what their trusted contacts wrote, what repeats, removing an entry, the offline copy, and
 // its card on Today.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Print from 'expo-print';
 import { router } from 'expo-router';
+import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 
 import CareLog from '../app/care-log';
 import CareMedications from '../app/care-medications';
+import CareSummary from '../app/care-summary';
 import {
   fetchCareDays, fetchCareDoses, fetchCareMedications, removeCareDay, removeCareDose, removeCareMedication, saveCareMedication, writeCachedCareDays, writeCachedCareDoses,
   writeCachedCareMedications,
@@ -24,8 +29,9 @@ import { translatePlural } from '../i18n/plural';
 import { pt } from '../i18n/pt';
 import { kvRemove } from '../lib/kv';
 import { showUrgentCare } from '../redflags/urgentCare';
-import { resetAuth } from '../test/authMock';
+import { resetAuth, setAuth } from '../test/authMock';
 import { careRecord, migraine } from '../test/conditionFixture';
+import { cacheFiles, resetFiles } from '../test/fileSystemMock';
 
 jest.mock('../auth/AuthProvider', () => require('../test/authMock'));
 jest.mock('expo-router', () => ({
@@ -37,6 +43,18 @@ jest.mock('expo-router', () => ({
   },
 }));
 jest.mock('../lib/supabase', () => ({ supabase: {} }));
+// The hooks' resume callbacks are kept, so a test can bring the app back to the foreground.
+const mockResume = new Set<(reason: 'foreground' | 'online') => void>();
+jest.mock('../lib/useOnResume', () => ({
+  useOnResume: (callback: (reason: 'foreground' | 'online') => void) => {
+    jest.requireActual<typeof import('react')>('react').useEffect(() => {
+      mockResume.add(callback);
+      return () => {
+        mockResume.delete(callback);
+      };
+    }, [callback]);
+  },
+}));
 jest.mock('../care/careLogRepository', () => ({
   ...jest.requireActual<typeof import('../care/careLogRepository')>('../care/careLogRepository'),
   fetchCareLog: jest.fn(),
@@ -95,6 +113,7 @@ beforeEach(() => {
   kvRemove(`caremeds.${USER}`);
   kvRemove(`caredoses.${USER}`);
   mockIds = 0;
+  mockResume.clear();
   jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [] });
   jest.mocked(fetchCareDoses).mockResolvedValue({ ok: true, value: [] });
   jest.mocked(saveCareMedication).mockResolvedValue({ ok: true, value: 'saved' });
@@ -719,6 +738,339 @@ describe('the medication list', () => {
     const view = await render(<CareMedications />, { wrapper: ({ children }: { children: React.ReactNode }) => <ConditionProvider pack={migraine}>{children}</ConditionProvider> });
     expect(view.toJSON()).toBeNull();
     expect(fetchCareMedications).not.toHaveBeenCalled();
+  });
+});
+
+describe('the care summary', () => {
+  const open = (): Promise<unknown> => render(<CareSummary />, { wrapper: followed });
+  const joined = (...parts: string[]): string => parts.join(' · ');
+  /** Today is 2026-12-10, so thirty days start on 11 November; one row of each kind is from early October. */
+  function fill(): void {
+    answers([
+      ...FIVE,
+      moment(6, { localDate: '2026-12-01', dayPart: 'night', kinds: ['anger'], distress: 3, before: ['nothing_noticed'], helped: ['music'] }),
+      moment(7, { localDate: '2026-10-01' }),
+    ]);
+    jest.mocked(fetchCareDays).mockResolvedValue({
+      ok: true,
+      value: [sheet('2026-12-10'), sheet('2026-12-09', { sleep: 'hardly_slept', ate: null, drank: 'well', pain: true, hitHead: true }), sheet('2026-10-02')],
+    });
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: true, value: [entry(1), entry(2, { doseText: null, sinceMonth: null, retiredOn: '2026-12-05' })] });
+    jest.mocked(fetchCareDoses).mockResolvedValue({
+      ok: true,
+      value: [
+        noted(),
+        noted({ dayPart: 'night' }),
+        noted({ localDate: '2026-12-09', status: 'refused' }),
+        noted({ medicationId: 'med-2', localDate: '2026-12-01', status: 'not_given' }),
+        noted({ localDate: '2026-10-03' }),
+      ],
+    });
+  }
+  const doseCounts = (given: number, notGiven: number, refused: number): string =>
+    joined(`${t('care.dose.given')} ${String(given)}`, `${t('care.dose.not_given')} ${String(notGiven)}`, `${t('care.dose.refused')} ${String(refused)}`);
+
+  test('shows the last thirty days: the period, who wrote it and that it is no diagnosis, every count of the three parts, and the day it was made', async () => {
+    fill();
+    await open();
+    expect(await screen.findByRole('header', { name: t('care.summary.title') })).toBeOnTheScreen();
+    expect(screen.getByText(t('care.summary.period', { from: 'Nov 11', to: 'Dec 10, 2026' }))).toBeOnTheScreen();
+    expect(screen.getByText(t('care.summary.wrote'))).toBeOnTheScreen();
+    expect(screen.getByTestId('summary-period-30')).toBeChecked();
+    expect(screen.getByTestId('summary-period-90')).not.toBeChecked();
+
+    expect(screen.getByTestId('summary-moments-total')).toHaveTextContent(t('care.summary.moments', { count: 6 }));
+    expect(screen.getByText(joined(`${t('care.kind.restlessness')} 5`, `${t('care.kind.anger')} 1`))).toBeOnTheScreen();
+    expect(screen.getByText(joined(`${t('care.part.evening')} 5`, `${t('care.part.night')} 1`))).toBeOnTheScreen();
+    // "Nothing I noticed" is an answer, never a line.
+    expect(screen.getByText(t('care.summary.before', { list: `${t('care.before.tired')} 5` }))).toBeOnTheScreen();
+    expect(screen.getByText(t('care.summary.helped', { list: joined(`${t('care.helped.calm_voice')} 5`, `${t('care.helped.music')} 1`) }))).toBeOnTheScreen();
+    expect(screen.getByText(t('care.summary.distress', { count: 1, total: 6 }))).toBeOnTheScreen();
+
+    expect(screen.getByTestId('summary-days-written')).toHaveTextContent(t('care.summary.sheet', { count: 2, days: 30 }));
+    expect(screen.getByText(t('care.sheet.sleep', { answer: joined(`${t('care.sleep.well')} 1`, `${t('care.sleep.woke_often')} 0`, `${t('care.sleep.hardly_slept')} 1`) }))).toBeOnTheScreen();
+    expect(screen.getByText(t('care.sheet.ate', { answer: joined(`${t('care.intake.well')} 0`, `${t('care.intake.little')} 1`, `${t('care.intake.almost_nothing')} 0`) }))).toBeOnTheScreen();
+    expect(screen.getByText(t('care.sheet.drank', { answer: joined(`${t('care.intake.well')} 1`, `${t('care.intake.little')} 0`, `${t('care.intake.almost_nothing')} 0`) }))).toBeOnTheScreen();
+    expect(screen.getByText(t('care.summary.pain', { yes: 1, no: 1 }))).toBeOnTheScreen();
+    expect(screen.getByText(t('care.summary.fell', { yes: 2, no: 0, head: 1 }))).toBeOnTheScreen();
+
+    const rows = screen.getAllByTestId('summary-med-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(joined('Losartán', '50 mg', t('care.med.since', { month: 'Mar 2024' })), { exact: false });
+    expect(rows[0]).toHaveTextContent(doseCounts(2, 0, 1), { exact: false });
+    expect(rows[1]).toHaveTextContent(joined('Metformina', t('care.med.retired_on', { date: 'Dec 5' })), { exact: false });
+    expect(rows[1]).toHaveTextContent(doseCounts(0, 1, 0), { exact: false });
+
+    expect(screen.getByText(t('care.summary.made', { date: 'Dec 10, 2026' }))).toBeOnTheScreen();
+    for (const part of ['moments', 'sheet', 'medications']) expect(screen.queryByTestId(`summary-empty-${part}`)).not.toBeOnTheScreen();
+    // Counts and the labels of a catalog: no author, no note, no percentage.
+    expect(screen.getByTestId('care-summary')).not.toHaveTextContent(/My daughter|%/);
+  });
+
+  test('ninety days count again from what was already read, with no new read', async () => {
+    fill();
+    await open();
+    await screen.findByTestId('summary-moments-total');
+    const reads = [fetchCareLog, fetchCareDays, fetchCareMedications, fetchCareDoses].map((read) => jest.mocked(read).mock.calls.length);
+    await fireEvent.press(screen.getByTestId('summary-period-90'));
+    expect(screen.getByTestId('summary-period-90')).toBeChecked();
+    expect(screen.getByText(t('care.summary.period', { from: 'Sep 12', to: 'Dec 10, 2026' }))).toBeOnTheScreen();
+    expect(screen.getByTestId('summary-moments-total')).toHaveTextContent(t('care.summary.moments', { count: 7 }));
+    expect(screen.getByTestId('summary-days-written')).toHaveTextContent(t('care.summary.sheet', { count: 3, days: 90 }));
+    expect(screen.getAllByTestId('summary-med-row')[0]).toHaveTextContent(doseCounts(3, 0, 1), { exact: false });
+    expect([fetchCareLog, fetchCareDays, fetchCareMedications, fetchCareDoses].map((read) => jest.mocked(read).mock.calls.length)).toEqual(reads);
+    // The window read is the one the care record reads: the longest period fits in it.
+    expect(fetchCareLog).toHaveBeenCalledWith('2026-09-12');
+    expect(fetchCareDoses).toHaveBeenCalledWith('2026-09-12');
+  });
+
+  test('a part with nothing in the period says so in one line, and the others still show', async () => {
+    answers([]);
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: true, value: [sheet('2026-12-10')] });
+    await open();
+    expect(await screen.findByTestId('summary-empty-moments')).toHaveTextContent(t('care.summary.moments.none'));
+    expect(screen.getByTestId('summary-empty-medications')).toHaveTextContent(t('care.summary.med.none'));
+    expect(screen.queryByTestId('summary-empty-sheet')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('summary-days-written')).toHaveTextContent(t('care.summary.sheet', { count: 1, days: 30 }));
+    expect(screen.queryByText(t('care.summary.distress', { count: 0, total: 0 }))).not.toBeOnTheScreen();
+  });
+
+  test('with nothing at all each part says so', async () => {
+    answers([]);
+    await open();
+    for (const part of ['moments', 'sheet', 'medications']) expect(await screen.findByTestId(`summary-empty-${part}`)).toBeOnTheScreen();
+  });
+
+  test('offline it shows the copy on this phone, and says so', async () => {
+    writeCachedCareLog(USER, FIVE);
+    writeCachedCareDays(USER, [sheet('2026-12-10')]);
+    writeCachedCareMedications(USER, [entry(1)]);
+    writeCachedCareDoses(USER, [noted()]);
+    jest.mocked(fetchCareLog).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchCareDays).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchContacts).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchCareMedications).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchCareDoses).mockResolvedValue({ ok: false, kind: 'network' });
+    await open();
+    expect(await screen.findByText(t('care.log.offline'))).toBeOnTheScreen();
+    expect(screen.getByTestId('summary-moments-total')).toHaveTextContent(t('care.summary.moments', { count: 5 }));
+    expect(screen.getByTestId('summary-med-row')).toHaveTextContent(doseCounts(1, 0, 0), { exact: false });
+  });
+
+  test('with no copy and no connection it says it could not load, and shows no page; Back leaves the screen', async () => {
+    jest.mocked(fetchCareLog).mockResolvedValue({ ok: false, kind: 'network' });
+    jest.mocked(fetchContacts).mockResolvedValue({ ok: false, kind: 'network' });
+    await open();
+    expect(await screen.findByText(t('care.log.error'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('summary-moments-total')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('care-summary-back'));
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  describe('as a file', () => {
+    const FILE = 'nimbo-summary-2026-12-10.pdf';
+    const printedHtml = (): string => (jest.mocked(Print.printToFileAsync).mock.calls[0]?.[0] as { html: string }).html;
+
+    beforeEach(() => {
+      resetFiles();
+      jest.mocked(Sharing.isAvailableAsync).mockResolvedValue(true);
+      jest.mocked(Sharing.shareAsync).mockResolvedValue(undefined);
+      // Android keeps the file after the share sheet answers; the iPhone's case has its own test.
+      jest.replaceProperty(Platform, 'OS', 'android');
+    });
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    test('back in the app, Share waits for the new read: until it lands the page is the earlier one, under a later date', async () => {
+      fill();
+      await open();
+      await waitFor(() => {
+        expect(screen.getByTestId('summary-share')).toBeEnabled();
+      });
+      const landing: (() => void)[] = [];
+      const hang = <T,>(value: T) => (): Promise<T> =>
+        new Promise((resolve) => {
+          landing.push(() => {
+            resolve(value);
+          });
+        });
+      jest.mocked(fetchCareLog).mockImplementation(hang({ ok: true, value: FIVE }));
+      jest.mocked(fetchCareDays).mockImplementation(hang({ ok: true, value: [] }));
+      jest.mocked(fetchCareMedications).mockImplementation(hang({ ok: true, value: [] }));
+      jest.mocked(fetchCareDoses).mockImplementation(hang({ ok: true, value: [] }));
+      await act(async () => {
+        for (const resume of mockResume) resume('foreground');
+        await Promise.resolve();
+      });
+      expect(landing).toHaveLength(4);
+      expect(screen.getByTestId('summary-share')).toBeDisabled();
+      await fireEvent.press(screen.getByTestId('summary-share'));
+      expect(Print.printToFileAsync).not.toHaveBeenCalled();
+      // Not the line about the copy on this phone: nothing failed.
+      expect(screen.queryByTestId('summary-offline')).not.toBeOnTheScreen();
+
+      await act(async () => {
+        for (const land of landing) land();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('summary-share')).toBeEnabled();
+      });
+      expect(screen.getByTestId('summary-moments-total')).toHaveTextContent(t('care.summary.moments', { count: 5 }));
+    });
+
+    test('on an iPhone the file goes when the share sheet closes', async () => {
+      jest.replaceProperty(Platform, 'OS', 'ios');
+      fill();
+      await open();
+      await fireEvent.press(await screen.findByTestId('summary-share'));
+      await waitFor(() => {
+        expect(Sharing.shareAsync).toHaveBeenCalledWith(`${Paths.cache.uri}${FILE}`, expect.anything());
+      });
+      await waitFor(() => {
+        expect(cacheFiles()).toEqual([]);
+      });
+      expect(screen.queryByText(t('care.summary.share.failed'))).not.toBeOnTheScreen();
+    });
+
+    test('Share makes a PDF of the page that is shown, from this visit\'s read, and opens the share sheet', async () => {
+      fill();
+      await open();
+      await fireEvent.press(await screen.findByTestId('summary-period-90'));
+      expect(screen.getByText(t('care.summary.share.note'))).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('summary-share'));
+      await waitFor(() => {
+        expect(Sharing.shareAsync).toHaveBeenCalledWith(`${Paths.cache.uri}${FILE}`, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: t('care.summary.title') });
+      });
+      // The ninety days on screen, not the default thirty.
+      expect(printedHtml()).toContain(t('care.summary.period', { from: 'Sep 12', to: 'Dec 10, 2026' }));
+      expect(printedHtml()).toContain(t('care.summary.moments', { count: 7 }));
+      expect(printedHtml()).toContain('Losartán · 50 mg');
+      expect(printedHtml()).not.toContain('My daughter');
+      expect(cacheFiles()).toEqual([FILE]);
+      expect(screen.queryByText(t('care.summary.share.failed'))).not.toBeOnTheScreen();
+    });
+
+    test('a second tap while the file is being made makes no second file', async () => {
+      fill();
+      let release: () => void = () => undefined;
+      jest.mocked(Sharing.shareAsync).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      );
+      await open();
+      await fireEvent.press(await screen.findByTestId('summary-share'));
+      await fireEvent.press(screen.getByTestId('summary-share'));
+      await waitFor(() => {
+        expect(Sharing.shareAsync).toHaveBeenCalledTimes(1);
+      });
+      await act(async () => {
+        release();
+        await Promise.resolve();
+      });
+      expect(Print.printToFileAsync).toHaveBeenCalledTimes(1);
+    });
+
+    test('with nothing in the period there is no Share', async () => {
+      answers([]);
+      await open();
+      expect(await screen.findByTestId('summary-empty-moments')).toBeOnTheScreen();
+      expect(screen.queryByTestId('summary-share')).not.toBeOnTheScreen();
+      // Ninety days of nothing either.
+      await fireEvent.press(screen.getByTestId('summary-period-90'));
+      expect(screen.queryByTestId('summary-share')).not.toBeOnTheScreen();
+    });
+
+    test('from the copy on this phone Share is off, with a line that says why: a page made days after the last read would show them as not written', async () => {
+      writeCachedCareLog(USER, FIVE);
+      writeCachedCareDays(USER, [sheet('2026-12-10')]);
+      writeCachedCareMedications(USER, [entry(1)]);
+      writeCachedCareDoses(USER, [noted()]);
+      jest.mocked(fetchCareLog).mockResolvedValue({ ok: false, kind: 'network' });
+      jest.mocked(fetchCareDays).mockResolvedValue({ ok: false, kind: 'network' });
+      jest.mocked(fetchContacts).mockResolvedValue({ ok: false, kind: 'network' });
+      await open();
+      expect(await screen.findByTestId('summary-offline')).toHaveTextContent(t('care.summary.share.offline'));
+      expect(screen.getByTestId('summary-share')).toBeDisabled();
+      await fireEvent.press(screen.getByTestId('summary-share'));
+      expect(Print.printToFileAsync).not.toHaveBeenCalled();
+      expect(cacheFiles()).toEqual([]);
+    });
+
+    test('one read of the two failing is enough to keep Share off', async () => {
+      fill();
+      writeCachedCareMedications(USER, [entry(1)]);
+      writeCachedCareDoses(USER, [noted()]);
+      jest.mocked(fetchCareDoses).mockResolvedValue({ ok: false, kind: 'network' });
+      await open();
+      expect(await screen.findByTestId('summary-offline')).toBeOnTheScreen();
+      expect(screen.getByTestId('summary-share')).toBeDisabled();
+    });
+
+    test('a file that could not be made says so, and leaves none', async () => {
+      fill();
+      jest.mocked(Print.printToFileAsync).mockRejectedValueOnce(new Error('no printer'));
+      await open();
+      await fireEvent.press(await screen.findByTestId('summary-share'));
+      expect(await screen.findByText(t('care.summary.share.failed'))).toBeOnTheScreen();
+      expect(cacheFiles()).toEqual([]);
+      // The next try works and takes the message away.
+      await fireEvent.press(screen.getByTestId('summary-share'));
+      await waitFor(() => {
+        expect(cacheFiles()).toEqual([FILE]);
+      });
+      expect(screen.queryByText(t('care.summary.share.failed'))).not.toBeOnTheScreen();
+    });
+
+    test('a phone that cannot share says so', async () => {
+      fill();
+      jest.mocked(Sharing.isAvailableAsync).mockResolvedValue(false);
+      await open();
+      await fireEvent.press(await screen.findByTestId('summary-share'));
+      expect(await screen.findByText(t('care.summary.share.unavailable'))).toBeOnTheScreen();
+      expect(cacheFiles()).toEqual([]);
+    });
+
+    test('opening the summary removes the file an earlier visit left', async () => {
+      await new File(Paths.cache, 'nimbo-summary-2026-12-01.pdf').write('pdf');
+      await new File(Paths.cache, 'nimbo-data-2026-12-01.json').write('{}');
+      fill();
+      await open();
+      await screen.findByTestId('summary-share');
+      expect(cacheFiles()).toEqual(['nimbo-data-2026-12-01.json']);
+    });
+
+    test('an account that left while the file was being made keeps none', async () => {
+      fill();
+      await open();
+      jest.mocked(Sharing.shareAsync).mockImplementationOnce(() => {
+        setAuth({ status: 'signedOut', userId: null });
+        return Promise.resolve();
+      });
+      await fireEvent.press(await screen.findByTestId('summary-share'));
+      await waitFor(() => {
+        expect(Sharing.shareAsync).toHaveBeenCalled();
+      });
+      await waitFor(() => {
+        expect(cacheFiles()).toEqual([]);
+      });
+    });
+  });
+
+  test('it opens from the care record', async () => {
+    answers([]);
+    await render(<CareLog />, { wrapper: followed });
+    await fireEvent.press(await screen.findByTestId('care-summary-open'));
+    expect(router.push).toHaveBeenCalledWith('/care-summary');
+  });
+
+  test('someone who does not follow the care record gets nothing from the route', async () => {
+    const view = await render(<CareSummary />, { wrapper: ({ children }: { children: React.ReactNode }) => <ConditionProvider pack={migraine}>{children}</ConditionProvider> });
+    expect(view.toJSON()).toBeNull();
+    expect(fetchCareLog).not.toHaveBeenCalled();
   });
 });
 

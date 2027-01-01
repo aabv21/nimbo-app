@@ -66,6 +66,9 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
 - `care-medications.tsx`: "Medication list", the care record's own list, which the person keeps there
   ([Care log](#care-log-srccare-srcappcare-logtsx)); registered and owned the same way, and opened from the care
   record page.
+- `care-summary.tsx`: "Care summary", the counts of the last 30 or 90 days on one page, which the person can share as
+  a PDF ([Care log](#care-log-srccare-srcappcare-logtsx)); registered and owned the same way, and opened from the
+  care record page.
 - `carer-check.tsx` and `support.tsx`: the caregiver's weekly check and "People who can help"
   ([Caring for someone](#caring-for-someone-srcstrain-srcappcarer-checktsx-srcappsupporttsx)), registered with the
   tabs and owned by the `strain` module, so they open only for someone who follows caring for someone.
@@ -110,6 +113,12 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
   throws ([API](api.md#export-data)).
 - `deletionMarker.ts`, `deletionFlow.ts`, `forgetAccount.ts`, `deviceFiles.ts`, `usePrivacyActions.ts`, and
   `useReverify.ts` with `ReverifyFields.tsx` (the confirm-it's-you form): the deletion on the phone, below.
+  `deviceFiles.ts` also holds the cleanup of the two files with health data an account leaves in the cache directory:
+  `removeSummaries()` removes every `nimbo-summary-*.pdf` there and every PDF the printer left in its own folder of
+  the cache (`Print`), since the Android module names its file before the page is rendered and leaves it when
+  rendering fails, and only the summary prints; no other folder is touched. The summary's route and `shareSummary`
+  call it ([Care log](#care-log-srccare-srcappcare-logtsx)). `removeExports()` removes every `nimbo-data-*.json` and
+  then calls `removeSummaries()`: at sign-out, at deletion and before a new export is written.
 
 ### Account deletion on the phone
 
@@ -122,7 +131,8 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
    only while the stored session is still that user's, then `forgetAccountOnDevice`: `refuseUserKeys` first, then
    `forgetUserRows` (every mirror, chat and outbox row of the user, queued or not) and every kv key with the id as a dot
    segment (the profile cache, push settings, notes, quotas, the long-attack and over-question flags, the marker).
-   Then `forgetDeviceFiles` removes the export files and the reminders, and the outbox is unpaused without a run.
+   Then `forgetDeviceFiles` removes the export files, any care summary PDF and the reminders, and the outbox is
+   unpaused without a run.
    The gate then shows the signed-out screens.
 3. **Verify** (the function's `401 reauth_required` for a sign-in older than 10 minutes, [`api.md`](api.md#delete-account),
    on an email account): the server refused, so no deletion is running; the marker is cleared at once and the outbox
@@ -145,7 +155,8 @@ Expo Router routes: every file is a screen and `_layout.tsx` files define naviga
    reopen the delete screen itself. In both, the queued rows stay (the outbox is never cleared): on the next sign-in
    `confirmPendingDeletion` finds the account and the `reauth` marker, clears the marker at once and sends them. The
    sign-out is an ordinary one, so `SyncProvider`'s cleanup runs: the companion chat kept on the phone
-   (`chat_messages`), the agent's notes cache, today's pressure row, the debriefs marked done and the export file go,
+   (`chat_messages`), the agent's notes cache, today's pressure row, the debriefs marked done, the export file and a
+   care summary's PDF go,
    and the push token is unregistered; the mirror rows the server already holds go too and come back with the next
    pull. Kept: the unsent outbox rows with their mirror rows, and the cached profile while something is queued. The
    recent-sign-in alert says the conversation on this phone is cleared.
@@ -166,6 +177,9 @@ nothing back. Every kv key an account owns carries its id as a segment, so at la
 first UUID-shaped segment (device-wide keys have none; a key from before ids were added, such as
 `redflag.long.<episodeId>`, goes the same way). The export file lives only in the cache directory: replaced by the
 next export, removed at every sign-out and at deletion, and its name and content are never logged or put in a route.
+The care summary's PDF lives there too and goes at the same two moments, and earlier: on an iPhone when the share
+sheet closes, on Android when the summary is opened again or the next one is made
+([Care log](#care-log-srccare-srcappcare-logtsx)).
 The chat stays on the phone and is not in the export.
 
 ## Auth (`src/auth/`)
@@ -481,11 +495,11 @@ the module's settings down (the episode store's writes, `applyDraft`, `filterEpi
 | Reader | Module | Without it |
 |---|---|---|
 | `visibleTabs` (`src/profile/tabs.ts`) | `episodes`, `companion` | No History tab; no Companion tab |
-| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits`, `carelog`, `strain` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory`, `evidence`, `care-log`, `care-medications`, `carer-check` and `support` render a replace to the landing route, which lands on Today |
+| The root layout's screen helper (`routeAllowed`) | `episodes`, `cabinet`, `checkin`, `companion`, `habits`, `carelog`, `strain` | `crisis`, `episode/…`, `cabinet/…`, `checkin`, `memory`, `evidence`, `care-log`, `care-medications`, `care-summary`, `carer-check` and `support` render a replace to the landing route, which lands on Today |
 | The root layout (`src/app/_layout.tsx`) | `cabinet`, `signals` | Without `cabinet`: no `ReminderSync`, so no reminder is scheduled and any left are cancelled. Without `signals`: no `PushSync`, so no push token is registered |
 | `todaySections` (`src/today/todaySections.ts`) | `signals`, `overuse`, `checkin`, `habits`, `carelog`, `strain` | No signals, medication or check-in section; no habits entry or week; no care log card; no weekly check, accompany or support card |
 | `(tabs)/today.tsx` | `episodes`, `companion`, `habits` | Without `episodes`: no status line, Start an attack, attack card, "is it over?" question or companion note. Without `companion`: no AI-off or paused card, no Reply on the note, and a debrief row opens the episode editor. Without `habits`: no habits entry or week. Following several, the status line, the note and the AI cards follow the selected condition (`useTodayView`) |
-| `CareLogCard` (`src/care/`), `care-log.tsx`, `care-medications.tsx` | `carelog` | No card and neither page; each renders nothing without it |
+| `CareLogCard` (`src/care/`), `care-log.tsx`, `care-medications.tsx`, `care-summary.tsx` | `carelog` | No card and none of the three pages; each renders nothing without it |
 | `carer-check.tsx`, `support.tsx` | `strain` | No page; each renders nothing without it (the guard keeps both out of reach first) |
 | `app/contacts.tsx`, `InviteForm` (`src/contacts/`) | `carelog` | No choice of what a contact can do, in the invitation or on a contact's row, and no line saying a grant is on an earlier text; every invitation is for a viewer |
 | `(tabs)/companion.tsx` | the `crisis` route | No attack button (the tab itself shows only with the companion, which needs every module) |
@@ -1089,7 +1103,12 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   list as an editable `MedicationList` (`shared-list`) that saves through `saveSharedCareMedication`, runs the
   viewer's own red-flag check on what is typed, has no Delete, and goes back to the day with "Back to the day"
   (`med-list-close`). A save the server would not take reads the record again, since the list on screen may show what
-  the record no longer holds. One form is open at a time. A grant from before the daily sheet
+  the record no longer holds. For any grant, a viewer's included, whose record carries the moments, the daily
+  sheets, the list and its answers (none of the four null), "Summary for the visit" (`shared-summary`) opens the
+  care summary in place: `careSummary` over the record in memory with the record's `today`, drawn by `SummaryPage`
+  (`shared-summary-page`) under the name the owner shares, with the period chips and "Close the summary"
+  (`summary-close`), and nothing to share, save or print. One form is open at a time, the summary counting as one.
+  A grant from before the daily sheet
   (`careDays` null) shows one line instead (`shared-daily-ask`): the person can also share the daily sheet and the
   medications, from their trusted contacts. Only a moment or a new list entry being typed counts as open for
   `src/app/shared.tsx`: the sheet form, the day's medications and an entry being edited show the record, so they
@@ -1158,7 +1177,7 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   when the app comes back from the background or the network returns (`useOnResume`) and on Refresh
   (`shared-refresh`), keeps the answer in component state, and shows only the newest read: a null answer shows
   `shared.gone` and nothing of the record, with any open form, and a failed read takes the earlier answer off the
-  screen too, a sheet form, the day's medications and a list entry being edited with it, while a moment or a new list entry being written stays, with Try again under `shared.offline` for a network failure and `shared.failed` for any other,
+  screen too, a sheet form, the day's medications, a list entry being edited and an open summary with it, while a moment or a new list entry being written stays, with Try again under `shared.offline` for a network failure and `shared.failed` for any other,
   such as an answer this build cannot read. It takes the viewer's own red-flag check from `useRedFlagCheck` outside
   `SharedProvider` and hands it to `CareArea`. "Stop seeing this record" (`shared-leave`) asks first, ends the grant and
   goes back.
@@ -1166,14 +1185,15 @@ store, the outbox, the local database or the kv store, and nothing of another pe
 ## Care log (`src/care/`, `src/app/care-log.tsx`)
 
 The person's side of the care record: the daily sheets their contacts filled, the medication list they and their
-contacts keep with what was noted for each medicine, the difficult moments contacts wrote and
-what repeats in those ([`architecture.md`](architecture.md#the-care-log), [`database.md`](database.md#the-care-log),
+contacts keep with what was noted for each medicine, the difficult moments contacts wrote,
+what repeats in those and the summary of all three for a visit ([`architecture.md`](architecture.md#the-care-log), [`database.md`](database.md#the-care-log),
 [the daily sheet](database.md#the-daily-sheet), [the medications](database.md#the-care-records-medications)). All
 are the person's own data, read online, with no local mirror
 and no outbox; a contact never reaches this module's repositories or hooks.
 
-- `index.ts` re-exports `momentPatterns` and its types from `supabase/functions/_shared/carePatterns.ts`, as
-  `src/insights/` does for the insights.
+- `index.ts` re-exports `momentPatterns` and its types from `supabase/functions/_shared/carePatterns.ts`, and
+  `careSummary` and its types from `supabase/functions/_shared/careSummary.ts`, as `src/insights/` does for the
+  insights.
 - `careLogRepository.ts`: `fetchCareLog(since)` selects the owner's moments from `since` (the window's first day, which
   the caller computes) by eleven named columns, all within the column grant and never `author_contact_id`, newest first, and parses
   each with `parseMoment`; a row of another shape fails the read. It never caches, since only the hook knows whose
@@ -1206,11 +1226,13 @@ and no outbox; a contact never reaches this module's repositories or hooks.
   moments, the daily sheets (`days`, from the same first day) and the contacts on every focus and resume. It counts
   the contacts who can write moments now (`writers`: active writers whose grant covers the moments, so one on the
   text from before the daily sheet still counts) and those who can also fill the daily sheet (`dailyWriters`: their
-  grant covers the daily part), each null when it could not ask. `live` is true only when both reads succeeded; an
+  grant covers the daily part), each null when it could not ask. `live` is true only when both reads succeeded, and
+  `reading` while a read is on its way, when what is shown, live or not, is from before it; an
   answer that settles after the account changed is dropped, and a live answer is written back to the copies.
 - `useCareMedications.ts`: `useCareMedications(userId, today, windowDays)` does the same for the list and its
   answers: the copies on this phone at once, then both reads on every focus and resume, the answers from the window's
-  first day (`firstDay`, which `useCareLog.ts` exports). `live` is true only when both reads succeeded, a failed read
+  first day (`firstDay`, which `useCareLog.ts` exports). `live` is true only when both reads succeeded and `reading`
+  while a read is on its way, a failed read
   keeps the copy on screen and gives `readError`, an answer that settles after the account changed or after a newer
   read was asked for is dropped, and only a live read is written back to the copies.
 - `CareLogCard.tsx`: Today's card (`today-carelog`, under `today.carelog.title`): how many moments in the last 90 days,
@@ -1258,7 +1280,44 @@ and no outbox; a contact never reaches this module's repositories or hooks.
 - `RemoveAsk.tsx`: the Delete on an entry of a care record, shared by `MomentRow`, `DayRow`, `DoseRow`,
   `MedicationList` and the sheet form: it asks first, says so when nothing was removed and leaves the row to the next
   read. `RemoveControl` is its two `testID`s and the call.
-- `app/care-log.tsx`: "Care record" (`care-log-back` to leave). First the daily sheets, under "Daily sheet": each
+- `summaryText.ts`: `summaryText(summary, settings, t, locale)`, one pure function that turns a `CareSummary` into
+  the lines both the screen and the PDF show (`SummaryText`): the period ("Nov 11 to Dec 10, 2026"), who wrote it and
+  that it is not a diagnosis, for the moments and for the daily sheet a title with the total and either their lines
+  or the one line of a part with nothing, for the medications the three answers as columns and one row per entry
+  (its name, dose text, "since" its month and the day it was retired, then its three counts), and the day it was
+  made. A catalog key becomes words through `careLabel`.
+- `SummaryPage.tsx`: the summary on screen, for the person's route and for the shared record: the title its caller
+  gives, the period, the line on who wrote it, a chip per period of the pack's `summary.periods`
+  (`summary-period-30`, `summary-period-90`) that hands the choice back through `onPeriod`, the three parts
+  (`summary-moments-total`, `summary-days-written`, a `summary-med-row` per entry with its counts in words) and the
+  day it was made; a part with nothing shows its one line (`summary-empty-moments`, `summary-empty-sheet`,
+  `summary-empty-medications`). It draws an answer already computed and imports no repository, file, sharing or
+  print code.
+- `summaryHtml.ts`: `summaryHtml(summary, settings, t, locale)`, the same lines as one HTML document for the PDF, in
+  the language of `t`. Every word goes through `escape`, which first drops the marks that turn the reading order
+  around (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069), so a name cannot print the dose beside it
+  backwards, and then escapes `&`, `<`, `>` and both quotes, so markup typed into a
+  medicine's name or dose text is text on the page. The elements are a fixed set (`html`, `head`, `meta`, `title`,
+  `style`, `body`, `h1`, `h2`, `p`, `div`), the only attributes are `lang`, `charset`, the viewport's and `class`,
+  and there is no script, no link and nothing to load. The style is in the document: black on white, sizes in
+  points, no percentage anywhere in the string, a 36-point `@page` margin, and the medication rows in a CSS grid
+  whose name column can shrink below its longest word and wraps (`overflow-wrap: anywhere`), so the three counts stay
+  on the page; a list too long for one page runs onto the next and nothing is clipped. The page carries no name of
+  the person and no author.
+- `summaryFile.ts`, for the person's route alone: `shareSummary(html, to, region, title)` answers `shared`,
+  `unavailable` (the phone cannot share, and no file is made) or `failed`. It removes any earlier summary, prints the
+  HTML to a PDF with `expo-print` at the paper of the region and 36-point margins, moves the printer's file (never a
+  copy) to `nimbo-summary-<to>.pdf` in the cache directory, `to` being the period's last day and refused unless it is
+  a date, and opens the share sheet with `expo-sharing` (`application/pdf`, `com.adobe.pdf` on iOS). A print or a
+  share that fails runs `removeSummaries` at once, which also takes what the printer left in its own folder. After
+  a share, an iPhone's sheet answers when it closes, so the file is removed then (`Platform.OS === 'ios'`); on
+  Android the sheet answers when an app is chosen, and that app may read the file after, so there it stays until the
+  summary is opened again, the next file is made, sign-out or deletion
+  ([`architecture.md`](architecture.md#the-care-log)). `paperFor(region)` is
+  Letter (612 by 792 points) for the fifteen regions in `LETTER_REGIONS` and A4 (595 by 842) for any other and for
+  none.
+- `app/care-log.tsx`: "Care record" (`care-log-back` to leave). Once the moments are there, from a live read or from the copy, "Summary for the visit"
+  (`care-summary-open`) opens `/care-summary`. Then the daily sheets, under "Daily sheet": each
   one (`care-log-day`) with the label the person gave whoever saved it last and, while the list is live, Delete
   (`care-log-day-remove`, then `care-log-day-remove-confirm`), which calls `removeCareDay` and reads the record
   again; with none it says so. Then "Medications" (`useCareMedications`): "List" (`care-meds-open`), which opens
@@ -1277,6 +1336,19 @@ and no outbox; a contact never reaches this module's repositories or hooks.
   own red-flag check (`useRedFlagCheck`) on the name and the dose text, a delete calls `removeCareMedication`, and
   each reads the list again. Offline it shows the copy on this phone with a notice and every control off; with no
   copy and no connection it says it could not load, with Try again.
+- `app/care-summary.tsx`: "Care summary" (`care-summary-back` to leave), for a signed-in account that follows the
+  care record, and nothing otherwise. It reads through `useCareLog` and `useCareMedications` over the care record's
+  window, counts with `careSummary` for the chosen period (30 days at first) on the phone's today, and shows
+  `SummaryPage` (`care-summary`); choosing 90 days counts again from what was already read. On opening it removes
+  the file an earlier visit left (`removeSummaries`). While the period holds something, "Share as a PDF"
+  (`summary-share`) builds the HTML of the page that is shown and calls `shareSummary` with the phone's region
+  (`getLocales()`); a second tap while the file is being made does nothing, and a failure or a phone that cannot
+  share says so. Share works only while every read of this visit succeeded and none is on its way: with any of them on the copy on this phone
+  the page shows under the care log's offline notice, Share is off and one line says why (`summary-offline`), and
+  while a read is in flight (`reading`), as when the app comes back to the foreground days later and the page still
+  shows the earlier read under a later date, Share is off until the read lands, with no line. With
+  no copy and no connection it says it could not load, with Try again. If the account signed out or was deleted
+  while the file was being made, the file is removed again, since the cleanup ran before it was there.
 
 ## Caring for someone (`src/strain/`, `src/app/carer-check.tsx`, `src/app/support.tsx`)
 
@@ -1324,6 +1396,7 @@ expo-sqlite's synchronous API over `node:sqlite`, and `localDbTest.ts` empties t
 inserts mirror rows ([`testing.md`](testing.md)). `datetimepickerMock.ts` stands in for the native date-time picker (a view that
 keeps its props, so a test can call `onValueChange`), `episodeSeed.ts` makes attacks through the episode store, and
 `dictation.ts` drives the mocked speech recognizer (its events, a heard transcript, a press that settles).
+`fileSystemMock.ts` and `printMock.ts` stand in for `expo-file-system` and `expo-print` ([`testing.md`](testing.md#app)).
 `conditionFixture.ts` re-exports the fixture packs `checkinOnly` and `episodesAndCabinet` for
 `<ConditionProvider pack={…}>`, and exports `migraine` (the migraine pack narrowed to every module it declares),
 `migraineEpisodes` (its episode settings), `brainHealth` (the brain health pack narrowed to `habits`), `careRecord`
