@@ -375,7 +375,7 @@ captcha off, as the local stack is ([`local-stack.md`](local-stack.md#the-bot-ch
 
 | Step | Command | Pass when | Status |
 |---|---|---|---|
-| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts` (with the care record's steps: a writer's moment, today's sheet and a medication noted as given found in the owner's care record), `privacy` | Done, 2026-12-12: seven of seven on the Pixel 9 emulator (API 36), `contacts` with its second account and the care record's steps among them. Pending: `contacts` again since its second account follows only caring for someone and answers its check, since it fills today's sheet, since it adds a medication to the list and notes it as given, and since the run's user opens the summary and sees the sheet and the entry counted (those steps are written and have not run on a device) |
+| 7.1 | `pnpm db:start && pnpm env:local`, the two mocks in their terminals, `pnpm android` on the emulator, then `pnpm e2e` | All seven flows pass: `onboarding`, `crisis`, `red-flag`, `companion-draft`, `brain-health`, `contacts` (with the care record's steps: a writer's moment, today's sheet and a medication noted as given found in the owner's care record), `privacy` | Done, 2027-01-01, on the code `v1.1.0` is cut from: seven of seven on a Pixel 9 emulator (API 36), `contacts` with its second account, the day's sheet, a medication added to the list and noted as given, and the summary. An earlier run the same day found the medication list opening above the visible part of the screen, fixed before this one (first run: 2026-12-12) |
 | 7.2 | An iOS dev build on the simulator (`pnpm ios` on a Mac with Xcode, or the `development` profile's simulator build), then `E2E_PLATFORM=ios pnpm e2e` | The same seven pass | Pending |
 
 ## 8. The mid-range Android check
@@ -451,7 +451,7 @@ is pushed, deployed or built for the hosted project, until the third pull reques
 
 | Step | Command or action | Pass when | Status |
 |---|---|---|---|
-| 12.1 | The three pull requests merged into `develop`, with `package.json` and `app.json` saying `1.1.0` | `develop` is green and holds all three | Pending |
+| 12.1 | The three pull requests merged into `develop`, with `package.json` and `app.json` saying `1.1.0` | `develop` is green and holds all three | Done, 2027-01-01: pull requests #43, #44 and #45, then the version |
 | 12.2 | `release/v1.1.0` from `develop` and the pull request `release: v1.1.0` into `main`, as in [11.1 to 11.4](#11-the-release); the owner merges it with a merge commit | `release.yml` tags `v1.1.0` on the merge commit | Pending |
 | 12.3 | `pnpm dlx eas-cli@27 build -p android --profile preview` from the released code ([4.3](#4-eas-and-the-preview-apk)). The build carries a new native module, `expo-print`, so it is a build and not an over-the-air update | The build finishes and its APK is ready to install | Pending |
 | 12.4 | With the APK ready: `pnpm exec supabase db push --dry-run`, then `pnpm exec supabase db push` | The dry run lists exactly the delivery's migrations, `20261227120000_care_entry_quota.sql` (the quota kind alone) first, then `20261227120100_care_daily.sql`, then `20261228120000_care_medications.sql`, and no other, since the third pull request adds none; `consent_texts` lists `terms`, `share` and `share_member` on `2026-12-27` | Pending |

@@ -34,8 +34,8 @@ range, clear of the Supabase CLI defaults (54320–54329), so it can run beside 
 | Mock Jev and Open-Meteo (`integration/mockServices.ts`) | 54518 | `http://127.0.0.1:54518`, `http://host.docker.internal:54518` from the functions |
 | Mock Claude (`integration/mockAnthropic.ts`) | 54519 | `http://127.0.0.1:54519`, `http://host.docker.internal:54519` from the functions |
 
-Ports 54520 to 54529 form one block; CI reserves it so an outgoing connection cannot take a port
-the stack needs. The mocks sit just below it, clear of Dressing Room's (54498 and 54499).
+Ports 54520 to 54529 form one block. The mocks sit just below it, clear of Dressing Room's (54498 and 54499).
+CI reserves 54518 to 54529, so an outgoing connection cannot take a port the stack or a mock needs.
 
 ## Auth and email
 
