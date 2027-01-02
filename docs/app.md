@@ -1102,7 +1102,8 @@ store, the outbox, the local database or the kv store, and nothing of another pe
   that consent while `dailyWriting` is `consent`, then `DayMedications`, whose "Edit the list" opens the record's
   list as an editable `MedicationList` (`shared-list`) that saves through `saveSharedCareMedication`, runs the
   viewer's own red-flag check on what is typed, has no Delete, and goes back to the day with "Back to the day"
-  (`med-list-close`). A save the server would not take reads the record again, since the list on screen may show what
+  (`med-list-close`). Either way the screen returns to its top (`onSwap`), since the one that opens can be shorter than
+  the one it replaces. A save the server would not take reads the record again, since the list on screen may show what
   the record no longer holds. For any grant, a viewer's included, whose record carries the moments, the daily
   sheets, the list and its answers (none of the four null), "Summary for the visit" (`shared-summary`) opens the
   care summary in place: `careSummary` over the record in memory with the record's `today`, drawn by `SummaryPage`

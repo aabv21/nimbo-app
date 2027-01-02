@@ -28,6 +28,7 @@ export function CareArea({
   onChanged,
   recordShown,
   onOpenChange,
+  onSwap,
 }: {
   grantId: string;
   record: SharedRecord;
@@ -39,6 +40,8 @@ export function CareArea({
   recordShown: boolean;
   /** Whether the consent, the moment form or a new list entry is open, so the screen knows there are words of the writer's to keep. */
   onOpenChange: (open: boolean) => void;
+  /** The day's medications and their list took each other's place: the screen goes back to its top, where either starts. */
+  onSwap: () => void;
 }): React.JSX.Element | null {
   const { t } = useI18n();
   const { color } = useTheme();
@@ -172,6 +175,7 @@ export function CareArea({
               label={t('care.med.list.done')}
               onPress={() => {
                 setStep('meds');
+                onSwap();
               }}
             />
           )}
@@ -195,6 +199,7 @@ export function CareArea({
           onChanged={onChanged}
           onOpenList={() => {
             setStep('list');
+            onSwap();
           }}
           onDone={() => {
             setStep('idle');

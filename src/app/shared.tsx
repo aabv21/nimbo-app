@@ -4,6 +4,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 
 import { CareArea } from '../contacts/CareArea';
 import { endContact, fetchSharedRecord } from '../contacts/contactsRepository';
@@ -16,6 +17,7 @@ import { useOnResume } from '../lib/useOnResume';
 import { useRedFlagCheck } from '../redflags/useRedFlagCheck';
 import { BackButton } from '../ui/BackButton';
 import { Button } from '../ui/Button';
+import { useMotion } from '../ui/motion';
 import { Notice } from '../ui/Notice';
 import { Screen } from '../ui/Screen';
 import { fonts, radius, space, type } from '../ui/theme';
@@ -28,6 +30,8 @@ type State = { kind: 'loading' } | { kind: 'failed'; offline: boolean; kept: Sha
 export default function Shared(): React.JSX.Element {
   const { t } = useI18n();
   const { color } = useTheme();
+  const motion = useMotion();
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
   const params = useLocalSearchParams<{ id?: string }>();
   // Anything but a grant's id reads as no access: the route is never a way to ask for something else.
   const id = typeof params.id === 'string' && UUID.test(params.id) ? params.id : null;
@@ -87,7 +91,7 @@ export default function Shared(): React.JSX.Element {
   const shown = state.kind === 'record' ? state.record : state.kind === 'failed' ? state.kept : null;
 
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
       <View style={styles.top}>
         <BackButton
           testID="shared-back"
@@ -121,7 +125,17 @@ export default function Shared(): React.JSX.Element {
           decides the sections and their numbers, not what the viewer follows. */}
       {shown === null || id === null ? null : (
         <SharedProvider following={shown.following}>
-          <CareArea grantId={id} record={shown} checkOwn={checkOwn} onChanged={load} recordShown={state.kind === 'record'} onOpenChange={onOpenChange} />
+          <CareArea
+            grantId={id}
+            record={shown}
+            checkOwn={checkOwn}
+            onChanged={load}
+            recordShown={state.kind === 'record'}
+            onOpenChange={onOpenChange}
+            onSwap={() => {
+              scrollRef.current?.scrollTo({ y: 0, animated: motion.level !== 'fade' });
+            }}
+          />
           {state.kind === 'record' ? <SharedSections record={state.record} onChanged={load} /> : null}
         </SharedProvider>
       )}

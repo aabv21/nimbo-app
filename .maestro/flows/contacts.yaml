@@ -483,7 +483,8 @@ appId: com.aabv21.nimbo
       id: "tab-profile"
     timeout: 60000
 
-# The owner finds the moment and the sheet in their care record, under its card on Today.
+# The owner finds the sheet, what was noted for the medicine and the moment in their care record, in the page's order,
+# under its card on Today.
 - tapOn:
     id: "today-view-care_record"
 - scrollUntilVisible:
@@ -496,17 +497,15 @@ appId: com.aabv21.nimbo
     id: "today-carelog"
 - extendedWaitUntil:
     visible:
-      id: "care-log-moment"
-    timeout: 20000
-# And the sheet the contact filled, above the moments.
-- scrollUntilVisible:
-    element:
       id: "care-log-day"
-    direction: UP
-# And what the contact noted for the medicine, between the two.
+    timeout: 20000
 - scrollUntilVisible:
     element:
       id: "care-log-dose"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: "care-log-moment"
     direction: DOWN
 # The summary for a visit, from the top of the care record: the moment, the one day's sheet and the entry are counted.
 # Share is there and is not tapped: the share sheet and the printed page are checked by hand.

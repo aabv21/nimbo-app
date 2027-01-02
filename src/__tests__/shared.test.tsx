@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { ScrollView } from 'react-native';
 
 import Shared from '../app/shared';
 import { ConditionProvider } from '../condition/ConditionProvider';
@@ -1242,6 +1243,18 @@ describe('the medications on a shared record', () => {
     // Back to the day.
     await fireEvent.press(screen.getByTestId('med-list-close'));
     expect(screen.getAllByTestId('med-row')).toHaveLength(2);
+  });
+
+  // The button sits at the end of the day's card and the list is shorter: left where it was, the page shows what comes after.
+  test('opening the list, and going back to the day, takes the page to its top', async () => {
+    const scrollTo = ScrollView.prototype.scrollTo as jest.Mock;
+    await open();
+    await fireEvent.press(await screen.findByTestId('shared-meds'));
+    scrollTo.mockClear();
+    await fireEvent.press(screen.getByTestId('med-list-open'));
+    expect(scrollTo.mock.calls).toEqual([[{ y: 0, animated: true }]]);
+    await fireEvent.press(screen.getByTestId('med-list-close'));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 
   test('a save that fails from the list says so, keeps what was typed, and a full list says it is full', async () => {
