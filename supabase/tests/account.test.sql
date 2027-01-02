@@ -41,7 +41,8 @@ create temporary table pinned_user_tables on commit drop as
 select pg_catalog.unnest(array[
   'profiles', 'episodes', 'medications', 'doses', 'checkins', 'habit_days', 'agent_notes', 'entitlements',
   'usage_counters', 'signals', 'push_tokens', 'consent_events',
-  'push_claims', 'push_claim_starts', 'push_tickets', 'care_contacts', 'care_access_log', 'care_moments', 'carer_checks'
+  'push_claims', 'push_claim_starts', 'push_tickets', 'care_contacts', 'care_access_log', 'care_moments', 'carer_checks',
+  'care_days', 'care_medications', 'care_doses'
 ]::text[]) as name;
 
 select set_eq(

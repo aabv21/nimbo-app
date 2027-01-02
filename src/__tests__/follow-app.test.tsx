@@ -210,7 +210,7 @@ describe('the care record alone', () => {
     }
 
     await fireEvent.press(screen.getByTestId('today-carelog'));
-    expect(await screen.findByRole('header', { name: t('care.log.title') })).toBeOnTheScreen();
+    expect(await screen.findByRole('header', { name: t('care.record.title') })).toBeOnTheScreen();
     expect(app.getPathname()).toBe('/care-log');
   });
 });

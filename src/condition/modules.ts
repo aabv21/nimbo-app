@@ -26,7 +26,7 @@ export const MANIFEST: Readonly<Record<ModuleName, ModuleEntry>> = Object.freeze
   signals: { tabs: [], routes: [], todaySections: ['signals'], setup: ['notifications', 'location'] },
   companion: { tabs: ['companion'], routes: ['memory'], todaySections: [], setup: [] },
   habits: { tabs: [], routes: ['evidence'], todaySections: ['habits', 'week'], setup: [] },
-  carelog: { tabs: [], routes: ['care-log'], todaySections: ['carelog'], setup: [] },
+  carelog: { tabs: [], routes: ['care-log', 'care-medications', 'care-summary'], todaySections: ['carelog'], setup: [] },
   strain: { tabs: [], routes: ['carer-check', 'support'], todaySections: ['strain', 'accompany', 'support'], setup: [] },
 });
 

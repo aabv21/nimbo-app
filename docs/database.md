@@ -2,8 +2,8 @@
 
 The backend is Supabase (Postgres 17), run locally through the `db:*` scripts ([`local-stack.md`](local-stack.md)).
 This document covers what the migrations create: `public.profiles`, its policies and grants, the
-signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, what a person follows, the family answers and the habit days, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, the hourly monitor's RPCs, receipts queue and job, the trusted contacts (the grants with their roles, the access log and their nine functions) and the care log
-(`care_moments`, written only by `log_moment`), and the caregiver's weekly check (`carer_checks`, written only by
+signup trigger, the consent RPCs with the consent versions and history, the tracking tables with their RPCs, what a person follows, the family answers and the habit days, entitlements, the AI quotas, the companion's data (the debrief columns, `set_dose_helped` and `agent_notes`) `record_inputs`, the read the insights and signals run on, the pressure forecast cache, the stored signals, the push tokens, the hourly monitor's RPCs, receipts queue and job, the trusted contacts (the grants with their roles, the access log and their fifteen functions), the care log
+(`care_moments`, written only by `log_moment`) with the daily sheet (`care_days`, written only by `save_care_day`) and the care record's medication list (`care_medications`, written only by `save_care_medication`, and `care_doses`, written only by `log_care_dose`), and the caregiver's weekly check (`carer_checks`, written only by
 `save_carer_check`). Schema changes are new migration files in
 `supabase/migrations/`; a merged migration is never edited. The diagram [`diagrams/data-model.svg`](diagrams/data-model.svg) shows how the pieces relate, and [`architecture.md`](architecture.md#the-consent-model) explains why consent is RPC-only.
 
@@ -90,24 +90,25 @@ language ([`architecture.md`](architecture.md#the-consent-model)).
 
 | Table | Columns | Access |
 | --- | --- | --- |
-| `consent_texts` | `kind` (`terms`, `ai`, `share` or `share_member`), `version` (a `YYYY-MM-DD` date), `published_at date`; primary key `(kind, version)` | RLS on; `consent_texts_select_all` lets `authenticated` read every row; no client write; `anon` nothing. Seeded with `('terms', '2026-12-01')` and `('ai', '2026-12-01')`, by the trusted-contacts migration with `('share', '2026-12-11')` and `('share_member', '2026-12-11')`, and by the care log's with `('share', '2026-12-12')` and `('share_member', '2026-12-12')`, the texts that name the care log and writing. |
+| `consent_texts` | `kind` (`terms`, `ai`, `share` or `share_member`), `version` (a `YYYY-MM-DD` date), `published_at date`; primary key `(kind, version)` | RLS on; `consent_texts_select_all` lets `authenticated` read every row; no client write; `anon` nothing. Seeded with `('terms', '2026-12-01')` and `('ai', '2026-12-01')`, by the trusted-contacts migration with `('share', '2026-12-11')` and `('share_member', '2026-12-11')`, by the care log's with `('share', '2026-12-12')` and `('share_member', '2026-12-12')`, the texts that name the care log and writing, and by the daily sheet's with `('terms', '2026-12-27')`, `('share', '2026-12-27')` and `('share_member', '2026-12-27')`, the texts that name the daily sheet, the care record's medication list and what was given ([the daily sheet](#the-daily-sheet)). |
 | `consent_events` | `id uuid`, `user_id` (references `auth.users`, `on delete cascade`), `kind`, `version` (foreign key to `consent_texts`), `locale app_language`, `granted boolean`, `created_at`; indexes `(user_id, created_at)` and `(kind, version)` (the foreign key's, added by the database audit) | RLS on; `consent_events_select_own` with `(select auth.uid())`; select granted to `authenticated`, every write revoked; written only by the consent functions: `accept_terms`, `set_ai_consent`, `invite_contact`, `accept_invite`, `end_contact`, `set_contact_role` and `accept_writing`. |
 
 A new text version is one migration that inserts its `consent_texts` row, plus the matching constant in
-`src/account/consent.ts` (`TERMS_VERSION`, `AI_CONSENT_VERSION`); the app's gate then asks every user with an older
-version again. `consent_events` is append-only and lives as long as the account: it is the proof of each answer,
+`src/account/consent.ts` (`TERMS_VERSION`, `2026-12-27` in this build, and `AI_CONSENT_VERSION`, `2026-12-01`); the
+app's gate then asks every user with an older version again. `consent_events` is append-only and lives as long as the account: it is the proof of each answer,
 including every switch of the AI in Profile.
 
 The two sharing kinds are answered per grant, not once per account, so no gate asks them again: `share` is the owner's
 consent to show their record to one contact and `share_member` the contact's to read it, with the constants
-`SHARE_VERSION` and `SHARE_MEMBER_VERSION` (both `2026-12-12` in this build). `invite_contact`, `accept_invite`,
+`SHARE_VERSION` and `SHARE_MEMBER_VERSION` (both `2026-12-27` in this build). `invite_contact`, `accept_invite`,
 `set_contact_role` (the owner's `share` again for one contact) and `accept_writing` (the contact's `share_member` again,
 to write) refuse a version `consent_texts` does not list for their kind and append the event; the grant's row keeps the
 version and the language each side agreed to, and the last two refuse a version older than the one the row holds, so a
 grant never goes back to an earlier text; and `end_contact` appends the withdrawal (`granted = false`) under that kept
 version: a revocation or a cancelled invitation as `share`, a contact who leaves as `share_member`
 ([trusted contacts](#trusted-contacts)). Unlike the terms and the AI consent, where only the newest text counts, a
-grant keeps the parts its own text covered (`private.part_since`, below).
+grant keeps the parts its own text covered (`private.part_since`, below, which `SHARE_PARTS` in
+`src/account/consent.ts` repeats for the phone: `moments` from `2026-12-12`, `daily` from `2026-12-27`).
 
 The server refuses an older version too ("latest" is the newest version `consent_texts` lists for the kind):
 `20261201120000_consent_enforcement.sql` replaces `monitor_targets()` so it skips a profile whose `terms_version` is
@@ -238,9 +239,9 @@ An authenticated caller asking about another user gets `42501`; the service role
 ## AI quotas
 
 `20261128120000_quota.sql` adds the daily limits on the AI calls. `public.usage_counters(user_id, day, kind, count)` holds one
-counter per user, day and `public.quota_kind` (`companion`, `dictation`, `screen`, `export`, `invite_code` and `care_moment`, each of the last four added
-alone, by `20261128120200_screen_quota.sql`, `20261201120100_export_quota.sql`, `20261211120000_invite_code_quota.sql` and `20261212120000_care_moment_quota.sql`, since a new enum value cannot be used in
-the transaction that adds it; `export` is `export-data`'s daily limit, `invite_code` the wrong invitation codes `accept_invite` counts and `care_moment` the moments `log_moment` writes, none of them an AI unit), with primary key `(user_id, day, kind)`, `count >= 0`
+counter per user, day and `public.quota_kind` (`companion`, `dictation`, `screen`, `export`, `invite_code`, `care_moment` and `care_entry`, each of the last five added
+alone, by `20261128120200_screen_quota.sql`, `20261201120100_export_quota.sql`, `20261211120000_invite_code_quota.sql`, `20261212120000_care_moment_quota.sql` and `20261227120000_care_entry_quota.sql`, since a new enum value cannot be used in
+the transaction that adds it; `export` is `export-data`'s daily limit, `invite_code` the wrong invitation codes `accept_invite` counts, `care_moment` the moments `log_moment` writes and `care_entry` the saves `save_care_day`, `save_care_medication` and `log_care_dose` make, none of them an AI unit), with primary key `(user_id, day, kind)`, `count >= 0`
 and `on delete cascade` from `auth.users`. RLS is on with no policy, and every privilege is revoked from `anon` and
 `authenticated`, so a client can neither read nor write a counter. Counters are kept 30 days
 ([account deletion and export](#account-deletion-and-export)); `export-data` reads them with the service role.
@@ -253,11 +254,15 @@ counter and returns true while the count is below `p_limit`, else false without 
 UTC day otherwise or when null, so the quota resets at the user's midnight. The day is a counter key, not a stored time, so
 it takes this rule rather than `private.client_time`.
 
-Two callers are in the database: `accept_invite` counts each wrong invitation code as an `invite_code` unit, 5 a UTC
-day ([trusted contacts](#trusted-contacts)), and `log_moment` each moment a contact writes as a `care_moment` unit, 30
-a UTC day per writer ([the care log](#the-care-log)). Each limit is written in its SQL and is `DAILY_LIMITS.invite_code`
-or `DAILY_LIMITS.care_moment` in `quota.ts`; `scripts/__tests__/schema-parity.test.ts` holds each pair equal. Neither
-kind is one the companion's `429` can name (`ClientQuotaKind` leaves both out).
+Five callers are in the database: `accept_invite` counts each wrong invitation code as an `invite_code` unit, 5 a UTC
+day ([trusted contacts](#trusted-contacts)), `log_moment` each moment a contact writes as a `care_moment` unit, 30
+a UTC day per writer ([the care log](#the-care-log)), and `save_care_day` each save of a daily sheet as a `care_entry`
+unit, 200 a UTC day per caller ([the daily sheet](#the-daily-sheet)). `save_care_medication` and `log_care_dose` spend
+the same `care_entry` unit for each entry or answer saved, so the 200 are one count for a caller across sheets, entries
+and answers ([the care record's medications](#the-care-records-medications)). Each limit is written in its SQL and is
+`DAILY_LIMITS.invite_code`, `DAILY_LIMITS.care_moment` or `DAILY_LIMITS.care_entry` in `quota.ts`;
+`scripts/__tests__/schema-parity.test.ts` holds each pair equal. None of the three kinds is one the companion's `429`
+can name (`ClientQuotaKind` leaves them out).
 
 ## Companion data
 
@@ -403,16 +408,19 @@ pushed one is not pushed as `quiet:never` either, which errs on the side of fewe
 functions, and changes no other table's policy: a contact reads another person's data only through `shared_record`.
 `20261212120100_care_log.sql` adds a role to each grant, the texts that cover writing, `set_contact_role`,
 `accept_writing`, a fifth argument to `invite_contact` and three keys to `shared_record`, besides the care log's table
-and its two functions ([the care log](#the-care-log)); nine client functions in all, and still no policy for a
-contact.
+and its two functions ([the care log](#the-care-log)). `20261227120100_care_daily.sql` adds the part `daily`, two more
+keys to `shared_record` and the daily sheet's table and two functions ([the daily sheet](#the-daily-sheet)).
+`20261228120000_care_medications.sql` adds two more keys again and the medication list's two tables and four functions
+([the care record's medications](#the-care-records-medications)): fifteen client functions in all, and still no policy
+for a contact.
 
 | Object | Contract |
 | --- | --- |
 | `public.care_contacts` | One row per invitation. `id uuid` pk (`gen_random_uuid()`); `user_id`, the owner of the record (cascade from `auth.users`); `member_id`, the contact, null until they accept (cascade from `auth.users`; a check keeps it from being the owner); `owner_label`, what the owner calls the contact (1 to 40 characters, trimmed); `status` (`invited`, `active`, `revoked`, `left` or `cancelled`, default `invited`); `code_hash`, the SHA-256 of the code in hex (`^[0-9a-f]{64}$`), present exactly while the status is `invited`; `code_expires_at`; `invited_at`, `accepted_at`, `ended_at` and `last_viewed_at`; `owner_consent_version` with `owner_locale` and `member_consent_version` with `member_locale`, the text each side agreed to and its language; `role`, `viewer` (the default) or `writer`, set only by `invite_contact` and `set_contact_role`. Three checks keep a row whole: a grant that was ever live (`active`, `revoked` or `left`) has its `member_id`, `accepted_at` and the contact's version and locale, the proof of their consent; an `invited` or `cancelled` row has no `member_id`; and a row that is neither `invited` nor `active` has `ended_at`, which the prune's 90 days count from. Indexes: `(user_id)`, `(member_id)`, unique `(code_hash) where code_hash is not null`, and unique `(user_id, member_id) where status = 'active'`, one live grant per pair. |
 | `care_contacts` access | RLS on with one policy, `care_contacts_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none, not even the grant they hold. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on thirteen columns, every one but `code_hash`, `member_id` and `member_locale` (`role` joined with the care log), so the owner reads neither the code's hash nor what is the contact's own, their user id and their language (`42501`). No client write: the functions below are its only writers. |
 | `public.care_access_log` | `contact_id` (references `care_contacts`, `on delete cascade`), `viewed_on date`, `user_id` (the owner, cascade from `auth.users`); primary key `(contact_id, viewed_on)`: one row per contact per day they looked, the day counted in the owner's time zone. Index `(user_id)`. RLS on with `care_access_log_select_own` on `user_id`; `select` granted to `authenticated`, every write revoked, `anon` nothing. Written only by `shared_record`. |
-| `private.shares_part(p_following text[], p_part text) returns boolean` | `immutable`, `search_path = ''`, no client execute. Whether a part of the summary goes with what the owner follows: `episodes`, `medications` and `checkins` with `migraine`, `habitDays` with `brain_health`, `moments` with `care_record` (re-created by the care log's migration), anything else false. It is the server's copy of which condition declares which module; `scripts/__tests__/schema-parity.test.ts` holds it equal to the registry. |
-| `private.part_since(p_part text) returns text` | `immutable`, no client execute. The `share` version that brought each part of the summary: `moments` is `2026-12-12`, every other part `2026-12-11`. A part is sent to a grant whose `owner_consent_version` is that version or later (versions are ISO dates and compare as text), so a grant keeps what its own text covered and a later text takes nothing away. |
+| `private.shares_part(p_following text[], p_part text) returns boolean` | `immutable`, `search_path = ''`, no client execute. Whether a part of the summary goes with what the owner follows: `episodes`, `medications` and `checkins` with `migraine`, `habitDays` with `brain_health`, `moments` and `daily` with `care_record` (re-created by the care log's migration, and by the daily sheet's), anything else false. It is the server's copy of which condition declares which module; `scripts/__tests__/schema-parity.test.ts` holds it equal to the registry. |
+| `private.part_since(p_part text) returns text` | `immutable`, no client execute. The `share` version that brought each part of the summary: `daily` is `2026-12-27`, `moments` `2026-12-12`, every other part `2026-12-11`. A part is sent to a grant whose `owner_consent_version` is that version or later (versions are ISO dates and compare as text), so a grant keeps what its own text covered and a later text takes nothing away. |
 
 The functions are `security definer` with `search_path = ''`, raise `42501` with no signed-in user, are revoked from
 `public` and `anon` and granted to `authenticated`. Each reads the caller from `auth.uid()`: none takes or returns a
@@ -425,10 +433,10 @@ user id.
 | `end_contact(p_id uuid) returns void` | Either side ends it. `P0002` when the row is not the caller's as owner or as contact. A row that is neither `invited` nor `active` is left as it is, so a repeat changes nothing. The owner's call makes an invitation `cancelled` and a live grant `revoked`, clears `code_hash` and appends a `share` event with `granted = false`; the contact's makes it `left` and appends a `share_member` event with `granted = false`. Both stamp `ended_at`, and the event carries the version and locale kept on the row. |
 | `shared_with_me() returns table (id uuid, shared_name text, since timestamptz)` | `stable`. The caller's active grants as a contact: the grant's id, the name the owner chose to show and `accepted_at`, oldest first. |
 | `shared_record(p_id uuid) returns jsonb` | The one way a contact reads another person's record. Null unless `p_id` is an `active` grant whose contact is the caller: a pending, revoked, left or cancelled grant, someone else's and an unknown id all read the same. The check and the `last_viewed_at` stamp are one `update … returning`, so a read that waits on a revocation sees the revoked row and answers null. It then inserts the day's `care_access_log` row (a second look the same day adds none) and answers the summary below. Since the caregiving migration it is a thin function over `private.shared_record_all` (the summary as built, out of every client's reach) that keeps of `following` only the ids with a part to share (`private.shared_ids`, from `private.shares_part`): a contact is never told that the owner cares for someone. |
-| `set_contact_role(p_id uuid, p_role text, p_version text, p_locale app_language) returns void` | The owner sets what a contact can do, and agrees to the `share` text `p_version` for that contact. `22023` for a null locale, an unpublished `share` version, a role other than `viewer` or `writer`, a `writer` under a text older than `private.part_since('moments')`, or a version older than the one the grant holds (a grant never goes back to an earlier text); `P0002` unless the row is the caller's `invited` or `active` grant, which it locks. It sets the role, `owner_consent_version` and `owner_locale` and appends a `share` consent event, so it is also how a grant made under `2026-12-11` gains the moments. Lowering a writer to `viewer` holds from their next `log_moment`, which reads the grant under a lock this update holds. |
-| `accept_writing(p_id uuid, p_version text, p_locale app_language) returns void` | The contact agrees to the `share_member` text that says what writing means. `22023` for a null locale, an unpublished `share_member` version or one older than the grant holds; `P0002` unless the row is an `active` grant whose contact is the caller, which it locks. It sets `member_consent_version` and `member_locale` and appends a `share_member` consent event. A contact who accepted the code under `2026-12-12` already holds that text and is not asked. |
+| `set_contact_role(p_id uuid, p_role text, p_version text, p_locale app_language) returns void` | The owner sets what a contact can do, and agrees to the `share` text `p_version` for that contact. `22023` for a null locale, an unpublished `share` version, a role other than `viewer` or `writer`, a `writer` under a text older than `private.part_since('moments')`, or a version older than the one the grant holds (a grant never goes back to an earlier text); `P0002` unless the row is the caller's `invited` or `active` grant, which it locks. It sets the role, `owner_consent_version` and `owner_locale` and appends a `share` consent event, so it is also how a grant made under `2026-12-11` gains the moments, and one made under either earlier text the daily sheet. Lowering a writer to `viewer` holds from their next `log_moment`, `save_care_day`, `save_care_medication` or `log_care_dose`, each of which reads the grant under a lock this update holds. |
+| `accept_writing(p_id uuid, p_version text, p_locale app_language) returns void` | The contact agrees to the `share_member` text that says what writing means. `22023` for a null locale, an unpublished `share_member` version or one older than the grant holds; `P0002` unless the row is an `active` grant whose contact is the caller, which it locks. It sets `member_consent_version` and `member_locale` and appends a `share_member` consent event. A contact is asked only for a part their own text does not cover yet: one who accepted the code under `2026-12-12` writes moments unasked, and agrees to `2026-12-27` once before their first daily sheet or their first note of the medications, whichever they open first. |
 
-`shared_record` answers exactly `{ sharedName, following, today, role, writing, episodes, medications, checkins, habitDays, moments }`. Every
+`shared_record` answers exactly `{ sharedName, following, today, role, writing, dailyWriting, episodes, medications, checkins, habitDays, moments, careDays, careMedications, careDoses }`. Every
 date in it is already the owner's calendar day, counted in their profile's zone (`UTC` without one), and `today` is
 their local date; the zone itself and every instant stay in the database.
 
@@ -436,17 +444,23 @@ their local date; the zone itself and every instant stay in the database.
 | --- | --- |
 | `sharedName`, `following` | The owner's `shared_name` and what they follow, which the phone turns into the sections it shows. |
 | `role`, `writing` | The grant's role, and whether its contact can write now, by `private.care_writing`, the rule `log_moment` applies: `no` (a viewer, an owner's text older than the moments' or an owner who does not follow `care_record`), `consent` (a writer whose own text is older than the moments', who is asked to agree first) or `yes`. |
+| `dailyWriting` | Whether its contact can fill the daily sheet, keep the medication list and note what was given now, by `private.daily_writing`, the rule `save_care_day`, `save_care_medication` and `log_care_dose` apply: the same three words as `writing`, counted against the text that brought the daily part ([the daily sheet](#the-daily-sheet)). |
 | `episodes` | `{ localDate, minutes, intensity }` for attacks started in the last 90 days, newest first: the day it started, its length in whole minutes (null while it is open) and its intensity. |
 | `medications` | `{ name, doseDaysThisMonth }` for each medication not archived, by name; the count is the distinct local days with a dose of it this calendar month. |
 | `checkins` | `{ localDate, sleepBand, stress }` for the last 14 local days, today included, oldest first. |
 | `habitDays` | `{ localDate, activityMinutes, vigorous, social, mental }` from this week's Monday to today, oldest first. |
 | `moments` | `{ id, localDate, dayPart, kinds, distress, before, helped, length, note, mine }` for the moments of the last 90 local days, today included, newest first: the moment's own id (so its author can remove it), its catalog keys, the note its author wrote, and `mine`, true only for a moment this grant wrote. Never who wrote it, its label, the owner's id or an instant. Sent only while the owner follows `care_record` and the grant's `owner_consent_version` is `private.part_since('moments')` or later; null otherwise ([the care log](#the-care-log)). |
+| `careDays` | `{ localDate, sleep, ate, drank, pain, fell, hitHead }` for the daily sheets of the last 90 local days, today included, newest first: the day and its answers, null for one nobody gave. Never who saved it, its label, an id or an instant. Sent only while the owner follows `care_record` and the grant's `owner_consent_version` is `private.part_since('daily')` or later; null otherwise ([the daily sheet](#the-daily-sheet)). |
+| `careMedications` | `{ id, name, doseText, sinceMonth, retiredOn }` for every entry of the care record's medication list, by name, the retired ones included, since an answer in the window may be for one: the entry's own id (by which a writer notes a dose or edits the entry, and which names nothing else), its name, the dose text as it was written (null without one), the month it is taken since (`YYYY-MM` or null) and the owner's day it was retired (null while it is on the list). Never who saved it, its label, the owner's id or an instant. Sent under the same rule as `careDays`; null otherwise ([the care record's medications](#the-care-records-medications)). |
+| `careDoses` | `{ medicationId, localDate, dayPart, status }` for the answers of the last 90 local days, today included, newest first, then by part of the day and entry: which entry, the day, the part of the day and the answer (`given`, `not_given` or `refused`). Never who noted it or its label. Sent under the same rule as `careDays`; null otherwise. |
 
 A part is null while `private.shares_part` says the owner follows nothing it belongs to, and `[]` when they do and have
-no row, so what a person stops following stops being shared at the next read; the moments are also null for a grant
-whose text predates them. The summary never holds the owner's notes, the `dose_text`, a medication's kind, a trigger or
+no row, so what a person stops following stops being shared at the next read; the moments, the daily sheets, the
+medication list and its answers are also null
+for a grant whose text predates them. The summary never holds the owner's notes, the cabinet's `dose_text` (`medications.dose_text`; the care record's list shares its own), a medication's kind, a trigger or
 any other tag, alcohol or tobacco, an agent note, a signal, the area, the time zone, a clock time, the email, who wrote
-a moment, or an id of any row or user but a moment's own.
+a moment, saved a sheet or a list entry or noted an answer, or an id of any row or user but a moment's own and a list
+entry's own.
 
 `prune_expired_caches()` is redefined with the earlier deletes unchanged, plus `care_contacts` rows whose `ended_at`
 (or, for an invitation nobody used, `code_expires_at`) is over 90 days old and `care_access_log` rows whose
@@ -455,10 +469,11 @@ An invitation past its expiry keeps the status `invited` and its hash until that
 and no longer counts toward the 5.
 
 **The pins.** Both tables are in `account.test.sql`'s `pinned_user_tables` and in `export-data`'s `EXPORTED_TABLES`
-([account deletion and export](#account-deletion-and-export)). `api_audit.test.sql` pins the nine functions among the
+([account deletion and export](#account-deletion-and-export)). `api_audit.test.sql` pins the fifteen functions among the
 client functions and `care_access_log SELECT` among the table grants; `care_contacts` is absent from that list because
 its `select` is a column grant, which `contacts.test.sql` pins by the three columns it leaves out and
-`care_log.test.sql` by `role`, which it includes. `contacts.test.sql` and `care_log.test.sql` pin the summary's keys.
+`care_log.test.sql` by `role`, which it includes. `contacts.test.sql`, `care_log.test.sql`, `care_daily.test.sql`,
+`care_medications.test.sql` and `carer_checks.test.sql` each pin the summary's fourteen keys.
 
 ## The care log
 
@@ -472,7 +487,7 @@ changes: a contact writes only through `log_moment` and reads only through `shar
 | --- | --- |
 | `public.care_moments` | One row per moment, in the owner's record. `id uuid` pk, made by the writer's phone; `user_id`, the owner (cascade from `auth.users`); `author_contact_id`, the grant that wrote it (references `care_contacts`, `on delete set null`); `author_label`, the owner's label for that contact, copied at writing (1 to 40 characters); `local_date`, the owner's calendar day; `day_part` (a key of `care_keys('day_parts')`); `kinds`, one to three keys of `care_keys('kinds')`, none twice; `distress` 1 to 3, as observed in the person; `before` and `helped`, zero or more keys of their catalogs, none twice (default `{}`); `length` (null or a key of `care_keys('lengths')`); `note` (null, or 1 to 280 characters with no leading or trailing space); `created_at`. Indexes `(user_id, local_date desc)` and `(author_contact_id)`. |
 | `care_moments` access | RLS on with one policy, `care_moments_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on twelve columns, every one but `author_contact_id`, so not even the owner reads which grant wrote a moment (`42501`). No client write: `log_moment` inserts, `remove_moment` and the cascade delete. |
-| `public.care_keys(p_catalog text) returns text[]` | `immutable`, `search_path = ''`. The care log's five catalogs (`kinds`, `before`, `helped`, `day_parts`, `lengths`), the server's copy of the pack's, which `scripts/__tests__/schema-parity.test.ts` holds equal key for key and in order. A catalog change is a migration that replaces it. |
+| `public.care_keys(p_catalog text) returns text[]` | `immutable`, `search_path = ''`. The care record's eight catalogs, a moment's five (`kinds`, `before`, `helped`, `day_parts`, `lengths`), the daily sheet's two (`sleep`, `intake`, added when the daily sheet's migration re-created it) and the answers for a dose (`dose_status`, added when the medication list's did), the server's copy of the pack's, which `scripts/__tests__/schema-parity.test.ts` holds equal key for key and in order. A catalog change is a migration that replaces it. |
 | `public.care_subset(p_values text[], p_catalog text) returns boolean` | `immutable`. True when every value is in the catalog and none is repeated. Both live in `public`, executable by the service role only and by no client: the table's checks call them, and a check runs as the role that writes, which is `log_moment`'s owner or the service role, and the service role cannot reach `private`. |
 | `private.care_writing(p_role text, p_owner_version text, p_member_version text, p_following text[]) returns text` | `immutable`, no client execute. `no` unless the role is `writer`, the owner's version is `private.part_since('moments')` or later and the owner follows `care_record`; then `consent` while the contact's version is older than that, else `yes`. `log_moment` writes only on `yes`, and `shared_record` reports the same word as `writing`. |
 
@@ -497,6 +512,96 @@ pack, the `moments` row of `private.shares_part` to the condition that declares 
 before its look and its count, its limit, its window and its note length, and `shared_record`'s window, to the pack's
 `windowDays` and `noteMax` and `DAILY_LIMITS.care_moment`.
 
+## The daily sheet
+
+`20261227120000_care_entry_quota.sql` adds the `care_entry` quota kind alone, and `20261227120100_care_daily.sql` the
+rest: the three consent texts of `2026-12-27` ([consent versions](#consent-versions)), a part of the summary of its
+own, `daily`, the sheet's two catalogs, its table and its two functions, and two keys in `shared_record`
+([`architecture.md`](architecture.md#the-care-log)). A contact who may write fills one sheet a day in the owner's care
+record, and every contact whose grant covers the daily part reads the sheets. No existing table's policy changes: a
+contact fills a sheet only through `save_care_day` and reads one only through `shared_record`.
+
+| Object | Contract |
+| --- | --- |
+| `public.care_days` | One row per owner and day, with primary key `(user_id, local_date)`. `user_id`, the owner (cascade from `auth.users`); `local_date`, the owner's calendar day; `author_contact_id`, the grant that saved it last (references `care_contacts`, `on delete set null`); `author_label`, the owner's label for that contact, copied at each save (1 to 40 characters); `sleep` (null or a key of `care_keys('sleep')`: `well`, `woke_often`, `hardly_slept`); `ate` and `drank` (null or a key of `care_keys('intake')`: `well`, `little`, `almost_nothing`); `pain`, `fell` and `hit_head` (null, true or false); `updated_at`. Two checks keep a row whole: `care_days_head_needs_fall` (`hit_head` is null unless `fell` is true) and `care_days_has_answer` (at least one of `sleep`, `ate`, `drank`, `pain` and `fell` is answered). No free text. Index `(author_contact_id)`; the primary key, which `user_id` leads, serves the owner's reads. |
+| `care_days` access | RLS on with one policy, `care_days_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on ten columns, every one but `author_contact_id`, so not even the owner reads which grant saved a sheet (`42501`). No client write: `save_care_day` inserts, updates and deletes, and `remove_care_day` and the cascade delete. |
+| The part `daily` | `private.part_since('daily')` is `2026-12-27`, `private.shares_part` gives the part to `care_record`, and `private.shared_ids` lists it with the other parts, so `care_record` stays among the ids the summary's `following` names ([trusted contacts](#trusted-contacts)). It covers the summary's `dailyWriting` and `careDays` and the filling of a sheet, and, since the medication list's migration, `careMedications` and `careDoses` and the keeping of the list and its answers ([the care record's medications](#the-care-records-medications)). A grant whose `owner_consent_version` is older keeps its moments and its writing of moments and gets none of those keys until the owner confirms the newer text for that contact (`set_contact_role`). |
+| `private.daily_writing(p_role text, p_owner_version text, p_member_version text, p_following text[]) returns text` | `immutable`, `search_path = ''`, no client execute. `private.care_writing`'s rule against the text that brought the daily part: `no` unless the role is `writer`, the owner's version is `private.part_since('daily')` or later and the owner follows `care_record`; then `consent` while the contact's version is older than that, else `yes`. A null role, version or list reads as `no`. `save_care_day`, a writer's `remove_care_day`, a writer's `save_care_medication`, `log_care_dose` and a writer's `remove_care_dose` act only on `yes`, and `shared_record` reports the same word as `dailyWriting`. |
+
+The two functions are `security definer` with `search_path = ''`, raise `42501` with no signed-in user, are revoked
+from `public` and `anon` and granted to `authenticated`.
+
+| Function | Contract |
+| --- | --- |
+| `save_care_day(p_id uuid, p_day jsonb) returns text` | The one way a contact fills or corrects a sheet. `p_day`'s keys are checked with `private.check_keys` (`local_date`, `sleep`, `ate`, `drank`, `pain`, `fell`, `hit_head`); an unknown key is `22023`. It locks the caller's `profiles` row, so saves sent together run one at a time, and answers `refused` for a caller who has not finished onboarding. It reads the grant `for share`, so it waits on a revocation or a role change and then reads the row as it is: `refused` unless `p_id` is an `active` grant whose contact is the caller and `private.daily_writing` says `yes`. A sheet it does not accept raises `22023`: no day, a day after the owner's today (in their profile's zone), an answer outside its catalog, or a `pain`, `fell` or `hit_head` that is not true, false or null. A day seven days before the owner's today or earlier answers `closed`: a writer fills or corrects today and the six days before it (the pack's `sheet.editDays`). Then it takes `pg_advisory_xact_lock` on the owner and the day, so the read and the write below are one step for every writer, reads the stored sheet and merges: a key that is present sets that answer, a JSON null clears it, and an absent key leaves it, so a form opened before someone else saved cannot erase their answers. `hit_head` goes with the fall: it is cleared whenever the merged `fell` is not true, and a true `hit_head` sent without a fall is `22023`. Then one `care_entry` unit through `consume_quota`, 200 a UTC day per caller (`DAILY_LIMITS.care_entry`), `limit` past it. A merge that leaves no answer deletes the row; any other upserts it with this grant and the owner's label for it and stamps `updated_at`. Both answer `saved`. |
+| `remove_care_day(p_local_date date, p_id uuid default null) returns boolean` | True when a sheet was removed. Without `p_id` it is the owner's call: it deletes the caller's own sheet of that day, of any age, while they follow `care_record` (`private.shares_part(following, 'daily')`). With `p_id` it is a writer's: it reads the grant `for share` and deletes the owner's sheet of that day only when `p_id` is an `active` grant whose contact is the caller, `private.daily_writing` says `yes` and the day is the owner's today or one of the six before it. Anyone else, a viewer, a contact whose grant ended, a closed day and a day with no sheet get false. On either path it first takes the advisory lock `save_care_day` takes for that owner and day, so a save in flight finishes first and a sheet removed is not written back. |
+
+**What stays.** `author_contact_id` is set null when the grant it names is deleted: by the 90-day prune of an ended
+grant, or by the cascade when the contact deletes their account. The sheet stays in the owner's record with its
+`author_label`. No prune removes a sheet: it is kept until the owner or a writer removes it, and the owner's deletion
+takes every one (cascade on `user_id`). A sheet from a time the owner followed the care record is kept while they do
+not, unshared and closed to both functions, and is back when they follow it again.
+
+**The pins.** `care_days` is the 20th table in `account.test.sql`'s `pinned_user_tables` and in `export-data`'s
+`EXPORTED_TABLES`, exported as `careDays` without `author_contact_id`
+([account deletion and export](#account-deletion-and-export)). `api_audit.test.sql` pins `save_care_day` among the
+client functions and the `jsonb` RPCs (the eighth) and `remove_care_day` among the client functions; `care_days` is
+absent from its table grants because its `select` is a column grant, which `care_daily.test.sql` pins.
+`schema-parity.test.ts` pins `care_keys` to the pack's catalogs (eight since the medication list), the `daily` row of `private.shares_part` to the
+condition that declares `carelog`, `private.part_since` to `SHARE_PARTS` in `src/account/consent.ts`, and
+`save_care_day`'s lock before its look and its count, its limit (`DAILY_LIMITS.care_entry`), its and
+`remove_care_day`'s editing days (the pack's `sheet.editDays`) and `shared_record`'s window for the sheets
+(`windowDays`).
+
+## The care record's medications
+
+`20261228120000_care_medications.sql` adds the care record's own medication list and what was noted for it: two
+tables, four functions, one more catalog in `care_keys` (`dose_status`) and two keys in `shared_record`
+([`architecture.md`](architecture.md#the-care-log)). It needs no consent text and no quota kind of its own: the list
+and its answers belong to the part `daily` ([the daily sheet](#the-daily-sheet)), whose `2026-12-27` texts already
+name them, and each save spends a `care_entry` unit. The owner and the contacts who may write keep one list in the
+owner's record, a writer notes one answer per medicine, day and part of the day, and every contact whose grant covers
+the daily part reads both. The list is a record of what people wrote: nothing reads a schedule from it, and migraine's
+`medications` and `doses` are other tables with other rules. No existing table's policy changes: a contact changes the
+list only through `save_care_medication`, notes an answer only through `log_care_dose` and reads both only through
+`shared_record`.
+
+| Object | Contract |
+| --- | --- |
+| `public.care_medications` | One row per medicine, in the owner's record. `id uuid` pk, made by the phone, so a save sent twice is one entry; `user_id`, the owner (cascade from `auth.users`); `author_contact_id`, the grant that saved it last (references `care_contacts`, `on delete set null`), and `author_label`, the owner's label for that contact, copied at each save (1 to 40 characters), both null when the owner saved it; `name` (1 to 60 characters, one line: trimmed, with no tab, line break or other control character); `dose_text` (null, or 1 to 60 characters under the same rule), the dose as the prescription says, a record and never an instruction; `since_month` (null or `YYYY-MM` from `1900-01` on, a month and never a day); `retired_on`, the owner's calendar day the entry was retired, null while it is on the list; `created_at`, `updated_at`. Indexes `(user_id)` and `(author_contact_id)`. |
+| `care_medications` access | RLS on with one policy, `care_medications_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on nine columns, every one but `author_contact_id`, so not even the owner reads which grant saved an entry (`42501`). No client write: `save_care_medication` inserts and updates, and `remove_care_medication` and the cascade delete. |
+| `public.care_doses` | One answer per medicine, day and part of the day, with primary key `(medication_id, local_date, day_part)`. `medication_id` (references `care_medications`, `on delete cascade`: an entry's answers go with it); `local_date`, the owner's calendar day; `day_part` (a key of `care_keys('day_parts')`); `user_id`, the owner (cascade from `auth.users`); `status` (a key of `care_keys('dose_status')`: `given`, `not_given`, `refused`); `author_contact_id`, the grant that saved it last (references `care_contacts`, `on delete set null`); `author_label`, the owner's label for that contact, copied at each save (1 to 40 characters, never null: only a contact notes an answer); `updated_at`. No free text. Indexes `(user_id, local_date desc)` and `(author_contact_id)`. A medicine given twice in one part of a day has one answer. |
+| `care_doses` access | RLS on with one policy, `care_doses_select_own` (`user_id = (select auth.uid())`): the owner selects their own rows and a contact selects none. Every privilege is revoked from `anon` and `authenticated`, then `select` is granted to `authenticated` on seven columns, every one but `author_contact_id` (`42501`). No client write: `log_care_dose` inserts and updates, and `remove_care_dose` and the cascades delete. |
+
+The four functions are `security definer` with `search_path = ''`, raise `42501` with no signed-in user, are revoked
+from `public` and `anon` and granted to `authenticated`.
+
+| Function | Contract |
+| --- | --- |
+| `save_care_medication(p_medication jsonb, p_id uuid default null) returns text` | The one way the list changes: it adds one entry, or replaces its name, dose text and month, by the id the phone made. `p_medication`'s keys are checked with `private.check_keys` (`id`, `name`, `dose_text`, `since_month`, `retired`); an unknown key is `22023`. It locks the caller's `profiles` row, so saves sent together run one at a time, and answers `refused` for a caller who has not finished onboarding. Without `p_id` it is the owner's call, on their own list, while they follow `care_record` (`private.shares_part(following, 'daily')`). With `p_id` it is a writer's: it reads the grant `for share`, so it waits on a revocation or a role change and then reads the row as it is, and answers `refused` unless `p_id` is an `active` grant whose contact is the caller and `private.daily_writing` says `yes`. An entry it does not accept raises `22023`: no id or name, a name or a dose text that is empty, over 60 characters, not trimmed or holding a control character (the pack's `medications.nameMax` and `doseTextMax`; no dose text is a null), a `since_month` that is not `YYYY-MM`, is before `1900-01` or is after the owner's current month (in their profile's zone), or a `retired` that is not true or false. Then it takes `pg_advisory_xact_lock` on the owner (`care_meds:<owner>`), so the look, the count and the write below are one step for everyone who keeps that list. An id that belongs to another record answers `refused`, and that row is never touched. An entry coming onto the list, new or put back from retired, answers `full` when the list already holds 30 entries not retired (the pack's `medications.listMax`); a retired entry does not count, and an entry already on a full list is still edited. A new entry of any kind, retired or not, also answers `full` when the record already keeps 200 entries in all (`medications.keptMax`), so the retired ones a record keeps have an end too; one of the 200 is still edited. Then one `care_entry` unit through `consume_quota`, 200 a UTC day per caller (`DAILY_LIMITS.care_entry`), `limit` past it. The upsert sets the name, the dose text and the month as sent, this grant and the owner's label for it (both null for the owner's own save) and stamps `updated_at`; `retired: true` stamps `retired_on` with the owner's today once and keeps an earlier stamp, and `retired: false` clears it. A save that does not say `retired` leaves the entry on the list or off it, as it was, so a form opened before someone retired the entry does not put it back; a new entry starts on the list. It answers `saved`. |
+| `remove_care_medication(p_medication_id uuid) returns boolean` | The owner only: it deletes the caller's own entry while they follow `care_record`, and the entry's answers go with it (the cascade). True when an entry was deleted. A writer, a viewer, the owner of another record, an owner who no longer follows the care record and an unknown id get false. |
+| `log_care_dose(p_id uuid, p_dose jsonb) returns text` | The one way an answer is noted, a writer's only: the owner has no call for it. `p_dose`'s keys are checked with `private.check_keys` (`medication_id`, `local_date`, `day_part`, `status`); an unknown key is `22023`. It locks the caller's `profiles` row, answers `refused` for a caller who has not finished onboarding, and reads the grant `for share`: `refused` unless `p_id` is an `active` grant whose contact is the caller and `private.daily_writing` says `yes`. An answer it does not accept raises `22023`: no entry, day, part or status, a day after the owner's today, or a part or a status outside its catalog. A day seven days before the owner's today or earlier answers `closed` (the pack's `sheet.editDays`, the daily sheet's). It then reads the entry `for share`, so it waits on a retirement or a deletion in flight and reads the entry as it is: `closed` too when the entry is retired, deleted or not of that record, so a tap on a list that changed under an open form writes nothing. Then one `care_entry` unit, `limit` past it; a `closed` or `refused` answer spends none. The upsert sets the status, this grant and the owner's label for it and stamps `updated_at`: a later save for the same medicine, day and part replaces the answer and the label. It answers `saved`. |
+| `remove_care_dose(p_medication_id uuid, p_local_date date, p_day_part text, p_id uuid default null) returns boolean` | True when an answer was removed. Without `p_id` it is the owner's call: it deletes the caller's own answer for that entry, day and part, of any age, while they follow `care_record`. With `p_id` it is a writer's: it reads the grant `for share` and deletes the owner's answer only when `p_id` is an `active` grant whose contact is the caller, `private.daily_writing` says `yes` and the day is the owner's today or one of the six before it; an answer for a retired entry inside those days is removed too, as a correction of what was noted. Anyone else, a viewer, a contact whose grant ended, a closed day, an entry of another record and a key with no answer get false. |
+
+**What stays.** `author_contact_id` is set null, on an entry and on an answer, when the grant it names is deleted: by
+the 90-day prune of an ended grant, or by the cascade when the contact deletes their account. The entry or the answer
+stays in the owner's record with its `author_label`. No prune removes either: an entry is kept, retired or not, until
+the owner deletes it, an answer until the owner or a writer removes it or its entry is deleted, and the owner's
+deletion takes every one (cascade on `user_id`). A list from a time the owner followed the care record is kept while
+they do not, unshared and closed to the four functions, and is back when they follow it again.
+
+**The pins.** `care_medications` and `care_doses` are the 21st and 22nd tables in `account.test.sql`'s
+`pinned_user_tables` and in `export-data`'s `EXPORTED_TABLES`, exported as `careMedications` and `careDoses` without
+`author_contact_id` ([account deletion and export](#account-deletion-and-export)). `api_audit.test.sql` pins the four
+functions among the client functions, and `save_care_medication` and `log_care_dose` among the `jsonb` RPCs (the ninth
+and tenth); both tables are absent from its table grants because their `select` is a column grant, which
+`care_medications.test.sql` pins. `schema-parity.test.ts` pins `care_keys` to the pack's eight catalogs
+(`medications.doseStatus` the eighth), both functions' lock on the caller before the look and the count, their limit
+(`DAILY_LIMITS.care_entry`), `save_care_medication`'s lengths, list size and record size (`medications.nameMax`, `doseTextMax`,
+`listMax` and `keptMax`, the lengths in the table's checks too) and its lock on the list before it looks for the entry,
+`log_care_dose`'s and `remove_care_dose`'s editing days (`sheet.editDays`), `log_care_dose`'s read of the
+entry `for share`, and `shared_record`'s window for the answers (`windowDays`).
+
 ## Caring for someone
 
 `20261213120000_caregiving.sql` adds the fourth condition, `caregiving`, to `profiles_following_check` (four ids at
@@ -512,7 +617,7 @@ health data, like a habit day: a trusted contact of theirs reads none of it, and
 
 **The pins.** `carer_checks` is the 19th table in `account.test.sql`'s `pinned_user_tables` and in `export-data`'s
 `EXPORTED_TABLES` ([account deletion and export](#account-deletion-and-export)). `api_audit.test.sql` pins
-`save_carer_check` among the client functions and the `jsonb` RPCs (seven now) and `carer_checks SELECT` among the table
+`save_carer_check` among the client functions and the `jsonb` RPCs (the seventh) and `carer_checks SELECT` among the table
 grants. `schema-parity.test.ts` holds the RPC's key list equal to the pack's `questions` and the table's answer bound
 to its `answers`. `carer_checks.test.sql` covers the rest (below).
 
@@ -520,9 +625,9 @@ to its `answers`. `carer_checks.test.sql` covers the rest (below).
 
 `export-data` and `delete-account` need no table of their own ([`api.md`](api.md#export-data)). Deletion is Auth's admin
 delete of the `auth.users` row; every `public` table with a `user_id` has an `on delete cascade` foreign key to it, so the
-rows go in the same statement. Those tables are exactly 19: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
+rows go in the same statement. Those tables are exactly 22: `profiles`, `episodes`, `medications`, `doses`, `checkins`,
 `habit_days`, `agent_notes`, `entitlements`, `usage_counters`, `signals`, `push_tokens`, `consent_events`, `care_contacts`,
-`care_access_log`, `care_moments` and `carer_checks`, which `export-data` exports, and `push_claims`, `push_claim_starts` and `push_tickets`, which it
+`care_access_log`, `care_moments`, `carer_checks`, `care_days`, `care_medications` and `care_doses`, which `export-data` exports, and `push_claims`, `push_claim_starts` and `push_tickets`, which it
 leaves out (transient security and delivery data). `doses.medication_id` references `medications` with NO ACTION, not cascade: its check runs at the end of the
 statement, after the cascade has removed the doses too, so the deletion succeeds; RESTRICT would refuse it.
 `consent_events` cascade too: consent records are kept as long as the account, and the policy says so.
@@ -530,11 +635,14 @@ statement, after the cascade has removed the doses too, so the deletion succeeds
 of theirs with its log, and a contact's deletion takes the grants they held out of each owner's list and log.
 `care_moments` cascades from its owner, so the owner's deletion takes every moment, while its link to the grant that
 wrote it is `on delete set null`: a contact's deletion, or the prune of an ended grant, leaves what they wrote in the
-owner's record under its label ([the care log](#the-care-log)). A contact's export holds nothing they wrote in another
+owner's record under its label ([the care log](#the-care-log)). `care_days` is the same, with its link to the grant
+that saved a sheet last ([the daily sheet](#the-daily-sheet)), and so are `care_medications` and `care_doses`, with
+theirs to the grant that saved an entry or noted an answer last; `care_doses` also cascades from its entry
+([the care record's medications](#the-care-records-medications)). A contact's export holds nothing they wrote in another
 person's record.
 
 `supabase/tests/account.test.sql` pins all of it. A query over `pg_constraint` finds no `public` table with a `user_id`
-lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 19 names of its `pinned_user_tables`
+lacking the cascade; `set_eq` pins the set of `public` tables with a `user_id` to the 22 names of its `pinned_user_tables`
 list; every `public` foreign key to `auth.users` (an `owner_id`, or a second key such as `care_contacts.member_id`) must cascade and sit on a pinned table; and
 deleting a user with a row in every table leaves none of theirs and every row of another user. `export-data`'s unit test
 reads `pinned_user_tables` from that file and requires `EXPORTED_TABLES` plus `EXCLUDED_TABLES` to equal it, so the two
@@ -567,10 +675,10 @@ privacy policy discloses it as the sign-in security logs.
 
 ## Tests
 
-pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (32), `habits.test.sql` (21), `entitlements.test.sql` (29), `quota.test.sql` (26), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (58), `account.test.sql` (17), `api_audit.test.sql` (41), `database_audit.test.sql` (20), `contacts.test.sql` (84), `care_log.test.sql` (111) and `carer_checks.test.sql` (27): 847 in 19 files. `profiles.test.sql` covers
+pgTAP files in `supabase/tests/`, run by `pnpm db:test`. `profiles.test.sql` (37 assertions), `consent.test.sql` (63), `tracking.test.sql` (106), `onboarding_profile.test.sql` (32), `habits.test.sql` (21), `entitlements.test.sql` (29), `quota.test.sql` (26), `companion_data.test.sql` (55), `record_inputs.test.sql` (22), `weather_cache.test.sql` (25), `signals.test.sql` (20), `push_tokens.test.sql` (53), `monitor.test.sql` (59), `account.test.sql` (17), `api_audit.test.sql` (41), `database_audit.test.sql` (20), `contacts.test.sql` (84), `care_log.test.sql` (111), `care_daily.test.sql` (83), `care_medications.test.sql` (153) and `carer_checks.test.sql` (27): 1,084 in 21 files. `profiles.test.sql` covers
 the signup row and its defaults, own-row visibility, the update grants and each refused column,
 both RPCs including the repeat and withdrawal cases, the value checks, function privileges for
-`anon` and `authenticated`, and the refused insert and delete. `consent.test.sql` covers both consent tables (RLS, the seeded versions, the sharing ones of both dates included, the
+`anon` and `authenticated`, and the refused insert and delete. `consent.test.sql` covers both consent tables (RLS, the seeded versions, both terms versions and the sharing ones of the three dates included, the
 version and kind checks, the history index), the dropped old signatures, the RPCs' `security definer` and empty
 `search_path`, every refused `accept_terms` (a missing box, an unpublished version, no locale) leaving no version and no
 event, one event per call, the stamps kept within a version and set again for a new one, a downgrade refused for terms and for an AI grant with
@@ -599,7 +707,7 @@ granted to the service role, each claim rule (nobody's token, the holder's own, 
 nonce, the 6th attempt, an expired claim, a bad platform, a finish that removes every other claim and row), `prune_expired_caches()`
 removing an expired claim and old starts, and the cascade from `auth.users`. `monitor.test.sql` covers the zone trigger as
 the signed-in owner writes it (`EST`, `UTC+3`, `Mars/Base` and a `posix/` name are `22023`; `America/Santiago`, `UTC` and null
-are saved), `monitor_targets` leaving out a user with no zone, one not onboarded and one with no terms version or one behind a newly published terms text (and keeping one that accepted it) while keeping one outside an empty window, its grants kept by `create or replace`,
+are saved), `monitor_targets` leaving out a user with no zone, one not onboarded and one with no terms version, one still on the terms from before the daily sheet or one behind a newly published terms text (and keeping one that accepted it) while keeping one outside an empty window, its grants kept by `create or replace`,
 `save_signals` keeping `pushed_at` on an upsert, deleting an unpushed row missing from the new set, keeping a pushed one and
 answering the push log (the push an hour ago, and one 3 days ago only while its key is in the set), `claim_signal_push`
 answering the token and the language once and nothing the second time, nothing for a key already pushed or with no row,
@@ -610,7 +718,7 @@ minutes old but not 5 minutes or 25 hours, forgotten once checked), `push_ticket
 monitor function refused to `anon` and `authenticated`, granted to the service role and a definer with an empty
 `search_path`, `request_monitor()` owned by `postgres`, without the Vault secrets doing nothing and with them posting once with the header and the
 30 s timeout, the job at `5 * * * *`, and the prune (signals 30 days stale go, pushed or not, but the newest pushed quiet
-stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 19 user tables, every foreign key to `auth.users` cascading from a pinned table,
+stretch stays; tickets over 2 days old go). `account.test.sql` covers the cascade pin, the pinned set of 22 user tables, every foreign key to `auth.users` cascading from a pinned table,
 `doses` → `medications` staying NO ACTION, a deletion of a user with doses on a medication, an open episode and a row in
 every table leaving none of theirs and all of another user's, `save_signals` for a deleted user answering and storing
 nothing while another foreign key error (a probe key added in the test's transaction) still raises `23503` (still
@@ -632,7 +740,7 @@ it is accepted, a contact seeing no row, nothing shared and a null summary; the 
 when wrong or used, accepted in lower case with a hyphen and spaces, and each refusal counted; a second grant from the
 same person refused, and a cancelled invitation reading `cancelled` with its code erased, its end stamped and its
 code refused; an active contact still seeing no row of the table, and `shared_with_me` naming only the grant, the
-shared name and since when; the summary's ten keys and no other (attacks of 90 days as their day, their length in
+shared name and since when; the summary's fourteen keys and no other (attacks of 90 days as their day, their length in
 whole minutes and their intensity, medications in use by name with their dose days and the archived one left out,
 check-ins of 14 days with sleep and stress, habit days of this week only without alcohol or tobacco) and no note,
 dose text, agent note, trigger, id, email, area, time zone or instant anywhere in it; the tables and `record_inputs`
@@ -656,7 +764,7 @@ owner's today or older than the window, while the window's first day is accepted
 repeated kind; a distress of 0 or 4; an unknown part, catalog answer or length; a 281-character note, while 280 is
 accepted; an unknown key; a missing distress) raised as `22023`; the owner's day at UTC+14 and UTC−11; a viewer, a
 stranger with the grant's id, the owner and another contact with an existing moment's id writing nothing; what each
-grant reads (a moment's ten keys, newest first by the owner's day, `mine` only for the writer's own, the summary's ten
+grant reads (a moment's ten keys, newest first by the owner's day, `mine` only for the writer's own, the summary's fourteen
 keys, and nothing of the moments on a grant made under the first text, which keeps what that text covered); the table
 giving a contact nothing; `set_contact_role` refusing an unpublished text, a writer under the first text, an unknown
 role, a step back to an earlier text and another account's grant, and recording the owner's consent and raising the
@@ -665,7 +773,62 @@ has not finished setup, writing nothing; an owner who stops following the care r
 the kept moments back when they follow it again; the thirty-first moment of a day answering `limit` while a saved one
 still answers `saved`; `remove_moment` for the owner (any) and the author (their own, once), and for nobody else; a
 contact who left or was removed writing and removing nothing, and unable to set a role; and the moments outliving the
-grant's prune and the contact's deletion, unlinked, and going with the owner's deletion. `carer_checks.test.sql` covers
+grant's prune and the contact's deletion, unlinked, and going with the owner's deletion. `care_daily.test.sql` covers
+[the daily sheet](#the-daily-sheet) with an owner who follows migraine and the care record, a writer whose grant was
+made under the `2026-12-12` texts, a viewer and a second writer under the new ones, and a stranger: RLS on `care_days`,
+no client write and no read of `author_contact_id`, `part_since` for the three generations of parts, `daily_writing`
+never reading a missing role, text or list as `yes`, and the three texts published; a writer on the earlier texts
+filling no sheet while still writing a moment, with a record of fourteen keys whose `careDays` is null and
+`dailyWriting` `no`; the owner's confirmation of the new text sharing the days and leaving the contact asked
+(`consent`, nothing filled before), then the contact's agreement; a save setting only the answers it carries, a
+second writer's save on the same day keeping the first one's answers under the last saver's label, one row a day, and
+a null clearing one answer alone; the blow to the head kept with a fall, cleared when the fall is answered no and
+refused (`22023`) without one; a sheet left with no answer leaving no row; the sixth day back open and the seventh
+`closed`; a day after the owner's today, an answer outside its catalog or from another question's, a yes-or-no answer
+that is text, an unknown key and a save without its day each as `22023`; the owner's day at UTC+14; a viewer, a
+contact with another's grant id, a stranger, the owner and an account that has not finished setup filling nothing;
+what a grant reads (a day's seven keys, newest first, no id, user, grant, label or instant) and the table giving a
+contact nothing, while the owner reads their own days without the grant that saved each; the 201st save of a day
+answering `limit` and writing nothing; `remove_care_day` for a writer inside the editing days (once) and the owner at
+any age, and for nobody else; an owner who stops following the care record ending the filling, the sharing and both
+removals, and the kept sheet back when they follow it again; a lowered and a revoked writer filling and removing
+nothing from the next call; and a sheet outliving its saver's account, unlinked, and going with the owner's deletion.
+`care_medications.test.sql` covers [the care record's medications](#the-care-records-medications) with an owner who
+follows migraine and the care record, a writer whose grant was made under the `2026-12-12` texts, a viewer and a second
+writer under the `2026-12-27` ones, and a stranger who keeps a care record of their own: RLS on both tables, no client
+write and no read of `author_contact_id` on either, and the three answers of `care_keys('dose_status')`; the owner
+adding an entry with no grant and no label; a writer on the earlier texts adding no entry and noting no dose, with a
+record of fourteen keys whose `careMedications` and `careDoses` are null, then the owner's confirmation of the new text
+sharing the list and leaving the contact asked (`consent`, nothing written before) and the contact's agreement; a
+writer and the owner editing each other's entries, the label the last saver's (none after the owner's save) and the
+same id updating one row; an id that belongs to another record refused to a writer and to another owner and never
+touched, a dose for it `closed`, its removal and its deletion false, an answer that record already had neither changed
+nor removed, and someone who does not follow the care record
+keeping no list; retiring stamped with the owner's today, the stamp kept by a later save, an edit that does not say
+whether the entry is retired leaving it retired, and the stamp cleared when the entry is
+put back; the thirty-first entry `full` for a writer and for the owner, a retired entry still saved beside a full
+list and not put back onto it, and an entry already on it still edited; the two hundred and first entry of a record,
+retired or not, `full`, while one of the two hundred is still edited; each malformed entry (an empty, 61-character or untrimmed
+name, no name, no id, a 61-character, empty or untrimmed dose text, a tab or a line break in either, a thirteenth month, a
+month not written `YYYY-MM`, before 1900 or after the
+owner's, a `retired` that is text, an unknown key) raised as `22023`, while sixty characters each and the owner's own
+month are saved; one answer per medicine, day and part, corrected by another writer under the last saver's label,
+another part and another medicine each an answer of their own, and the sixth day back open; the seventh day back, an
+entry that is gone and one the owner retired meanwhile each `closed` with nothing written and no unit spent; a day
+after the owner's today, an answer or a part outside its catalog, an unknown key and an answer with no medicine, no
+day, no part of the day or no status as `22023`; a viewer, a contact with another's grant id, a stranger, the owner through a grant and an account that
+has not finished setup writing nothing; what a grant reads (an entry's five keys by name, the retired one with its day,
+an answer's four keys newest first back to the first day of the window, no user, grant, label or instant) and the
+tables giving a contact nothing, while the owner reads their own list and answers without the grant that saved each;
+the daily limit as one count across sheets, entries and answers (the 200th save, a sheet, taken, then an entry and an
+answer each `limit`); `remove_care_dose` for a writer inside the editing days (once, an answer of a retired entry
+included) and the owner at any age, and for nobody else, a writer whose own text or whose owner's is from before the
+daily part removing none, and `remove_care_medication` for the owner alone; an owner who
+stops following the care record ending the writing, the sharing and every removal, and the kept list and answers back
+when they follow it again; a lowered and a revoked writer writing and removing nothing from the next call; an entry's
+deletion taking its answers and no other entry's; and what a contact wrote outliving their account, unlinked, an entry
+keeping its link while the ended grant's row is kept, and the owner's deletion taking their list and every answer and
+nobody else's. `carer_checks.test.sql` covers
 [caring for someone](#caring-for-someone): RLS on, no client insert or update and nothing for `anon`; what a client may
 follow now (caring for someone alone, all four, and no more ids than there are); a week saved and saved again as one
 row, and a week that passed still answerable; a day that is not a Monday, a week that has not started, an answer of 3 or

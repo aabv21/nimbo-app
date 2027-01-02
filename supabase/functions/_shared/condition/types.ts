@@ -181,6 +181,32 @@ export interface CareLogSettings {
     readonly maxPerGroup: number;
   };
   readonly recordSigns: readonly RecordSign[];
+  /** The daily sheet a contact fills: sleep, eating and drinking; pain and falls are yes or no. */
+  readonly sheet: {
+    readonly sleep: readonly CatalogItem[];
+    /** Eating and drinking share these answers. */
+    readonly intake: readonly CatalogItem[];
+    /** Days a writer can still fill or correct, today included, on the owner's calendar. */
+    readonly editDays: number;
+  };
+  /** The care record's own medication list: a record of what people wrote, never a schedule. */
+  readonly medications: {
+    /** The answers for one medicine, day and part of the day. */
+    readonly doseStatus: readonly CatalogItem[];
+    readonly nameMax: number;
+    readonly doseTextMax: number;
+    /** Entries not retired the list holds. */
+    readonly listMax: number;
+    /** Entries of any kind a record keeps, the retired ones included. */
+    readonly keptMax: number;
+  };
+  /** The one-page summary: a report of what was written, so no pattern minimum applies. */
+  readonly summary: {
+    /** Periods a reader can choose, in days ending today; the first is the default. */
+    readonly periods: readonly number[];
+    /** Lines of "just before" and of "noted as helping". */
+    readonly topPerGroup: number;
+  };
 }
 
 /** The weekly check of someone who accompanies another person, and their short path to people who help. No score. */

@@ -63,7 +63,7 @@ const PROFILE: Profile = {
   knownTriggers: [],
   priority: null,
   trackPeriod: false,
-  termsVersion: '2026-12-01',
+  termsVersion: '2026-12-27',
   aiConsentVersion: null,
   following: ['migraine'],
   followingChosenAt: '2026-11-21T10:00:00Z',

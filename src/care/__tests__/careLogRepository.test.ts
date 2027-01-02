@@ -79,3 +79,9 @@ test('when the log was last looked at is kept per account, and goes with the cac
   removeCachedCareLog(USER);
   expect(readCareLogSeen(USER)).toBeNull();
 });
+
+test('the sign-out cleanup takes the sheets, the medication list and its answers with the log', () => {
+  for (const key of ['careday', 'caremeds', 'caredoses']) kvSet(`${key}.${USER}`, '[]');
+  removeCachedCareLog(USER);
+  expect(['careday', 'caremeds', 'caredoses'].map((key) => kvGet(`${key}.${USER}`))).toEqual([null, null, null]);
+});

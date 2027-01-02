@@ -75,7 +75,7 @@ test(
     users.push(userId);
     const client = anonClient();
     expect(await signInWithEmail(email, PASSWORD, client)).toEqual({ ok: true });
-    expect((await client.rpc('accept_terms', { p_adult: true, p_boundary: true, p_health: true, p_version: '2026-12-01', p_locale: 'en' })).error).toBeNull();
+    expect((await client.rpc('accept_terms', { p_adult: true, p_boundary: true, p_health: true, p_version: '2026-12-27', p_locale: 'en' })).error).toBeNull();
     expect((await client.rpc('set_ai_consent', { p_enabled: true, p_version: '2026-12-01', p_locale: 'en' })).error).toBeNull();
     expect((await serviceClient().from('profiles').update({ timezone: TIME_ZONE }).eq('user_id', userId)).error).toBeNull();
     const medicationId = randomUUID();

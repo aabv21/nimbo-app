@@ -11,17 +11,27 @@ const RECORD = {
   habitDays: [{ localDate: '2026-12-08', activityMinutes: 30, vigorous: false, social: true, mental: false }],
   role: 'writer',
   writing: 'yes',
+  dailyWriting: 'yes',
+  careDays: [{ localDate: '2026-12-10', sleep: 'well', ate: null, drank: 'little', pain: false, fell: true, hitHead: false }],
+  careMedications: [
+    { id: '20000000-0000-4000-8000-000000000001', name: 'Losartán', doseText: '50 mg', sinceMonth: '2024-03', retiredOn: null },
+    { id: '20000000-0000-4000-8000-000000000002', name: 'Omeprazol', doseText: null, sinceMonth: null, retiredOn: '2026-12-05' },
+  ],
+  careDoses: [{ medicationId: '20000000-0000-4000-8000-000000000001', localDate: '2026-12-10', dayPart: 'morning', status: 'given' }],
   moments: [{ id: '10000000-0000-4000-8000-000000000001', localDate: '2026-12-09', dayPart: 'evening', kinds: ['restlessness', 'repeated_questions'], distress: 2, before: ['tired'], helped: ['calm_voice'], length: '10_30', note: 'After the visit.', mine: true }],
 };
 const MOMENT = RECORD.moments[0];
+const DAY = RECORD.careDays[0];
+const ENTRY = RECORD.careMedications[0];
+const DOSE = RECORD.careDoses[0];
 
 test('a whole record parses to itself', () => {
   expect(parseSharedRecord(RECORD)).toEqual(RECORD);
 });
 
 test('a part the owner does not follow stays null, apart from an empty one', () => {
-  const parsed = parseSharedRecord({ ...RECORD, episodes: null, medications: null, checkins: null, habitDays: [], moments: null });
-  expect(parsed).toMatchObject({ episodes: null, medications: null, checkins: null, habitDays: [], moments: null });
+  const parsed = parseSharedRecord({ ...RECORD, episodes: null, medications: null, checkins: null, habitDays: [], moments: null, careDays: null, careMedications: null, careDoses: null, dailyWriting: 'no' });
+  expect(parsed).toMatchObject({ episodes: null, medications: null, checkins: null, habitDays: [], moments: null, careDays: null, careMedications: null, careDoses: null, dailyWriting: 'no' });
 });
 
 test('an open attack, an attack with no intensity and an unanswered check-in are kept', () => {
@@ -80,6 +90,26 @@ test.each([
   ['a distress of 0', { ...RECORD, moments: [{ ...MOMENT, distress: 0 }] }],
   ['a note longer than the log takes', { ...RECORD, moments: [{ ...MOMENT, note: 'x'.repeat(281) }] }],
   ['a moment that does not say whose it is', { ...RECORD, moments: [{ ...MOMENT, mine: 'yes' }] }],
+  ['no word on whether the daily part can be filled', { ...RECORD, dailyWriting: undefined }],
+  ['a daily writing state this build does not know', { ...RECORD, dailyWriting: 'maybe' }],
+  ['no days at all, neither null nor a list', { ...RECORD, careDays: undefined }],
+  ['a sheet on a day that does not exist', { ...RECORD, careDays: [{ ...DAY, localDate: '2026-02-30' }] }],
+  ['a sheet whose pain is not yes or no', { ...RECORD, careDays: [{ ...DAY, pain: 'yes' }] }],
+  ['a sheet whose sleep is not text', { ...RECORD, careDays: [{ ...DAY, sleep: 3 }] }],
+  ['a blow to the head without a fall', { ...RECORD, careDays: [{ ...DAY, fell: false, hitHead: true }] }],
+  ['a sheet missing an answer\'s key', { ...RECORD, careDays: [{ localDate: '2026-12-10', sleep: 'well' }] }],
+  ['no medication list at all, neither null nor a list', { ...RECORD, careMedications: undefined }],
+  ['an entry without its id', { ...RECORD, careMedications: [{ ...ENTRY, id: '' }] }],
+  ['an entry with no name', { ...RECORD, careMedications: [{ ...ENTRY, name: '' }] }],
+  ['an entry whose dose text is not text', { ...RECORD, careMedications: [{ ...ENTRY, doseText: 50 }] }],
+  ['an entry since a thirteenth month', { ...RECORD, careMedications: [{ ...ENTRY, sinceMonth: '2026-13' }] }],
+  ['an entry retired on a day that does not exist', { ...RECORD, careMedications: [{ ...ENTRY, retiredOn: '2026-02-30' }] }],
+  ['an entry missing a key', { ...RECORD, careMedications: [{ id: ENTRY?.id, name: 'Losartán' }] }],
+  ['no answers at all, neither null nor a list', { ...RECORD, careDoses: undefined }],
+  ['an answer on a day that does not exist', { ...RECORD, careDoses: [{ ...DOSE, localDate: '2026-02-30' }] }],
+  ['an answer for no medicine', { ...RECORD, careDoses: [{ ...DOSE, medicationId: '' }] }],
+  ['an answer that is not text', { ...RECORD, careDoses: [{ ...DOSE, status: true }] }],
+  ['an answer with no part of the day', { ...RECORD, careDoses: [{ ...DOSE, dayPart: undefined }] }],
 ])('%s drops the whole answer rather than showing half a record', (_name, value) => {
   expect(parseSharedRecord(value)).toBeNull();
 });

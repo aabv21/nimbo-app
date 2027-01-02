@@ -3,7 +3,7 @@
 This page covers where Nimbo runs, what each part does, how the app decides which screen to show, the bot check before sign-in,
 the conditions and their modules (and how to add one), how consent is recorded, how it starts offline, how health data is kept and synced offline, crisis mode,
 the red-flag paths, the companion and its guards, the overuse guard, the insights, the habits and the evidence page, the signals and the hourly monitor,
-Today's companion note, the weather, push notifications, reminders, premium, trusted contacts, the care log, caring for someone, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
+Today's companion note, the weather, push notifications, reminders, premium, trusted contacts, the care log with its daily sheet and its medication list, caring for someone, privacy and data rights, the security model, the reasons behind the design choices, and how to regenerate the diagrams. Parts that wait on
 the owner's setup are drawn dashed.
 
 ![System context: the Expo app keeps nimbo.db, the outbox and the chat on the phone, talks to the Supabase project's Auth, its REST API and its Edge Functions (companion, push-claim, push-unregister, export-data, delete-account) with the user's token, to Apple and Google for native sign-in, to Cloudflare Turnstile for the bot check before a sign-in call that Auth guards with a captcha (dashed, like Auth verifying that token with Cloudflare: both wait on the owner's setup), and opens the privacy policy on GitHub Pages in the browser; the functions read the caller's rows with the caller's JWT, and companion calls Anthropic for the tool loop and the fallback screen and TypeSafe's Jev for the screens; Auth sends its email codes through Brevo's SMTP on the hosted project; Postgres runs pg_cron, pg_net and the Vault, and its hourly job calls the monitor function with a Vault secret; monitor reads the pressure forecast for a coarse cell from Open-Meteo and sends neutral pushes through Expo push, which delivers them to the app over FCM and APNs; the app's FollowedProvider (what the person follows) and monitor's per-user lookup read the condition registry, the shared code whose packFor fails on an unknown id; and a daily GitHub Actions workflow calls keep_alive() with the anon key so a free project is not paused](diagrams/system-context.svg)
@@ -19,7 +19,7 @@ Each interactive page adds search, focus and both color themes; open it in a bro
 Nimbo is a health diary for four conditions, and a person follows one or more: migraine (log attacks, spot
 patterns and get calm guidance from the companion), brain health (log the day's habits and see the week
 against the weekly amount of activity the WHO recommends), the care record (for someone living with memory loss:
-the trusted contacts they allow write down difficult moments, and everyone with access sees what repeats) and caring for
+the trusted contacts they allow write down difficult moments, fill a sheet for each day and note whether each medicine on the record's list was given, and everyone with access sees what repeats) and caring for
 someone (for the one who accompanies: a private weekly check on their own week, the record they help with, and people
 who can help). It runs in English, Spanish or Portuguese. It is
 not a medical device and never diagnoses or prescribes.
@@ -56,19 +56,19 @@ not a medical device and never diagnoses or prescribes.
 
 | Component | Runs | What it does |
 |---|---|---|
-| Expo app | Phone | Routes in `src/app/`, gated by account state; the three themes; the tab shell, crisis mode, the cabinet, the check-in, History, the Companion tab, brain health's habits entry, week and evidence page, the care log, and the caregiver's check and support page ([`app.md`](app.md)). |
+| Expo app | Phone | Routes in `src/app/`, gated by account state; the three themes; the tab shell, crisis mode, the cabinet, the check-in, History, the Companion tab, brain health's habits entry, week and evidence page, the care record's page with its daily sheets, what was noted for each medicine and its difficult moments, its medication list, its summary with the PDF made on the phone, and the caregiver's check and support page ([`app.md`](app.md)). |
 | Local store and outbox | Phone | `nimbo.db`: mirrors of the five tracking tables and the caregiver's weekly checks, which every screen reads, the queue of RPC calls that carries each change to the server, and the companion chat, kept only on this phone ([Health data offline](#health-data-offline)). |
 | Local reminders | Phone | Preventive medication reminders scheduled on the phone, with no server ([Reminders and lock-screen privacy](#reminders-and-lock-screen-privacy)). |
 | Auth | Supabase | Email and password with a 6-digit email code to confirm and to reset, and Sign in with Apple and Google through native ID tokens. |
-| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses`, `checkins` and `habit_days` (with the debrief columns), `entitlements`, `agent_notes`, `usage_counters`, the trusted contacts' `care_contacts` and `care_access_log`, the care log's `care_moments`, and the caregiver's `carer_checks` ([`database.md`](database.md)). |
+| Postgres 17 | Supabase | The `profiles` table with RLS and column grants, the signup trigger, the consent RPCs with `consent_texts` and `consent_events`, the tracking tables `episodes`, `medications`, `doses`, `checkins` and `habit_days` (with the debrief columns), `entitlements`, `agent_notes`, `usage_counters`, the trusted contacts' `care_contacts` and `care_access_log`, the care log's `care_moments`, `care_days`, `care_medications` and `care_doses`, and the caregiver's `carer_checks` ([`database.md`](database.md)). |
 | `accept_terms`, `set_ai_consent`, `complete_onboarding` | Postgres | The only writers of the consent columns, the consent versions and the onboarding stamp, and, with the contact functions below, of the consent history; they stamp the server clock. |
-| `invite_contact`, `accept_invite`, `end_contact`, `shared_with_me`, `shared_record`, `set_contact_role`, `accept_writing`, `log_moment`, `remove_moment` | Postgres | Trusted contacts: the only writers of a grant, its role and its access log, the one way a contact reads another person's record, as a bounded summary, and the one way a contact writes in it, a difficult moment at a time ([Trusted contacts](#trusted-contacts), [The care log](#the-care-log)). |
+| `invite_contact`, `accept_invite`, `end_contact`, `shared_with_me`, `shared_record`, `set_contact_role`, `accept_writing`, `log_moment`, `remove_moment`, `save_care_day`, `remove_care_day`, `save_care_medication`, `remove_care_medication`, `log_care_dose`, `remove_care_dose` | Postgres | Trusted contacts: the only writers of a grant, its role and its access log, the one way a contact reads another person's record, as a bounded summary, and the four ways a contact writes in it, a difficult moment at a time, the answers of a day's sheet, an entry of the medication list and whether a medicine was given; the owner keeps their own list through the same `save_care_medication` ([Trusted contacts](#trusted-contacts), [The care log](#the-care-log)). |
 | Tracking RPCs | Postgres | The ten `security definer` writers of the tracking tables (`set_dose_helped` and `save_habit_day` included), and `save_carer_check` for the caregiver's weekly check, called only through the outbox; a create ignores an id it already has ([`database.md`](database.md#tracking-rpcs)). |
 | `save_agent_note`, `delete_agent_note` | Postgres | The only writers of the agent's notes, at most 20 per user ([`database.md`](database.md#companion-data)). |
-| `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units, `export-data`'s `export` unit and, from the database, each wrong invitation code (`accept_invite`) and each moment a contact writes (`log_moment`); no client may call it ([`database.md`](database.md#ai-quotas)). |
+| `consume_quota` | Postgres | Spends one unit per user, local day and kind: the companion's AI units, `export-data`'s `export` unit and, from the database, each wrong invitation code (`accept_invite`), each moment a contact writes (`log_moment`) and each save of a daily sheet, a list entry or an answer about a medicine (`save_care_day`, `save_care_medication`, `log_care_dose`); no client may call it ([`database.md`](database.md#ai-quotas)). |
 | `has_premium` | Postgres | Whether the caller has premium, from their own `entitlements` row ([Premium](#premium)). |
 | `keep_alive` | Postgres | A no-op the anon key may call. |
-| Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, brain health's habit settings and red flags, the care record's catalogs, pattern minimums, record signs and red flag, and caring for someone's check questions, support links and red flag, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
+| Condition packs and registry | Shared code | Each condition's pack (migraine's catalogs, medication classes, overuse limits and red flags, brain health's habit settings and red flags, the care record's catalogs, pattern minimums, daily sheet answers, medication list limits and dose answers, record signs and red flag, and caring for someone's check questions, support links and red flag, grouped by module), the registry that resolves one (`packFor`), the emergency numbers, dose days and the crisis plan, in `supabase/functions/_shared/condition/`, imported by the app and the functions ([Conditions and modules](#conditions-and-modules)). |
 | `FollowedProvider` and the module manifest | Phone | What the signed-in person follows, as one pack for every screen and as each followed pack on its own, and the table of the tabs, routes, Today sections and setup steps each module brings (`src/condition/`). `SharedProvider` does the same for the owner of a shared record, around that one screen's sections. |
 | `companion` | Edge Function | One chat message: the input screen, the quota, a bounded Claude tool loop over the caller's own rows and the reply screen ([The companion](#the-companion)). |
 | `push-claim`, `push-unregister` | Edge Functions | Reclaim a push token another account holds, by a code pushed to it; forget a token after a sign-out, with the device secret ([Push notifications](#push-notifications)). |
@@ -84,7 +84,7 @@ not a medical device and never diagnoses or prescribes.
 
 ## Data model
 
-![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates fifteen settings columns of profiles directly, what the person follows and the family answers among them (a trigger stamps the first choice of what to follow), and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications, checkins and habit_days only through the ten tracking RPCs that the outbox calls, set_dose_helped and save_habit_day included, where a dose references its medication and loses its episode when the episode is deleted, and the caregiver's carer_checks only through save_carer_check, which the outbox calls too; it reads its own entitlements row through has_premium and writes agent_notes only through the note RPCs; the nine contact RPCs (invite_contact, accept_invite, end_contact, shared_with_me, shared_record, set_contact_role, accept_writing, log_moment and remove_moment) are the only writers of care_contacts with each contact's role, its care_access_log and care_moments, whose link to the grant that wrote a moment is set null when that grant goes, append each side's consent to consent_events, and invite_contact sets profiles.shared_name, while a contact reads another person's record only through shared_record and writes in it only through log_moment; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims, cached forecasts, and grants ended over 90 days ago with their log); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
+![Data model: the signup trigger inserts a profiles row for each auth.users row, whose zone a trigger checks; the app updates fifteen settings columns of profiles directly, what the person follows and the family answers among them (a trigger stamps the first choice of what to follow), and records consent and the end of onboarding only through the consent RPCs, which take the text's version and the locale, stamp the server time and append each answer to consent_events, whose version must be a row of consent_texts; it writes episodes, doses, medications, checkins and habit_days only through the ten tracking RPCs that the outbox calls, set_dose_helped and save_habit_day included, where a dose references its medication and loses its episode when the episode is deleted, and the caregiver's carer_checks only through save_carer_check, which the outbox calls too; it reads its own entitlements row through has_premium and writes agent_notes only through the note RPCs; the fifteen contact RPCs (invite_contact, accept_invite, end_contact, shared_with_me, shared_record, set_contact_role, accept_writing, log_moment, remove_moment, save_care_day, remove_care_day, save_care_medication, remove_care_medication, log_care_dose and remove_care_dose) are the only writers of care_contacts with each contact's role, its care_access_log, care_moments, care_days, and the care record's medication list care_medications with its answers care_doses, whose link to the grant that wrote a moment or saved a day's sheet, a list entry or an answer last is set null when that grant goes, append each side's consent to consent_events, and invite_contact sets profiles.shared_name, while a contact reads another person's record only through shared_record and writes in it only through log_moment, save_care_day, save_care_medication and log_care_dose; the companion function spends AI units and export-data spends export units through consume_quota, the only writer of usage_counters; the push token RPCs write push_tokens and its claims (push_claims, push_claim_starts); pg_cron calls monitor with the Vault secret, and monitor reads weather_cache by cell and the records through record_inputs, and through the monitor RPCs upserts and claims signals and queues push_tickets; prune_expired_caches runs hourly at minute 17 and deletes old tickets and usage counters (and old signals, claims, cached forecasts, and grants ended over 90 days ago with their log); export-data spends an export unit through consume_quota, reads usage_counters with the service role and every other table with the caller's token, and delete-account deletes the auth.users row, whose cascade removes every user table](diagrams/data-model.svg)
 
 Data model: [interactive page](diagrams/data-model.html) · [source](diagrams/data-model.json)
 
@@ -106,8 +106,10 @@ writes it (`export-data` reads the caller's rows with the service role). This wa
 `push_claim_starts` behind `push-claim`), and the server-only `weather_cache` and `push_tickets`. `record_inputs`
 reads a user's records for the rules, and `profiles_check_timezone` refuses a zone `private.is_time_zone` does not
 know. `care_contacts` holds who a person shares their record with and what each contact can do, `care_access_log` the days
-each contact looked, and `care_moments` the difficult moments contacts wrote in the person's care record; the owner
-reads their own rows, a contact reads none of the three tables, and the nine contact functions are their only writers
+each contact looked, `care_moments` the difficult moments contacts wrote in the person's care record, `care_days`
+the sheet they filled for each day, `care_medications` the record's medication list and `care_doses` what was noted
+for each medicine; the owner reads their own rows, a contact reads none of the six tables, and the
+fifteen contact functions are their only writers
 ([Trusted contacts](#trusted-contacts), [The care log](#the-care-log)). `consent_texts` lists the published consent versions and `consent_events` keeps every answer
 ([The consent model](#the-consent-model)). Every table with a `user_id` cascades from `auth.users`, which is how
 `delete-account` removes an account ([Privacy and data rights](#privacy-and-data-rights)). `carer_checks` holds the weekly
@@ -268,7 +270,7 @@ of switches.
 | `signals` | `SignalSettings` | Each rule's thresholds, the ranking (`priority`) and Today's cap (`maxOnToday`) | `episodes`, `cabinet`, `overuse`, `checkin`, `insights` |
 | `companion` | `CompanionSettings` | Nothing yet: declaring it switches the companion on | `episodes`, `cabinet`, `overuse`, `checkin`, `insights`, `signals` |
 | `habits` | `HabitSettings` | `minuteChoices` (the minutes a day can be given, the last one meaning "that or more"), `weeklyMinutes` (the weekly amount the week is counted against), `vigorousFactor` (how many moderate minutes a vigorous one counts as) and `pastWeeks` (the earlier weeks shown) | none |
-| `carelog` | `CareLogSettings` | The five catalogs of a difficult moment (`kinds`, `before`, `helped`, `dayParts`, `lengths`), `quietKeys` (the answers that mean "nothing", never a pattern line), `noteMax` (280), `windowDays` (90, the days shown, counted and written), the pattern minimums (`patterns`: `minMoments` 5, `minCount` 3, `maxPerGroup` 2) and `recordSigns`, the signs for someone who accompanies the person ([Red flags and urgent care](#red-flags-and-urgent-care)) | none |
+| `carelog` | `CareLogSettings` | The five catalogs of a difficult moment (`kinds`, `before`, `helped`, `dayParts`, `lengths`), `quietKeys` (the answers that mean "nothing", never a pattern line), `noteMax` (280), `windowDays` (90, the days shown, counted and written), the pattern minimums (`patterns`: `minMoments` 5, `minCount` 3, `maxPerGroup` 2), `recordSigns`, the signs for someone who accompanies the person ([Red flags and urgent care](#red-flags-and-urgent-care)), `sheet`, the daily sheet's answers (`sleep`, and `intake`, which eating and drinking share) with `editDays` (7, the days a writer can still fill or correct, today included), and `medications`, the medication list's `doseStatus` (the three answers for a dose: `given`, `not_given`, `refused`), `nameMax` and `doseTextMax` (60 each), `listMax` (30, the entries not retired a list holds) and `keptMax` (200, the entries a record keeps in all, the retired ones included), and `summary`, the care summary's `periods` (30 and 90, the days a reader can choose, ending today, the first being the default and none longer than `windowDays`) and `topPerGroup` (3, the lines of "just before" and of "noted as helping") | none |
 | `strain` | `StrainSettings` | The weekly check's `questions` (`sleep`, `own_time`, `overwhelmed`, `health`, each a column of the week's row) and `answers` (`no`, `sometimes`, `often`, stored as their place in the list: 0, 1, 2), `directoryUrl` (the international directory of national associations) and `crisisLines` (a crisis line by region, only where it was read on the service's own page with national coverage: US 988, BR 188, MX 800 911 2000) | none |
 
 Migraine declares the first seven, brain health declares `habits` alone, with `weeklyMinutes` 150 and
@@ -373,7 +375,7 @@ root screen's name, which is its first path segment:
 | `signals` | none | none | `signals` | `notifications`, `location` |
 | `companion` | `companion` | `memory` | none | none |
 | `habits` | none | `evidence` | `habits`, `week` | none |
-| `carelog` | none | `care-log` | `carelog` | none |
+| `carelog` | none | `care-log`, `care-medications`, `care-summary` | `carelog` | none |
 | `strain` | none | `carer-check`, `support` | `strain`, `accompany`, `support` | none |
 
 Four readers of the manifest decide what a person sees, so the shell holds no `if` per module:
@@ -400,7 +402,7 @@ of tomorrow's debrief and no line about logging without the AI. Without `overuse
 medications, with no day count, overuse notice or limits line. Without `checkin`, Profile shows no period switch;
 with neither `signals` nor `cabinet`, it shows no notification settings. Without `carelog`, Trusted contacts offers no
 choice of what a contact can do, in the invitation or on a contact's row, and a shared record whose owner does not
-follow the care record shows no moments, no way to write and no urgent help. A link into a module's route from another tab
+follow the care record shows no moments, no daily sheets, no medication list, no way to write and no urgent help. A link into a module's route from another tab
 (the
 Companion tab's attack button, Profile's cabinet row) asks `routeAllowed` first. A switched-off block renders nothing in
 its place; no empty state stands in for a module the condition leaves out.
@@ -481,7 +483,7 @@ the fixture packs do.
 | Strategy | The pack (`ConditionPack` in `types.ts`, `migraine.ts`, `brainHealth.ts`, `careRecord.ts`, `caregiving.ts`). What the person follows picks it, and a module's settings are its parameters for one feature. | Shared code never asks "is this migraine?". It asks the pack for a module's settings and works from them. |
 | Registry | `conditions` in `registry.ts`, read through `packFor(id)`, which returns the frozen pack the registry already holds or throws `UnknownConditionError`; `MANIFEST` in `src/condition/modules.ts`. | A condition is an entry in `conditions`; a module is a row in `MANIFEST` plus the wiring [Adding a module](#adding-a-module) lists. In the app and the functions only the seam reads the registry (`conditionScan.test.ts`), and `packFor` fails closed on an unknown id. |
 | Factory | `companionTools(pack)` in `_shared/companion/tools.ts` builds a condition's tool list from its settings, once per condition id, and reuses it (`tools.condition.test.ts`). | The companion's tool list comes only from this function; `cachedBlock.test.ts` pins migraine's bytes. |
-| Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, `contactsRepository.ts`, `careLogRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`, `habitStore.ts`, `carerCheckStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
+| Repository | On the phone: `profileRepository.ts`, `signalRepository.ts`, `agentNotesRepository.ts`, `contactsRepository.ts`, `careLogRepository.ts`, `careDailyRepository.ts`, and the stores over the local store and the outbox (`episodeStore.ts`, `medicationStore.ts`, `doseStore.ts`, `checkinStore.ts`, `habitStore.ts`, `carerCheckStore.ts`). In the functions: `_shared/companion/data.ts` (the companion's reads as the caller), `_shared/quota.ts` (`consumeQuota`) and `_shared/premium.ts` (`hasPremium`). `_shared/records.ts` (the record shapes and their parsers) and `_shared/rest.ts` (PostgREST over `fetch`) are helpers these build on, not repositories. | A module's data goes through its repository or store. One that needs its module's settings receives them as an argument (the episode store's writes take `EpisodeSettings`, `freshPressure` takes the pack); none holds a condition of its own. This holds on the phone and in `companion`; the other functions query Supabase from their handlers (Known limits, below). |
 | Adapter | One module per outside service's transport: `_shared/weather.ts` (Open-Meteo), `_shared/models.ts` (the HTTP calls to Anthropic and TypeSafe), `_shared/push.ts` (Expo push) and, on the phone, `src/lib/supabase.ts` (the Supabase client) and `src/auth/captcha.ts` with its host and page (Cloudflare Turnstile). | Every request to Open-Meteo, Expo push, Anthropic or TypeSafe is sent by its adapter, the phone reaches Supabase only through its client, and it reaches Turnstile only through the captcha host's page. Three things fall short of "one file knows the provider": the functions have no Supabase adapter, the model provider's request and reply shapes are spread wider than `models.ts`, and `monitor` matches the weather provider's address (Known limits, below). |
 | Dependency injection | Each handler takes a `deps` object (`env`, `fetch`, `now` where it reads the clock, and `resolvePack` in `companion` and `monitor`); a component takes the pack from `ConditionProvider`. | No handler or component binds a pack of its own. That is what lets the fixture packs and the offline tests run. |
 | Guard | The account-state gate (`nextRoute`), the route guard (`routeAllowed` in the root layout), `visibleTabs` and `todaySections`. `tabsFor`, `routeAllowed` and `sectionsFor` are the manifest's filters these call. | Whether an entry point is reachable is decided in one place per kind: routes in the root layout, tabs in `visibleTabs`, Today's sections in `todaySections`. |
@@ -589,8 +591,9 @@ were.
   in their record, which the care record added. That addition was made under the first terms version, `2026-12-01`,
   because the hosted project had no account and no consent yet ([`owner-runbook.md`](owner-runbook.md#decisions-on-record));
   from the first consent on, a condition that records anything else needs a new consent text version
-  ([Consent versions](database.md#consent-versions)). The three privacy policies list the data each condition records
-  (brain health added its habit days and the family question, the care record its difficult moments and who writes
+  ([Consent versions](database.md#consent-versions)), as the care record's daily sheet did
+  ([The consent model](#the-consent-model)). The three privacy policies list the data each condition records
+  (brain health added its habit days and the family question, the care record its difficult moments, its daily sheet, its medication list with what was given and who writes
   them, caring for someone the caregiver's weekly check, which the health-data consent's "what I record about my
   health" already covers), so a condition with data of its own changes them together.
 - **Onboarding.** Which steps are asked follows from the modules, but the words of `welcome/triggers`,
@@ -659,6 +662,17 @@ The policy itself is [`privacy-policy.md`](privacy-policy.md) (with [`.es.md`](p
 [`.pt.md`](privacy-policy.pt.md)); its "Version" date is `TERMS_VERSION`, and its section anchors include every
 `PolicySection` the app links to, which `scripts/__tests__/policy-check.test.ts` and `pnpm policy:check` check.
 The phone's gate re-asks for a newer text, and the server refuses an older version: the `companion` function answers `403 consent_required` to a user whose `ai_consent_version` is behind the latest `ai` text (the tab then shows the update note), and `monitor_targets` skips a user whose `terms_version` is behind the latest `terms` text. "Latest" is the newest version `consent_texts` lists, so publishing a text is what moves the bar.
+
+The terms are at their second version, `2026-12-27`. The care record's daily sheet, and the medication list and the
+record of what was given that follow it in the same release, change what Nimbo collects and what a contact receives.
+The privacy policy promises a new consent for a change of that kind, and the decision recorded on 2026-12-12 was that
+the next such edit would be a new terms version that ships with its build
+([`owner-runbook.md`](owner-runbook.md#decisions-on-record)). The three boxes keep their words: the health-data
+consent already names what the people a person allows write in their record. On the new build every account accepts
+the terms again at the boundary before going on, and the monitor sends an account no push until it has. An older
+build cannot ask: its gate compares the stored version with its own `TERMS_VERSION`, so once the texts are on the
+server its accounts get no push and nothing on screen says why. That is why the build and `db push` go out together.
+
 A boundary screen opened for a newer text says so above the boxes (`boundary.updated`). Declining AI leaves the app complete: `visibleTabs` in `src/profile/tabs.ts` drops the
 Companion tab, and the Profile switch can turn it on later.
 
@@ -667,7 +681,8 @@ Sharing a record adds two consents of another shape: they belong to one grant, n
 (`share_member`) when they accept a code, under a text that says the data is another person's, what writing in their
 record means if they are allowed to, and that the owner sees when they last looked and the days they looked. The owner gives `share` again when they set what a contact can do
 (`set_contact_role`), and a contact the owner made a writer gives `share_member` again when they agree to write
-(`accept_writing`), unless they accepted the code under the text that already covers writing. `invite_contact`,
+(`accept_writing`), once for each part their own text does not cover yet: difficult moments under the text that
+brought writing, the daily sheet and the medications under the one that brought them. `invite_contact`,
 `accept_invite`, `set_contact_role` and `accept_writing` take the version and the language like the other two, refuse a
 version that is not published, append the event and keep the version on the grant's row; ending the grant appends the
 withdrawal, for whichever side ended it. No gate asks these again: a grant keeps what the text it was given under
@@ -817,10 +832,11 @@ The flags are the pack's, so they are those of what the person follows. Migraine
 `own_crisis` (the person's own thoughts of ending their life or of hurting themselves), and caring for someone one,
 `carer_crisis` (the caregiver's own thoughts of ending their life, or of hurting or having hurt the person they care
 for; tiredness alone, "I can't go on", stays silent, and the weekly check is where that is said). Following all four, a
-text is matched against all eleven. None of brain health's, the care record's or caring for someone's own screens take
-free text from the person, so their keywords work where a person who follows them writes: an attack's notes and the
-companion, when migraine is followed too, the invitation's names, and, for someone who accompanies, the note of a
-moment they write in another person's record, which is checked for their own flags first.
+text is matched against all eleven. Neither brain health's nor caring for someone's own screens take free text from
+the person, and the care record's take it in one place, the name and the dose text of an entry of its medication list.
+So their keywords work where a person who follows them writes: an attack's notes and the companion, when migraine is
+followed too, the invitation's names, a list entry, and, for someone who accompanies, the note of a moment or the list
+entry they write in another person's record, which is checked for their own flags first.
 
 **Core red flags are the reader's own.** A pack's flags describe what its follower writes about themselves and fill
 their own urgent-care page, in the second person. The signs someone who accompanies a person with memory loss should
@@ -832,7 +848,9 @@ the flags. Two things read them, and nothing else: the check on a note a contact
 record's urgent help beside the form and blocks nothing (the save goes on in the same tap), and the shared record's
 urgent help, `RecordUrgentHelp`, which a row (`shared-urgent`) opens only when the record's owner follows the care
 record. It lists the four signs' lines, the emergency call with the viewer's region's number and a line saying to use
-the local number where the person is, if that is another country; the person's country is not shared. The signs never
+the local number where the person is, if that is another country; the person's country is not shared. The daily
+sheet opens the same urgent help when a writer answers that the person hit their head in a fall: the answer is the
+sign, nothing is matched, and the sheet still saves. The signs never
 appear on anyone's own urgent-care page and never reach the companion. Their fixtures are
 `calibration/record-signs.<locale>.json` ([Calibration fixtures](testing.md#calibration-fixtures)).
 
@@ -1179,8 +1197,8 @@ No feature is gated yet; the server check is the authority.
 ## Trusted contacts
 
 A person can let someone they choose see their record: a daughter, a partner, a friend. The contact has an account of
-their own and looks; when the person follows the care record and lets them, they also write difficult moments in it
-([The care log](#the-care-log)), and nothing else they do changes the record. Both sides manage it in Profile →
+their own and looks; when the person follows the care record and lets them, they also write in it, difficult moments,
+a sheet for each day and the medication list with what was given ([The care log](#the-care-log)), and nothing else they do changes the record. Both sides manage it in Profile →
 "Trusted contacts" ([`app.md`](app.md#trusted-contacts-srccontacts-srcappcontactstsx-srcappsharedtsx)), and the tables
 and functions are in [`database.md`](database.md#trusted-contacts).
 
@@ -1194,19 +1212,29 @@ and functions are in [`database.md`](database.md#trusted-contacts).
   invitation or later on the contact's row (`RoleSetting`), and both show only while the owner follows the care
   record, since writing means nothing without it. Saving a role is a consent: `set_contact_role` records the owner's
   `share` consent to this build's text for that contact, so the box to tick says "another person will write about my
-  health" for a writer. A writer also needs the contact's own consent to what writing means: a contact who accepted
-  the code under the `share_member` text that covers writing has it, and one who accepted under the earlier text is
-  asked once, before their first moment (`accept_writing`). Lowering a writer to a viewer holds from their next call.
+  health" for a writer. A writer also needs the contact's own consent to what writing means, for each part: a contact
+  whose `share_member` text covers the part has it, and one on an earlier text is asked once, before their first
+  moment, or before their first daily sheet or note of the medications, whichever comes first (`accept_writing`). Lowering a writer to a viewer holds from their next call.
 - **Which text covers which part.** A grant keeps what its own text covered. `private.part_since` names the `share`
-  version that brought each part of the summary (the moments came with `2026-12-12`, every other part with
-  `2026-12-11`), and a part is sent when the owner's version on that grant is that one or later; versions are dates
-  and compare as text. So a grant made under the first text shows no moments and cannot be made a writer until the
-  owner confirms the newer text for that contact (the row then offers "Review what they can see"), and a later text
-  takes nothing away from a grant made under this one. A grant never goes back to an earlier text. This is not the
+  version that brought each part of the summary (the daily sheet came with `2026-12-27`, the moments with
+  `2026-12-12`, every other part with `2026-12-11`), and a part is sent when the owner's version on that grant is
+  that one or later; versions are dates and compare as text. So a grant made under the first text shows no moments
+  and cannot be made a writer, and one made under the second keeps its moments and its writing of moments and shows
+  no daily sheet and no medication list, until the owner confirms the newer text for that contact (the row then offers "Review what they can
+  see"); a later text takes nothing away from a grant made under this one. A grant never goes back to an earlier
+  text. The phone holds the same table as `SHARE_PARTS` in `src/account/consent.ts`, held equal to the function by
+  `scripts/__tests__/schema-parity.test.ts`, so the contacts list knows which parts each grant covers
+  (`Contact.covers`). The `2026-12-27` texts name the whole delivery the daily sheet opens: the sheet, the care
+  record's medication list with the dose written there, and whether each medicine was given. The list and what was
+  given are therefore the same part, `daily`, with no text of their own. The delivery arrives in one release, `v1.1.0`,
+  and nothing of it is deployed before that, so no build shows a text without what it describes
+  ([`owner-runbook.md`](owner-runbook.md#decisions-on-record)). This is not the
   newest-text-only rule the terms and the AI consent follow ([Privacy and data rights](#privacy-and-data-rights)).
-- **One function to read, one to write.** A contact reads through `shared_record` and writes through `log_moment`,
-  and nothing else: no table's policy changed, so a contact's token still selects none of the owner's rows, in
-  `care_contacts` and `care_moments` included, and writes none. Widening the read-own policies to "the owner or an
+- **One function to read, one to write each part.** A contact reads through `shared_record` and writes through
+  `log_moment` (a difficult moment), `save_care_day` (a day's sheet), `save_care_medication` (an entry of the
+  medication list) and `log_care_dose` (whether a medicine was given), and nothing else: no table's policy changed,
+  so a contact's token still selects none of the owner's rows, in `care_contacts`, `care_moments`, `care_days`,
+  `care_medications` and `care_doses` included, and writes none. Widening the read-own policies to "the owner or an
   active contact" would have opened every column of every row to every path that reads those tables: the notes, the
   dose text, the triggers, the companion's tools, the insights' read and the export; an insert policy for contacts
   would have let the outbox carry another person's health data on the contact's phone. A function decides instead
@@ -1214,7 +1242,7 @@ and functions are in [`database.md`](database.md#trusted-contacts).
   owner follows it names only what has a part to share (`private.shared_ids`): that someone cares for another person
   is theirs alone. `shared_record`
   checks the grant and stamps the look in one statement on every call, so a read racing a revocation answers nothing,
-  and `log_moment` reads the grant under a lock a revocation or a lowered role waits on. No contact function takes or
+  and `log_moment`, `save_care_day`, `save_care_medication` and `log_care_dose` read the grant under a lock a revocation or a lowered role waits on. No contact function takes or
   returns a user id: a grant is named by its own id, and the owner by the name they chose to show.
 - **A code handed over, not an email.** The owner gets an 8-character code, shown once, to give in person or by
   phone; it works once and expires in 48 hours. Inviting by email would make Nimbo keep the contact's address before
@@ -1230,22 +1258,35 @@ and functions are in [`database.md`](database.md#trusted-contacts).
   and a copy on the contact's phone could not be taken back: it would be another person's health data on a phone
   they do not control. So a read that fails takes the earlier answer off the screen as well, since the access may
   have ended in between; offline the screen says the record needs a connection, and an answer this build cannot
-  read says so in other words, never as a connection problem. A moment is written online too, and nothing of it is
-  queued or kept: the form holds it in component state, a failed save leaves it on screen, and leaving the screen
-  drops it.
+  read says so in other words, never as a connection problem. A moment, a day's sheet, a list entry and an answer
+  about a medicine are written online too, and nothing of any is queued or kept: the form holds it in component state,
+  a failed save leaves it on screen, and leaving the screen drops it.
 - **What is shared.** A bounded summary: attacks of the last 90 days (the day, how long, the intensity), the
   medications in use by name with how many days this month a dose was taken, the check-ins of the last 14 days (sleep
   and stress), this week's habit days (minutes, whether intense, time with people, reading or learning), and the
-  difficult moments of the last 90 days in the care log, with the note each one's author wrote. The summary also says
-  what the reader can do: its `role`, and `writing`, whether a moment can be written now (`no`, `consent` for a writer
-  who has not agreed to write yet, or `yes`). Each part is sent only while the owner follows the condition it belongs
-  to, so what they stop following stops being shared, and the moments only to a grant whose text covers them (above).
+  difficult moments of the last 90 days in the care log, with the note each one's author wrote, the daily sheets
+  of the same 90 days (sleep, eating, drinking, signs of pain, a fall and a blow to the head), the care record's
+  medication list (every entry, the retired ones included: its name, the dose text as written, the month it is taken
+  since and the day it was retired) and what was noted for each medicine in those 90 days (the day, the part of the
+  day and one of three answers). The summary also says
+  what the reader can do: its `role`, `writing`, whether a moment can be written now (`no`, `consent` for a writer
+  who has not agreed to write yet, or `yes`), and `dailyWriting`, the same for a day's sheet and for the medications. Each part is sent only
+  while the owner follows the condition it belongs to, so what they stop following stops being shared, and the
+  moments, the daily sheets and the medications only to a grant whose text covers each (above).
   Every date is the owner's calendar day as the server counted it, so the viewer's clock and zone never move one.
-- **What is never shared.** The owner's notes, the dose text and whether a medication is acute or preventive, triggers
-  and the other tags, alcohol and tobacco, the conversation with the companion, the agent's notes, the signals, the
-  area, the time zone, any clock time, the email, who wrote a moment, and every id but a moment's own. A moment
+  The care summary a contact opens is counted on their phone from these same parts, in memory: nothing more is sent
+  for it ([The care log](#the-care-log)).
+- **What is never shared.** The owner's notes, the dose text of the medicine cabinet and whether a medication is
+  acute or preventive, triggers and the other tags, alcohol and tobacco, the conversation with the companion, the
+  agent's notes, the signals, the area, the time zone, any clock time, the email, who wrote a moment, saved a
+  sheet or a list entry or noted an answer, and every id but a moment's own and a list entry's own. A moment
   carries its id so its author can remove it; the id names nothing else, and `mine` tells the reader only whether
-  they wrote it, so a contact sees "You" or "Someone else with access" and never who the other contacts are. The
+  they wrote it, so a contact sees "You" or "Someone else with access" and never who the other contacts are. A
+  sheet carries its day and its answers, with no id and no author: the label of who saved it last is the owner's to
+  see. A list entry carries its id, the second id a contact receives, so a writer can note a dose for it or edit it;
+  the id names nothing else, and neither an entry nor an answer says who saved it. The invitation's line says "the
+  dose you wrote in your medicine cabinet" because that rule is about migraine's cabinet; the care record's
+  medication list shares the dose written there. The
   habits week a contact sees therefore counts neither alcohol nor tobacco, and an attack shows its day and length, not
   when in the day it began.
 - **The owner's pack on the contact's phone.** The sections and their numbers come from what the owner follows, not
@@ -1265,14 +1306,18 @@ and functions are in [`database.md`](database.md#trusted-contacts).
   offers none (`src/__tests__/shared.test.tsx` "the summary offers no urgent-help row"). The summary carries no signal and no
   warning: it is a record to read and add to, not a watch kept on someone.
 - **The companion and the monitor are untouched.** Neither names a contact table or function, the care log's
-  `care_moments`, `log_moment`, `remove_moment`, `set_contact_role` and `accept_writing` included
+  `care_moments`, `log_moment`, `remove_moment`, `set_contact_role` and `accept_writing`, the daily sheet's
+  `care_days`, `save_care_day` and `remove_care_day` and the medication list's `care_medications`, `care_doses` and
+  four functions included
   (`src/__tests__/shared.test.tsx` scans their files), so the companion cannot be asked about another person's
   record: its tools read with the caller's token, and no policy admits a contact.
 - **The two names.** What the owner calls the contact stays with the owner; the name the owner is shown by
   (`profiles.shared_name`) is the same for all of their contacts and is set at each invitation. Both are free text,
   so both go through the red-flag check before the invitation is created.
 - **Limits and retention.** At most five live grants and unexpired invitations per owner, ten invitations in any 24
-  hours, so inviting and cancelling in a loop cannot mint codes without end, and 30 moments a UTC day per writer. A
+  hours, so inviting and cancelling in a loop cannot mint codes without end, and 30 moments and 200 saves a UTC day
+  per writer, one count for daily sheets, list entries and answers about a medicine; a list holds 30 entries not
+  retired and a record 200 in all. A
   grant that ended and an invitation that expired stay 90 days as history the owner's export shows, like each day a
   contact looked, and are then erased ([Privacy and data rights](#privacy-and-data-rights)). Deleting either account
   removes the grant; what a contact wrote stays in the person's record ([The care log](#the-care-log)).
@@ -1280,9 +1325,14 @@ and functions are in [`database.md`](database.md#trusted-contacts).
 ## The care log
 
 The care record is the third condition: a person who lives with memory loss follows it, and the trusted contacts they
-make writers note the hard moments, so the person and everyone with access see what repeats. Its one module, `carelog`,
-holds the catalogs, the window, the pattern minimums and the record signs ([Conditions and modules](#conditions-and-modules)).
-The tables and functions are in [`database.md`](database.md#the-care-log).
+make writers note the hard moments, fill a sheet for each day and note whether each medicine on the record's list was
+given, so the person and everyone with access see what repeats and how the days went, and a one-page summary of the
+last weeks goes with the person to a visit. Its one module, `carelog`,
+holds the catalogs, the window, the pattern minimums, the daily sheet's answers and editing days, the medication
+list's answers and limits, the summary's periods, and the record signs ([Conditions and modules](#conditions-and-modules)).
+The tables and functions are in [`database.md`](database.md#the-care-log), for the daily sheet in
+[its own section](database.md#the-daily-sheet) and for the medication list in
+[another](database.md#the-care-records-medications).
 
 - **A moment.** When (the owner's calendar day and a part of the day, never a clock time), what happened (one to three
   kinds), how much it affected the person (a little, quite a lot, a lot), and optionally what came just before, what
@@ -1300,16 +1350,83 @@ The tables and functions are in [`database.md`](database.md#the-care-log).
   off the screen and leaves a moment being written, which is the writer's own words: saving it asks the server again.
   Access that ended takes the form too.
 - **Reading.** The owner reads their own moments online, by a column grant that leaves out which grant wrote each, on
-  the care log page (`/care-log`, owned by `carelog`) and in Today's card, which says how many there are, how many
+  the care record page (`/care-log`, owned by `carelog`) and in Today's card, which says how many there are, how many
   since they last looked, and, when no contact can write yet, "Choose who can write" with a way to Trusted contacts.
   The last online read is kept per account for an offline view (kv `carelog.<userId>`, and `carelog.seen.<userId>`
   for "since you last looked"), with deletes off; the sign-out cleanup removes both, as it does the agent's notes. A
   contact reads the same moments inside `shared_record` only, with their own marked "You".
 - **Removing.** The owner removes any moment; its author removes their own while their grant is active
   (`remove_moment`). There is no editing: a moment is removed and written again.
-- **What stays.** A moment is the person's record. When the grant that wrote it ends, is erased by the 90-day prune,
-  or the contact deletes their account, the moment stays with its label and without the link to the grant
-  (`author_contact_id` set null). The owner's deletion takes every moment.
+- **The daily sheet.** One sheet per day of the owner's calendar, with five questions: how the person slept last
+  night (well, woke up several times, hardly slept), whether they ate and whether they drank (well, a little, almost
+  nothing, one list for both), signs of pain (yes or no), a fall (yes or no) and, only with a fall, a blow to the
+  head (yes or no). Every answer is optional and none is free text. The answers and the editing days are the pack's
+  `carelog.sheet`.
+- **Filling a sheet.** On the shared record, a writer whose grant covers the daily part opens the form (`CareArea` →
+  `WritingConsent` when `dailyWriting` is `consent` → `DaySheetForm`). The day is one of the owner's today and the
+  six days before it (`sheet.editDays`, 7), counted from the record's `today`; the server answers `closed` for an
+  earlier one. The form opens with the answers the chosen day already has and sends only what the writer changed:
+  `save_care_day` sets an answer that is sent, clears one sent as null and leaves one that is not sent, under a lock
+  per owner and day, so a form opened before someone else saved cannot erase their answers. A sheet is shared work:
+  there is one a day, any writer corrects it, and it keeps the label of whoever saved it last. A sheet left with no
+  answer is removed, and a writer can remove a sheet inside the same seven days. Answering that the person hit their
+  head opens the record's urgent help ([Red flags and urgent care](#red-flags-and-urgent-care)), and the sheet still
+  saves. `refused` (the access changed, as for a moment), `limit` (200 saves a UTC day per writer), `closed` and
+  offline each say why nothing was saved. The sheet form shows the record, so a read that fails closes it with the
+  record: only a moment being written, the writer's own words, stays through a failed read.
+- **Reading the sheets.** The owner reads their own sheets online, by a column grant that leaves out which grant
+  saved each, on the care record page above the moments, each with the label they gave the contact who saved it last
+  and a delete while the list is live. Today's card adds one line: whether today's sheet is written, or, when someone
+  writes moments and no grant covers the daily part yet, that nobody can fill the sheet, with the way to Trusted
+  contacts. The last online read is kept per account for an offline view (kv `careday.<userId>`), with deletes off,
+  and the sign-out cleanup removes it with the care log's copy. Every contact whose grant covers the daily part,
+  a viewer included, reads the same sheets inside `shared_record`: the answers of each day, never who saved them and
+  with no delete. A contact on an earlier text sees one line saying the person can also share the daily sheet and the
+  medications.
+- **Removing a sheet.** The owner removes a sheet of any age (`remove_care_day` without a grant). It is an online
+  call, like their `remove_moment`: the care record has no local mirror and no outbox.
+- **The medication list.** The care record keeps a list of its own, apart from migraine's cabinet: one entry per
+  medicine, with its name, optionally the dose as the prescription says and the month it is taken since. It is a
+  record of what people wrote. Nimbo reads no schedule from it, reminds nobody and says nothing about what to give;
+  the form's one hint is to retire an entry and add a new one when a dose changes. The person and every writer keep
+  the same list through `save_care_medication`, the person with no grant and a writer with theirs, and the entry
+  keeps the label of the contact who saved it last, or none when the person did; the person's own list shows it, and
+  a contact's never does. An entry is saved under an id the
+  phone makes once, so a save sent twice is one entry. Retiring takes it off the list and keeps it, stamped with the
+  owner's day, and it can be put back. The form's save carries the name, the dose text and the month and says nothing
+  about whether the entry is retired, so a form opened before someone retired it does not put it back. A list holds 30 entries not retired (`medications.listMax`): the next answers
+  `full`, and a retired entry does not count. A record keeps 200 entries in all, the retired ones included
+  (`medications.keptMax`), and a new one past that answers `full` too. Only the person deletes an entry, with everything noted for it
+  (`remove_care_medication`); a writer retires.
+- **Keeping the list.** The person's list is a route of its own, `/care-medications`, owned by `carelog` and opened
+  from the care record page ("List"). They add, edit, retire, put back and delete there, each an online call with no
+  outbox, like their removals; the name and the dose text pass their own red-flag check first. A writer opens the same
+  list from the day's medications on the shared record ("Edit the list"), with the same form, their own red-flag check
+  on what they type and no Delete. `MedicationList` is one component for the person's list, a writer's and a viewer's
+  read-only one: it reads and saves through its props and imports no repository.
+- **Noting what was given.** On the shared record, a writer whose grant covers the daily part opens "Note the
+  medications" (`CareArea` → `WritingConsent` when `dailyWriting` is `consent` → `DayMedications`), picks one of the
+  owner's today and the six days before it and a part of the day, and taps one of three answers for each entry not
+  retired: given, not given, or did not want it (`medications.doseStatus`). The tap is the save (`log_care_dose`):
+  there is one answer per medicine, day and part of the day, a later tap replaces it and its label, whoever tapped,
+  and a tap on the answer already chosen asks first and then removes it (`remove_care_dose`). The server answers
+  `closed` for a day past the editing days and for an entry retired or deleted while the day was open; the form says
+  so and reads the record again, which takes that row away. `refused`, `limit` (the 200 saves a UTC day a writer
+  shares with the daily sheet) and offline each say why nothing was saved. Only a writer notes an answer: the person
+  has no call for it. The day's form and an entry being edited show the record, so a read that fails closes them with
+  it; a new entry being typed is the writer's own words and stays through a failed read, like a moment.
+- **Reading the medications.** The owner reads their own list and its answers online, by column grants that leave out
+  which grant saved each (`useCareMedications`). The care record page shows a Medications block between the daily
+  sheets and the moments: the way to the list, and the window's answers, newest first, each with the label of the
+  contact who noted it last and a delete while the list is live, thirty shown at first and thirty more at each "Show
+  more". The owner removes an answer of any age (`remove_care_dose` without a grant). The last online read is kept per
+  account for an offline view (kv `caremeds.<userId>` and `caredoses.<userId>`), with every control off, and the
+  sign-out cleanup removes both with the care log's copy. Every contact whose grant covers the daily part, a viewer
+  included, reads the list and each answer inside `shared_record`, with no author and no control.
+- **What stays.** What a contact wrote is the person's record. When the grant that wrote a moment or saved a sheet, a
+  list entry or an answer last ends, is erased by the 90-day prune, or the contact deletes their account, the entry
+  stays with its label and without the link to the grant (`author_contact_id` set null). The owner's deletion takes
+  every moment, every sheet and the list with its answers.
 - **What repeats.** `momentPatterns(moments, settings)` in `supabase/functions/_shared/carePatterns.ts`, re-exported by
   `src/care/index.ts`, counts over the moments already on screen, on the person's page and on the shared record
   alike; nothing new is stored or sent. With fewer than `minMoments` (5) there is no block, only a line that patterns
@@ -1319,8 +1436,64 @@ The tables and functions are in [`database.md`](database.md#the-care-log).
   day are never added together, and "nothing I noticed" and "nothing" never get a line. The block ends with "Something
   to talk through with your doctor. It does not say why it happens." Its copy never says causes, risk, likely,
   predict, worse or progress and shows no percentage, and `src/__tests__/care-log.test.tsx` scans the three catalogs
-  for it. No moment and no catalog names a medicine, a stage or a score.
-- **What reads none of it.** The companion and the monitor, and no push is sent when a contact writes.
+  for it. The care copy (`care.*`, `today.carelog.*`, `contacts.role.*`) also never says due, overdue, late, should,
+  must, better, improved, adherence or compliance, in a second scan of the same test: the record says what was
+  written, never what ought to have been. No moment and no catalog names a medicine, a stage or a score.
+- **The summary.** One page for a visit: counts of what was written over the 30 or the 90 calendar days that end on
+  the owner's today (the pack's `summary.periods`, the first being the default; `careRecord.test.ts` holds the longest
+  inside `windowDays`, so no period counts days nobody read). `careSummary(input, settings, { today, days })` in
+  `supabase/functions/_shared/careSummary.ts` is a pure function beside `carePatterns.ts`, re-exported by
+  `src/care/index.ts`, and it answers three parts. The difficult moments: how many, a count for each kind and for each
+  part of the day that has one, the highest first and a tie in the catalog's order, at most `summary.topPerGroup` (3)
+  lines of what came just before and of what was noted as helping, never a quiet key, and how many affected the
+  person a lot. The daily sheet: how many days were written, every answer of sleep, eating and drinking with its
+  count, zeros included, yes and no for signs of pain and for falls, and the falls with a blow to the head. The
+  medications: one row for each list entry that was on the list during the period, those not retired first and then
+  the retired, each by name, with the entry's own words and a count for each of the three answers (given, not given, did
+  not want it); an entry retired before the period began has no row. It is a report of what was written, so none of the
+  pattern minimums apply: two moments still give counts. It holds no percentage, average, author, note, id or
+  comparison with another period.
+- **Reading the summary.** `summaryText` (`src/care/summaryText.ts`) turns the counts into the lines both sides show,
+  and `SummaryPage` draws them: the period, one line saying that the people who accompany wrote it and that it is not
+  a diagnosis, the three parts, one line for a part with nothing in the period, and the day it was made. The page
+  draws an answer already computed and imports no repository, file, sharing or print code. The person opens it from
+  the care record page ("Summary for the visit"), on a route of its own, `/care-summary`, owned by `carelog`. It
+  reads through `useCareLog` and `useCareMedications`, so online, and offline it shows the copy on this phone under
+  the care log's notice. Choosing 90 days counts again from what was already read. A contact opens the same page
+  inside the shared record (`CareArea`), a viewer included, when their grant covers the daily part, so the moments,
+  the sheets, the list and its answers are all there. It is counted from the record in memory with the record's
+  `today`, titled with the name the owner shares, and closed with one button. Nothing of it is stored, and a failed or
+  refused read takes it off the screen with the record.
+- **The summary as a file.** Only the person's route makes one. `summaryHtml` (`src/care/summaryHtml.ts`) writes the
+  same lines as one HTML string: every word goes through an escape, since a medicine's name and dose text are what a
+  contact typed, and loses the marks that turn the reading order around, so a name cannot print the dose beside it
+  backwards, the elements are a fixed set with no script, no link and nothing loaded from the network, the page is
+  plain black on white with sizes in points and no percentage anywhere in the string, and the medication rows sit in
+  a CSS grid whose name column wraps, so a long name leaves the three counts on the page. `shareSummary`
+  (`src/care/summaryFile.ts`) prints it to a PDF with `expo-print`, moves the printer's file to
+  `nimbo-summary-<the period's last day>.pdf` in the cache directory and opens the share sheet with `expo-sharing` as
+  `application/pdf`. The paper is Letter in the fifteen regions where offices print on Letter (`paperFor`, from the
+  phone's region) and A4 elsewhere; twelve entries of ordinary length fit one sheet of either, in the three languages,
+  so a wrong guess still prints whole, and a longer list, or entries whose name and dose text are very long, run onto
+  a second page with nothing cut. Share is not offered when the
+  period holds nothing, and it is off, with a line saying why, while the page shows the offline copy: a file is made
+  only from this visit's successful reads, because one made from the copy would show the days since as not written.
+  It is off as well while a read is on its way: when the app comes back to the foreground days later the clock has
+  moved, and until the new read lands the page still shows the earlier read under a later date.
+  The file carries no name of the person and is in the language of the app. Nimbo's servers never receive it: it goes
+  where the person sends it. A contact has no way to share, save or print the summary.
+- **Where the file lives.** Only in the cache directory, like the export file
+  ([Privacy and data rights](#privacy-and-data-rights)). When it goes depends on what the share sheet's answer means.
+  On an iPhone the sheet answers when it closes, so the file is removed then. On Android the sheet answers as soon as
+  an app is chosen, and that app may read the file after, so there the file stays until the summary is opened again,
+  the next file is made, sign-out or account deletion. On both it is removed at sign-out and at deletion, at once
+  after a print or a share that failed, and when the account left while it was being made. The cleanup
+  (`removeSummaries`, which `removeExports` calls, in `src/account/deviceFiles.ts`) also removes the PDFs the printer
+  left in its own folder of the cache directory: the Android module names its file before the page is rendered and
+  leaves it when rendering fails.
+- **What reads none of it.** The companion and the monitor, and no push is sent when a contact writes. No alert or
+  signal is computed from a sheet, from the medication list or from what was noted for it, and the only counts are
+  the summary's, made on the phone that shows them: an answer of "not given" raises nothing.
 
 ## Caring for someone
 
@@ -1367,14 +1540,16 @@ The privacy policy ([`privacy-policy.md`](privacy-policy.md), [`.es.md`](privacy
 publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
 
 - **Two consents, versioned.** `terms` covers 18 or older, not a medical device, storing health data and the policy;
-  `ai` covers sharing with Anthropic and TypeSafe and the transfer to the United States. Both versions are dates
-  (`2026-12-01`, the policy's "Version" line), published as `consent_texts` rows and named by `TERMS_VERSION` and
+  `ai` covers sharing with Anthropic and TypeSafe and the transfer to the United States. The versions are dates: the
+  terms are at `2026-12-27`, the policy's "Version" line, and the AI text at `2026-12-01`, published as
+  `consent_texts` rows and named by `TERMS_VERSION` and
   `AI_CONSENT_VERSION` in `src/account/consent.ts`. Each answer carries the version and the app's language, and
   `consent_events` keeps every one ([The consent model](#the-consent-model)).
 - **Sharing consents, per grant.** `share` (the owner's, at each invitation and each time they set what a contact can
-  do) and `share_member` (the contact's, at each acceptance and when they agree to write), each in two versions:
-  `2026-12-11`, for reading the record, and `2026-12-12`, which adds the care log and, when chosen, writing in it. This
-  build sends `2026-12-12` (`SHARE_VERSION`, `SHARE_MEMBER_VERSION`). A grant keeps what its own text covered, and a
+  do) and `share_member` (the contact's, at each acceptance and when they agree to write), each in three versions:
+  `2026-12-11`, for reading the record, `2026-12-12`, which adds the care log and, when chosen, writing in it, and
+  `2026-12-27`, which adds the daily sheet, the care record's medication list with its dose text and whether each
+  medicine was given. This build sends `2026-12-27` (`SHARE_VERSION`, `SHARE_MEMBER_VERSION`). A grant keeps what its own text covered, and a
   newer text adds to it only once that side agrees for that grant ([Trusted contacts](#trusted-contacts)). Removing the
   access, cancelling an invitation and leaving are recorded as withdrawals.
 - **Re-consent.** A newer terms text is a gate again, with the emergency call row on the boundary screen; a newer AI text
@@ -1386,12 +1561,19 @@ publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
   included), the notes, the signals, the consent history, premium, usage counts,
   the registered phones without their tokens, the trusted contacts by the label the person gave them (never a
   contact's id or a code) with the days each looked, their weekly checks as someone who accompanies another person, the difficult moments in their care record by the label of who
-  wrote each (never which grant), and the records shared with the person by the name each owner chose, with nothing of
+  wrote each, its daily sheets, its medication list and what was noted for each medicine by the label of who saved each last (never which grant), and the records shared with the person by the name each owner chose, with nothing of
   those records, what the person wrote in them included ([`api.md`](api.md#export-data)). The phone writes it to a file in the
   cache directory and opens the share sheet; the file is replaced by the next export and removed at sign-out and
   deletion. The chat is not in it: it lives only on the phone.
+- **The care summary's file.** The one other file with health data the phone makes: a PDF of the care summary,
+  printed on the phone when the person chooses to share it, never sent to Nimbo. It lives in the same cache
+  directory and goes at sign-out and deletion with the export file, and earlier: on an iPhone when the share sheet
+  closes, and on Android, where the receiving app may still be reading it, when the summary is opened again or the
+  next file is made ([The care log](#the-care-log)).
 - **Another person's record.** A contact sees it online, through `shared_record`, writes in it only through
-  `log_moment` when the owner made them a writer, and the phone stores none of it, a moment being written included;
+  `log_moment`, `save_care_day`, `save_care_medication` and `log_care_dose` when the owner made them a writer, and the
+  phone stores none of it, a moment, a sheet or a list entry being written included, and the care summary of that
+  record is on their screen only, with no file;
   the owner sees who has access, what each can do and when each last looked, and either side ends it at once
   ([Trusted contacts](#trusted-contacts)). What a contact wrote is the owner's record and stays in it after the access
   ends ([The care log](#the-care-log)).
@@ -1401,7 +1583,8 @@ publishes it ([`owner-session.md`](owner-session.md#2-the-privacy-policy)).
   `public` table with a `user_id` cascades from it, a list pgTAP pins and the export's test mirrors
   ([`database.md`](database.md#account-deletion-and-export), [`api.md`](api.md#delete-account)).
 - **Deletion, on the phone.** `runDeletion` writes a marker first, pauses the outbox, calls the function and, once the
-  server answers `deleted`, purges the mirror, the chat, the outbox, the kv keys, the reminders and the export file. A
+  server answers `deleted`, purges the mirror, the chat, the outbox, the kv keys, the reminders, the export file and
+  a care summary's PDF. A
   lost answer leaves the marker, and the next launch confirms with Auth before purging
   ([`app.md`](app.md#account-deletion-on-the-phone)).
 - **The kv guard.** Every kv key an account owns carries its user id as a dot segment, so after a deletion `kvSet`
@@ -1419,10 +1602,14 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
 | A trusted contact's access | While it lasts; once removed, left or cancelled, or an invitation expired, its line 90 days |
 | The days a trusted contact looked | 90 days |
 | A difficult moment a contact wrote | Until the owner (or its author, while their access lasts) deletes it, or the owner's account goes; kept, without the link to the contact, when that access ends or the contact deletes their account |
+| A daily sheet a contact filled | Until the owner deletes it (or a contact who can write, for the owner's today and the six days before), or the owner's account goes; kept, without the link to the contact who saved it last, when that access ends or the contact deletes their account |
+| The care record's medication list | Each entry, retired or not, until the owner deletes it, with everything noted for it, or the owner's account goes; kept, without the link to the contact who saved it last, when that access ends or the contact deletes their account |
+| What was noted for a medicine | Until the owner deletes it (or a contact who can write, for the owner's today and the six days before), its entry is deleted, or the owner's account goes; kept, without the link to the contact who noted it last, when that access ends or the contact deletes their account |
 | Pressure forecasts (per cell, not linked to a user) | 2 days |
 | Push receipts | 2 days |
 | Push claims and claim starts | Up to 2 hours |
 | The phone's copies | Until sign-out (queued changes until they are sent), deletion or uninstall |
+| The care summary's PDF, on the phone only | On an iPhone until the share sheet closes; on Android until the summary is opened again, the next file is made, sign-out or deletion |
 | Auth's sign-in logs | The provider's period, read from the hosted project |
 
 ## Security
@@ -1434,14 +1621,19 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   every write is a `security definer` RPC that checks the caller, the catalogs and the time range, called
   through the outbox. Consent, the onboarding stamp and the trusted contacts' grants are RPC-only too, and only the
   service role writes `entitlements`.
-- **Another person's record only through two functions.** A trusted contact has no policy on any table: their token
+- **Another person's record only through its functions.** A trusted contact has no policy on any table: their token
   selects and writes none of the owner's rows, `shared_record` answers a bounded summary only while the grant is
   active, null for a revoked grant, a stranger and an id that is no grant, and `log_moment` writes a moment only for
   the contact of an active writer grant whose texts cover writing, at most 30 a day, and answers `refused` to anyone
-  else. No contact function takes or returns a user id;
+  else. `save_care_day` fills a day's sheet under the same rule against the text that brought the daily sheet, at
+  most 200 saves a day, for the owner's today and the six days before. `save_care_medication` and `log_care_dose` keep
+  the medication list and note what was given under that rule and inside the same 200: an entry's id that belongs to
+  another record is refused and never touched, a list holds 30 entries not retired and a record 200 in all, and an answer is taken only for
+  an entry of that record still on the list and a day inside the same seven. No contact function takes or returns a user id;
   the code is stored as a hash, works once, expires in 48 hours and is guessed at most five times a day per account,
-  by an account that finished onboarding; the summary carries no instant, time zone or id but a moment's own; the
-  shared screen reads only a UUID from its route and stores nothing, the moment being written included ([Trusted contacts](#trusted-contacts),
+  by an account that finished onboarding; the summary carries no instant, time zone or id but a moment's own and a
+  list entry's own; the
+  shared screen reads only a UUID from its route and stores nothing, a moment, a sheet or a list entry being written included ([Trusted contacts](#trusted-contacts),
   [`red-team.md`](red-team.md#trusted-contacts)).
 - **Coarse location only.** The phone rounds a fix to one decimal before saving it, the columns hold
   nothing finer, and the app never reads the area back (`PROFILE_COLUMNS` leaves it out). The forecast
@@ -1491,7 +1683,7 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   rows left by a sign-out made while the app was closed. Only rows still waiting to be sent (dirty, or
   with an unsent or failed operation) stay until that user signs back in, and the cached profile stays
   only while something of theirs is queued. A deletion drops all of them, queued or not, with the chat, the kv keys,
-  the reminders and the export file, which lives only in the cache directory and also goes at every sign-out. Android backup is off
+  the reminders, the export file and a care summary's PDF, which live only in the cache directory and also go at every sign-out. Android backup is off
   (`allowBackup: false`); on iOS, iCloud backup still includes `nimbo.db` and the kv store, so excluding them is a blocker
   before the first iOS submission (Apple 5.1.3, [`native-config.md`](native-config.md#ios-backup-apple-513)).
 - **Repository.** Rulesets on `main`, `develop` and release tags require the CI checks; private
@@ -1554,8 +1746,8 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   (`calibration/red-flags.*.json`) must hit with zero misses. The emergency number comes from the
   phone's region, not the language, and a region without a clear official number gets "call your local
   emergency number" rather than a guess.
-- **Local first, with an ordered outbox.** A person's own health write never waits for the network (a moment a contact
-  writes in someone else's record is the one write that does, on purpose): the mirror row
+- **Local first, with an ordered outbox.** A person's own health write never waits for the network (what a contact
+  writes in someone else's care record, and what the owner removes from theirs, are the writes that do, on purpose): the mirror row
   and its RPC call commit together, and the outbox sends the calls in order. Ordering keeps an edit from
   reaching the server before the row it edits, and ids made on the phone make every replay harmless
   ([Health data offline](#health-data-offline)).
@@ -1612,21 +1804,67 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   read-own policies would have exposed every column to every reader of those tables; `shared_record` names each
   field it sends, checks the grant on every call and logs the look, and no other policy changes
   ([Trusted contacts](#trusted-contacts)).
-- **A contact writes through one function too.** An insert policy for contacts on `care_moments` was the conventional
-  way, and it would have let the outbox carry the write, leaving another person's health data queued on the contact's
-  phone. `log_moment` checks the grant, the role, both texts and what the owner follows on every call, answers
-  instead of raising when access is the reason so the phone can say so, and writes online only.
+- **A contact writes through functions too.** An insert policy for contacts on `care_moments` or `care_days` was the
+  conventional way, and it would have let the outbox carry the write, leaving another person's health data queued on
+  the contact's phone. `log_moment`, `save_care_day`, `save_care_medication` and `log_care_dose` check the grant, the
+  role, both texts and what the owner follows on every call, answer instead of raising when access is the reason so
+  the phone can say so, and write online only.
 - **Roles are per contact, with a consent each.** The owner chooses per contact whether they only see or also write,
   and each choice is a `share` consent for that contact; a writer also agrees to what writing means. One consent for
   every contact would have let a choice made for one person cover another.
 - **A grant keeps what its text covered.** A newer sharing text adds parts and never takes one away, and a grant made
   under an earlier one shows only what that text named until its owner confirms the newer one for that contact. The
   newest-text-only rule of the terms would have cut every earlier grant off at each new text, or, read the other way,
-  shared the care log with contacts whose owner never agreed to it.
+  shared the care log with contacts whose owner never agreed to it. The daily sheet is a part of its own (`daily`)
+  for the same reason, not an addition to the moments: a grant on the earlier text keeps exactly what it had.
+- **A new terms version for the daily sheet's delivery.** It changes what Nimbo collects and what a contact receives,
+  which the policy promises to ask about again. One version and one release cover its three pull requests (the daily
+  sheet, the medication list with what was given, the one-page summary): the texts name the sheet, the list and what
+  was given from the first, the summary is counted on the phone from those same parts and shares nothing more, and no
+  build shows a text without what it describes ([The consent model](#the-consent-model)).
+- **One sheet a day, merged answer by answer.** A day has one set of answers that every writer corrects, not a row
+  per writer, and the label is the last saver's. A save carries only the answers its writer changed and the server
+  merges them under a lock per owner and day; sending the whole sheet would have let a form opened earlier erase what
+  someone else saved since.
+- **A writer's days are bounded, the owner's are not.** A writer fills, corrects or removes the owner's today and the
+  six days before, and an older day answers `closed`, a word the form can show, not an error. Only the owner removes
+  an older sheet.
+- **A sheet raises no alert.** A fall or a blow to the head is recorded, and the urgent help opens for the one filling
+  the sheet, then and there. Nothing is pushed to anyone and nothing is computed from it but the care summary's
+  counts, on the phone: the monitor and the companion read none of the care record.
+- **The care record's medication list is its own, and only a record.** Migraine's cabinet is the person's own
+  medicines with classes, an overuse guard and reminders, written through the outbox. The care record's list is kept
+  by several people in one person's record, so it has its own tables and functions, online only, and none of
+  that machinery: no class, no schedule, no reminder, no guard. The dose is text copied from the prescription, never a
+  number Nimbo reads, and the one count made of what was noted is the care summary's.
+- **One list for the person and the writers, one function to change it.** `save_care_medication` takes the grant as
+  an optional argument: without it the caller changes their own list, with it a writer changes the owner's. One body
+  holds the lengths, the lock on the list and the count of 30 for both, so the person's path and a contact's cannot
+  drift. An entry's id that belongs to another record is refused on either path.
+- **Retire, not delete, for a writer.** A writer takes an entry off the list by retiring it, which keeps the entry
+  and everything noted for it; only the person deletes, since a deletion takes the answers with it and cannot be
+  brought back.
+- **One answer per medicine, day and part of the day.** An answer is a row under that key and a later save replaces
+  it, the way a sheet's answer is corrected. A medicine given twice in one part of a day has one answer; a count per
+  part is the upgrade if a family needs it.
 - **Patterns on the phone, counts only.** `momentPatterns` is one pure function over the moments already on screen,
   shared by the person's page and the shared record, so nothing more is stored or sent and the rule is tested with
   fixtures; counting in SQL inside `shared_record` would have been a second copy of it. The lines are "N of M" with
   minimums, never a percentage, a cause or a trend.
+- **The care summary is a report, not a pattern.** `careSummary` is a second pure function beside `momentPatterns`, over what each side
+  already read, so the person's page and the shared record count the same way and nothing more is stored or sent. It
+  says what was written, so no minimum hides a count, and it stays counts, like every line of the care record: no
+  percentage, average or comparison.
+- **A PDF printed on the phone.** The page is one HTML string that `expo-print` turns into a PDF on the device, and
+  the share sheet hands it on, so the file never passes through Nimbo's servers and needs no function and no table.
+  Only the person makes one, and only from reads that just succeeded, with none on its way. A contact reads the care
+  summary on screen: a file on their phone would be a copy of another person's health data that a revocation could
+  not take back.
+- **The care summary's file outlives the share sheet on Android.** The file goes as soon as nothing still needs it.
+  On an iPhone the share sheet answers when it closes, so the file is removed then. On Android the sheet answers as
+  soon as an app is chosen, and that app may read the file afterwards, so there it stays in the cache directory and
+  goes when the summary is opened again, before the next file, at sign-out and at deletion. A failed print or share
+  removes it at once on both, with whatever the printer left in its own folder.
 - **Signs for someone who accompanies are a setting, not red flags.** A pack's red flags are what its follower writes
   about themselves and fill their own urgent-care page; the signs a relative acts on are in the third person and
   belong to the shared record, so they are `carelog.recordSigns`, read only by a contact's note check and the record's
@@ -1646,7 +1884,8 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   sent together cannot all read the same count.
 - **Another person's record is never stored on the phone.** It is read on every visit and on resume and kept in
   memory, so removing the access needs nothing from the contact's phone, and a failed read shows nothing rather than
-  an older answer. A moment being written is not saved as a draft either: a failed save leaves it on screen only.
+  an older answer. A moment, a sheet or a list entry being written is not saved as a draft either: a failed save
+  leaves it on screen only.
 - **A shared record carries days, not instants.** The server turns each attack into the owner's calendar day and a
   length in minutes and sends no time zone: the contact learns neither when in the day something happened nor where
   the owner's clock is, and their own phone's zone cannot shift a date.
@@ -1657,7 +1896,8 @@ Retention, as the policy states it and `prune_expired_caches()` (hourly at minut
   `usage_counters` (no client grant) needs the service role; deletion is Auth's admin delete plus the cascade, so no
   table can be forgotten without pgTAP failing.
 - **The share sheet, not a download.** React Native's `Share` cannot attach a file on Android, so the export goes through
-  `expo-file-system` (a cache file) and `expo-sharing`.
+  `expo-file-system` (a cache file) and `expo-sharing`, and the care summary's PDF goes the same way once `expo-print`
+  has printed it.
 - **The post-deletion guard lives in memory.** A deleted account cannot sign in again, so a guard for the process is
   enough; a sign-in of the same id lifts it.
 - **No Apple revoke and no auth-log purge in `delete-account`.** iOS is parked, and Auth's audit log is disclosed in the

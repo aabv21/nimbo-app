@@ -468,7 +468,7 @@ rect.c-bg-rect { fill: var(--bg); }
         <path data-edge-from="monitorRpcs" data-edge-to="tickets" data-edge-label="receipts" data-edge-key="21" data-edge-id="rpcs-tickets" data-composition-points="500,556;500,580;1125,580;1125,556" d="M 500 556 L 500 572 Q 500 580 508 580 L 1117 580 Q 1125 580 1125 572 L 1125 556" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="prune" data-edge-to="tickets" data-edge-label="2 days" data-edge-key="22" data-edge-id="prune-tickets" data-composition-points="1125,452;1125,496" d="M 1125 452 L 1125 496" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="contactRpcs" data-edge-to="careContacts" data-edge-label="grants, looks" data-edge-key="23" data-edge-id="contactRpcs-careContacts" data-composition-points="900,244;900,288" d="M 900 244 L 900 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="contactRpcs" data-edge-to="careMoments" data-edge-label="moments" data-edge-key="24" data-edge-id="contactRpcs-careMoments" data-composition-points="960,214;984,214;984,264;1125,264;1125,288" d="M 960 214 L 976 214 Q 984 214 984 222 L 984 256 Q 984 264 992 264 L 1117 264 Q 1125 264 1125 272 L 1125 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="contactRpcs" data-edge-to="careMoments" data-edge-label="entries" data-edge-key="24" data-edge-id="contactRpcs-careMoments" data-composition-points="960,214;984,214;984,264;1125,264;1125,288" d="M 960 214 L 976 214 Q 984 214 984 222 L 984 256 Q 984 264 992 264 L 1117 264 Q 1125 264 1125 272 L 1125 288" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="careMoments" data-edge-to="careContacts" data-edge-label="set null" data-edge-key="25" data-edge-id="careMoments-careContacts" data-composition-points="1040,318;960,318" d="M 1040 318 L 960 318" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="contactRpcs" data-edge-to="consentEvents" data-edge-label="appends" data-edge-key="26" data-edge-id="contactRpcs-events" data-composition-points="900,184;900,140" d="M 900 184 L 900 140" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="profileRpcs" data-edge-to="consentEvents" data-edge-label="appends" data-edge-key="27" data-edge-id="consentRpcs-events" data-composition-points="760,110;840,110" d="M 760 110 L 840 110" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
@@ -772,8 +772,8 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="1125" y="228" class="t-muted" font-size="9" text-anchor="middle">+ claims, via token RPCs</text>
         </g>
 
-        <g id="node-contactRpcs" data-node-id="contactRpcs" data-node-label="Contact RPCs" tabindex="0" role="button" aria-label="Focus Contact RPCs, 9, log_moment too, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="9, log_moment too" data-node-context="Architecture component">
-          <title>Contact RPCs · 9, log_moment too · Architecture component</title>
+        <g id="node-contactRpcs" data-node-id="contactRpcs" data-node-label="Contact RPCs" tabindex="0" role="button" aria-label="Focus Contact RPCs, 15, log_care_dose too, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="15, log_care_dose too" data-node-context="Architecture component">
+          <title>Contact RPCs · 15, log_care_dose too · Architecture component</title>
           <rect x="840" y="184" width="120" height="60" rx="6" class="c-mask"/>
           <rect x="840" y="184" width="120" height="60" rx="6" class="c-security" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(846 190) scale(0.6875)">
@@ -781,7 +781,7 @@ rect.c-bg-rect { fill: var(--bg); }
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
           <text data-node-label="" x="900" y="212" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Contact RPCs</text>
-        <text x="900" y="228" class="t-muted" font-size="9" text-anchor="middle">9, log_moment too</text>
+        <text x="900" y="228" class="t-muted" font-size="8.8" text-anchor="middle">15, log_care_dose too</text>
         </g>
 
         <g id="node-careContacts" data-node-id="careContacts" data-node-label="care_contacts" tabindex="0" role="button" aria-label="Focus care_contacts, + care_access_log, role, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="+ care_access_log, role" data-node-tag="RLS" data-node-context="Architecture component">
@@ -797,8 +797,8 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="900" y="340" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
-        <g id="node-careMoments" data-node-id="careMoments" data-node-label="care_moments" tabindex="0" role="button" aria-label="Focus care_moments, written by log_moment, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="written by log_moment" data-node-tag="RLS" data-node-context="Architecture component">
-          <title>care_moments · written by log_moment · Architecture component · RLS</title>
+        <g id="node-careMoments" data-node-id="careMoments" data-node-label="care_moments" tabindex="0" role="button" aria-label="Focus care_moments, + days, medications, doses, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="+ days, medications, doses" data-node-tag="RLS" data-node-context="Architecture component">
+          <title>care_moments · + days, medications, doses · Architecture component · RLS</title>
           <rect x="1040" y="288" width="170" height="60" rx="6" class="c-mask"/>
           <rect x="1040" y="288" width="170" height="60" rx="6" class="c-database" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(1046 294) scale(0.6875)">
@@ -806,7 +806,7 @@ rect.c-bg-rect { fill: var(--bg); }
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
           <text data-node-label="" x="1125" y="316" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">care_moments</text>
-        <text x="1125" y="332" class="t-muted" font-size="9" text-anchor="middle">written by log_moment</text>
+        <text x="1125" y="332" class="t-muted" font-size="9" text-anchor="middle">+ days, medications, doses</text>
         <text x="1125" y="340" class="t-database" font-size="7" text-anchor="middle">RLS</text>
         </g>
 
@@ -917,9 +917,9 @@ rect.c-bg-rect { fill: var(--bg); }
           <rect x="863.8" y="248" width="72.4" height="14" rx="3" class="c-mask"/>
           <text x="900" y="258" class="t-security" font-size="8" text-anchor="middle">grants, looks</text>
         </g>
-        <g data-edge-from="contactRpcs" data-edge-to="careMoments" data-edge-label="moments" data-edge-key="24" data-edge-id="contactRpcs-careMoments">
+        <g data-edge-from="contactRpcs" data-edge-to="careMoments" data-edge-label="entries" data-edge-key="24" data-edge-id="contactRpcs-careMoments">
           <rect x="962.2" y="219" width="43.6" height="14" rx="3" class="c-mask"/>
-          <text x="984" y="229" class="t-security" font-size="8" text-anchor="middle">moments</text>
+          <text x="984" y="229" class="t-security" font-size="8" text-anchor="middle">entries</text>
         </g>
         <g data-edge-from="careMoments" data-edge-to="careContacts" data-edge-label="set null" data-edge-key="25" data-edge-id="careMoments-careContacts">
           <rect x="975.8" y="298" width="48.4" height="14" rx="3" class="c-mask"/>

@@ -240,7 +240,7 @@
       "id": "contactRpcs",
       "type": "security",
       "label": "Contact RPCs",
-      "sublabel": "9, log_moment too",
+      "sublabel": "15, log_care_dose too",
       "row": 1,
       "col": 4
     },
@@ -257,7 +257,7 @@
       "id": "careMoments",
       "type": "database",
       "label": "care_moments",
-      "sublabel": "written by log_moment",
+      "sublabel": "+ days, medications, doses",
       "row": 2,
       "col": 5,
       "tag": "RLS",
@@ -473,7 +473,7 @@
       "id": "contactRpcs-careMoments",
       "from": "contactRpcs",
       "to": "careMoments",
-      "label": "moments",
+      "label": "entries",
       "variant": "security",
       "fromSide": "right",
       "toSide": "top"
@@ -555,8 +555,8 @@
       "title": "Trusted contacts",
       "items": [
         "A contact reads only through shared_record",
-        "A writer adds moments only through log_moment",
-        "Moments outlive the grant, unlinked from it"
+        "Four write RPCs: moments, sheets, list, doses",
+        "What a contact wrote outlives the grant, unlinked"
       ]
     },
     {

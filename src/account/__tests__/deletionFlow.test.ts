@@ -54,6 +54,7 @@ beforeEach(async () => {
   kvSet('locale-preference', 'es');
   insertEpisode(U1, 'mine');
   await new File(Paths.cache, 'nimbo-data-2026-11-27.json').write('{}');
+  await new File(Paths.cache, 'nimbo-summary-2026-11-27.pdf').write('pdf');
 });
 
 test('success marks before pausing, clears the outbox, signs out, forgets the account and the export, and resumes without a run', async () => {
@@ -216,7 +217,7 @@ test.each(['network', 'unknown'] as const)(
     expect(mockedSignOut).not.toHaveBeenCalled();
     expect(kvGet(`profile.${U1}`)).toBe('x');
     expect(rowsOf(U1)).toBe(1);
-    expect(cacheFiles()).toEqual(['nimbo-data-2026-11-27.json']);
+    expect(cacheFiles()).toEqual(['nimbo-data-2026-11-27.json', 'nimbo-summary-2026-11-27.pdf']);
     expect(outbox.resume).toHaveBeenCalledWith({ run: false });
   },
 );

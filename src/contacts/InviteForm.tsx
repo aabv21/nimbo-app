@@ -23,6 +23,8 @@ const SEES: readonly MessageKey[] = [
   'contacts.consent.sees.checkins',
   'contacts.consent.sees.habits',
   'contacts.consent.sees.moments',
+  'contacts.consent.sees.sheet',
+  'contacts.consent.sees.care_medications',
 ];
 const TERMS: readonly MessageKey[] = ['contacts.consent.never', 'contacts.consent.only_followed', 'contacts.consent.revoke', 'contacts.consent.not_legal'];
 

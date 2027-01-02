@@ -36,6 +36,33 @@ update a step's status and date when it changes.
   first version, `2026-12-01`, for the same reason as the two above: the hosted project had 0 accounts and 0 consent
   events on 2026-12-12, checked through the Management API. The next edit of this kind is a new terms version that
   ships with its build ([`architecture.md`](architecture.md#adding-a-condition)).
+- **A new terms version for the care record's second delivery (2026-12-27):** `terms`, `share` and `share_member`
+  each gain the version `2026-12-27`. The delivery is three pull requests: the daily sheet, then the care record's
+  medication list with its dose text and whether each medicine was given, then the one-page summary. It changes what
+  Nimbo collects and what a contact receives, the privacy policy promises a new consent for that, and the decision
+  above said the next such edit is a new terms version. The boxes keep their words. On the new build every account
+  accepts the terms again at the boundary, and the monitor sends an account no push until it has; an older build has
+  no way to ask, so the build and `db push` go out together, as for any consent text (above). The share texts and
+  the policies name the whole delivery from its first pull request, because one text covers the three (the summary
+  is counted on the phone from the parts those texts already name, so it shares nothing more and has no text of its
+  own; the policies describe it and its file under the same version): they are
+  released together as `v1.1.0`, no release is cut from `develop` between the first and the third, and nothing of
+  the delivery (a migration, a function or a build) reaches the hosted project before that release. After it every
+  existing grant is on an earlier text: the owner confirms the new one per contact ("Review what they can see"), and
+  a writer agrees to theirs once before the first daily sheet or the first note of the medications. The three pull
+  requests are built, the third with no migration and no consent text, and the release waits for it to merge
+  ([`architecture.md`](architecture.md#the-consent-model), [`owner-session.md`](owner-session.md#12-the-v110-release)).
+- **The care summary's PDF goes when the share sheet closes on an iPhone, and when the summary is opened again on
+  Android (2026-12-29):** the file is made on the person's phone, in the cache directory. On an iPhone the share
+  sheet answers when it closes, so the file is removed then. On Android the share sheet answers as soon as an app is
+  chosen, and that app may read the file after, so deleting it then could take the file away before that app has
+  read it: there it stays until the summary is opened again, the next file is made, sign-out or account deletion. On
+  both it is removed at sign-out and at account deletion, at once after a print or a share that failed, with what the
+  printer left in its own folder, and when the account left while it was being made. Only the person makes a file,
+  and only from a read that just succeeded, with none on its way; a contact sees the summary on
+  screen and gets no file. The summary brings a native module, `expo-print`, so its PDF needs the `v1.1.0` build and
+  cannot arrive by an over-the-air update ([`architecture.md`](architecture.md#the-care-log),
+  [`native-config.md`](native-config.md#permissions)).
 - **The build with the bot check ships before the captcha is turned on (2026-12-11):** hosted Auth, once its
   "Enable CAPTCHA protection" switch is on, answers `400 captcha_failed` to every sign-up and password sign-in without
   a token, and only a build made with `EXPO_PUBLIC_TURNSTILE_SITE_KEY` sends one. So the order is fixed: the Cloudflare
@@ -82,12 +109,14 @@ update a step's status and date when it changes.
 | Push the care log's migrations, then redeploy `export-data` | Done, 2026-12-12, from `c0dc538` | From merged `develop`: `db push` (`--dry-run` first) applied `20261212120000_care_moment_quota.sql`, the quota kind alone, then `20261212120100_care_log.sql`; then `export-data` again, since it now reads `care_moments`. Still pending: the care log's live checks with two accounts ([`owner-session.md`](owner-session.md#trusted-contacts)). |
 | Have a clinician review the care log's words | Pending (before the public store listing) | The catalogs of a difficult moment in Spanish and Portuguese, the four record signs and their wording, the missing-person steps and the pattern lines; until then the sign lines quote their sources ([`owner-session.md`](owner-session.md#10-before-the-public-listing-not-v100)). |
 | Push caring for someone's migration, then redeploy `export-data` | Done, 2026-12-12, from `2f6a783` | From merged `develop`, after the care log's: `db push` (`--dry-run` first) applied `20261213120000_caregiving.sql`; then `export-data` again, since it now reads `carer_checks`. Still pending: the live checks for an account that only accompanies ([`owner-session.md`](owner-session.md#trusted-contacts)). |
+| Release `v1.1.0`: the build, the daily sheet's and the medication list's migrations and `export-data`, together | Pending (the three pull requests have merged and `develop` says `1.1.0`; next, the release pull request) | One release for the three pull requests (the decision above). From the merged release: the preview build, which carries a new native module (`expo-print`, for the summary's PDF), then, when its APK is ready to install, `db push` (`--dry-run` first) for `20261227120000_care_entry_quota.sql`, the quota kind alone, then `20261227120100_care_daily.sql`, then `20261228120000_care_medications.sql` (the third pull request adds no migration), then `export-data` again, since it now reads `care_days`, `care_medications` and `care_doses`. Until an account accepts the new terms on the new build it gets no push. Then the live checks: the terms accepted again, a contact reviewed onto the new text, a sheet from the contact's phone and the owner seeing it, then a medication added to the list, noted as given from the contact's phone and seen by the owner, then the care summary on the owner's phone and on the contact's, and its PDF shared, opened from a mail app and printed at Letter and at A4 ([`owner-session.md`](owner-session.md#12-the-v110-release)). |
+| Have the clinician review the daily sheet's words | Pending (before the public store listing) | The five questions and their answers in Spanish and Portuguese, "signs of pain" and the question about a blow to the head, which opens the record's urgent help ([`owner-session.md`](owner-session.md#10-before-the-public-listing-not-v100)). |
 | Have the clinician review the caregiver's weekly check | Pending (before the public store listing) | The four questions and their three answers in the three languages, whether the check should ask about self-harm (it does not: "I need help now" on the check, its result and the support page, and the `carer_crisis` red flag, stand in for it), and the line shown after saving ([`owner-session.md`](owner-session.md#10-before-the-public-listing-not-v100)). |
 | Re-verify the support page's crisis lines and directory | Pending (before the public store listing) | 988 (United States), 188 (Brazil) and 800 911 2000 (Mexico), each on the service's own page with national coverage, and the international directory's address; a change goes into `caregiving.ts` with its source ([`owner-session.md`](owner-session.md#10-before-the-public-listing-not-v100)). |
-| Have a Brazilian data-protection lawyer review the policy | Pending (before the public store listing) | The Portuguese text first: the legal bases, art. 20, art. 33 VIII, the encarregado, and Mexico's postal-address point; then the care record: the two sharing texts of `2026-12-12` and the health-data sentence (the decision above), a contact's writing staying after they leave, and whether a contact's export should include what they wrote ([`owner-session.md`](owner-session.md#10-before-the-public-listing-not-v100)). |
+| Have a Brazilian data-protection lawyer review the policy | Pending (before the public store listing) | The Portuguese text first: the legal bases, art. 20, art. 33 VIII, the encarregado, and Mexico's postal-address point; then the care record: the sharing texts of `2026-12-12` and of `2026-12-27` (the daily sheet and the medication list as shared work that another contact can correct) and the health-data sentence (the decisions above), a contact's writing staying after they leave, and whether a contact's export should include what they wrote ([`owner-session.md`](owner-session.md#10-before-the-public-listing-not-v100)). |
 | Fill in the Play Console forms | Pending | The privacy policy URL, the Health apps declaration, Data safety, the account-deletion URL (`<policy>#delete-your-account`), the "not a medical device" line and the closed-testing countries ([`owner-session.md`](owner-session.md#9-play-console)). |
-| Run the Maestro suite on both simulators and the mid-range Android check | Pending | `pnpm e2e` on the Android emulator, then the iOS simulator; the preview APK on a 4 GB Snapdragon 6-series or Helio G8x phone ([`owner-session.md`](owner-session.md#7-maestro), [`owner-session.md`](owner-session.md#8-the-mid-range-android-check)). |
-| Open the `release: v1.0.0` pull request | Pending (after PRs #1–#5 merge) | From `release/v1.0.0` cut from `develop`, merged with a merge commit; `release.yml` tags it ([`owner-session.md`](owner-session.md#11-the-release)). |
+| Run the Maestro suite on both simulators and the mid-range Android check | Pending (the Android emulator is done, 2027-01-01, seven of seven; the iOS simulator and the phone are left) | `pnpm e2e` on the Android emulator, then the iOS simulator; the preview APK on a 4 GB Snapdragon 6-series or Helio G8x phone ([`owner-session.md`](owner-session.md#7-maestro), [`owner-session.md`](owner-session.md#8-the-mid-range-android-check)). |
+| Open the `release: v1.0.0` pull request | Done, 2026-12-24 | Pull request #32 from `release/v1.0.0`, cut from `develop` and merged with a merge commit; `release.yml` tagged it ([`owner-session.md`](owner-session.md#11-the-release)). |
 
 ## Granting premium
 

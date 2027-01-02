@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(58);
+select plan(59);
 
 -- A: onboarded with a token; B: no zone; C: not onboarded; D: onboarded, no token; E, F, G: one claim rule each.
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_app_meta_data, raw_user_meta_data)
@@ -25,7 +25,7 @@ insert into who values
 grant select on who to authenticated;
 
 update public.profiles
-set timezone = 'America/Bogota', onboarding_completed_at = now() - interval '60 days', language = 'es', terms_version = '2026-12-01'
+set timezone = 'America/Bogota', onboarding_completed_at = now() - interval '60 days', language = 'es', terms_version = '2026-12-27'
 where user_id in (select id from who where name in ('a', 'd', 'e', 'f', 'g'));
 update public.profiles set timezone = 'America/Bogota' where user_id = (select id from who where name = 'c');
 -- A's window is empty (start = end), so A is outside it whatever the hour.
@@ -77,11 +77,16 @@ select ok(
 );
 update public.profiles set terms_version = '2026-12-01' where user_id = '00000000-0000-4000-8000-00000000000d';
 select ok(
+  not exists (select 1 from public.monitor_targets() where user_id = '00000000-0000-4000-8000-00000000000d'),
+  'one still on the terms from before the daily sheet is not a target'
+);
+update public.profiles set terms_version = '2026-12-27' where user_id = '00000000-0000-4000-8000-00000000000d';
+select ok(
   exists (select 1 from public.monitor_targets() where user_id = '00000000-0000-4000-8000-00000000000d'),
   'one with the latest terms version is'
 );
-insert into public.consent_texts values ('terms', '2026-12-15', '2026-12-15');
-update public.profiles set terms_version = '2026-12-15' where user_id = '00000000-0000-4000-8000-00000000000e';
+insert into public.consent_texts values ('terms', '2027-01-15', '2027-01-15');
+update public.profiles set terms_version = '2027-01-15' where user_id = '00000000-0000-4000-8000-00000000000e';
 select ok(
   not exists (select 1 from public.monitor_targets() where user_id = '00000000-0000-4000-8000-00000000000d'),
   'once a newer terms text is published, a profile on the older one is no longer a target'
@@ -90,8 +95,8 @@ select ok(
   exists (select 1 from public.monitor_targets() where user_id = '00000000-0000-4000-8000-00000000000e'),
   'and one that accepted the newer text is'
 );
-delete from public.consent_texts where kind = 'terms' and version = '2026-12-15';
-update public.profiles set terms_version = '2026-12-01' where user_id = '00000000-0000-4000-8000-00000000000e';
+delete from public.consent_texts where kind = 'terms' and version = '2027-01-15';
+update public.profiles set terms_version = '2026-12-27' where user_id = '00000000-0000-4000-8000-00000000000e';
 select ok(
   not has_function_privilege('authenticated', 'public.monitor_targets()', 'execute')
     and has_function_privilege('service_role', 'public.monitor_targets()', 'execute'),

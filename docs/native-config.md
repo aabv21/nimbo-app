@@ -89,6 +89,15 @@ permission must list it here with the reason and the plugin that adds it.
   permission: the app writes only inside its own sandbox, and the user picks the target. `expo-sharing`'s config plugin
   is left out of `app.json` on purpose: it only enables receiving shares (an iOS Share Extension, Android intent
   filters), and Nimbo only sends a file. Both are native modules, so a dev build made before them must be rebuilt.
+- **Printing to a PDF (`expo-print`):** the care summary's "Share as a PDF" prints one HTML string to a PDF file with
+  `Print.printToFileAsync`, at the page size of the phone's region in points (Letter, 612 by 792, or A4, 595 by 842)
+  and with 36-point margins, which iOS takes from the call and Android reads from the page's own `@page` rule. The
+  file is then moved into the cache directory and shared with `Sharing.shareAsync` (`mimeType: 'application/pdf'`,
+  and `UTI: 'com.adobe.pdf'` on iOS) ([`app.md`](app.md#care-log-srccare-srcappcare-logtsx)). It needs no
+  permission and no config plugin, and `app.json` does not change: the page loads nothing from the network and the
+  file stays inside the app's sandbox until the user picks a target. It is a native module, so a dev build made
+  before it must be rebuilt, and an installed build cannot gain it through an over-the-air update: the PDF arrives
+  with the `v1.1.0` build ([`owner-session.md`](owner-session.md#12-the-v110-release)).
 - **WebView (`react-native-webview`):** shows Cloudflare's Turnstile widget for the bot check before the guarded
   sign-in calls, only while a call waits for its token ([`architecture.md`](architecture.md#the-bot-check)). It adds no
   permission and has no config plugin, so `app.json` does not change. It is a native module, so a dev build made before
@@ -154,7 +163,7 @@ excludes them, so the exclusion is a **blocker before the first iOS submission**
   `ios/`, then checked on a device by making a backup and listing the app's backed-up files. The step is in
   [`owner-runbook.md`](owner-runbook.md).
 
-The export file is written to the cache directory, which iOS never backs up.
+The export file and the care summary's PDF are written to the cache directory, which iOS never backs up.
 
 ## EAS build profiles (`eas.json`)
 

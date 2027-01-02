@@ -59,7 +59,9 @@ export function RoleSetting({ contact, onDone }: { contact: Contact; onDone: (ch
 
   return (
     <View style={styles.block}>
-      <Text style={[styles.body, { color: color.text }]}>{`• ${t('contacts.consent.sees.moments')}`}</Text>
+      {(['contacts.consent.sees.moments', 'contacts.consent.sees.sheet', 'contacts.consent.sees.care_medications'] as const).map((key) => (
+        <Text key={key} style={[styles.body, { color: color.text }]}>{`• ${t(key)}`}</Text>
+      ))}
       <RoleChoice
         role={role}
         onChange={(next) => {

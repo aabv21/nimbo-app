@@ -1,8 +1,14 @@
-import { AI_CONSENT_VERSION, POLICY_BASE_URL, TERMS_VERSION, aiActive, needsAiReconsent, needsTermsConsent, policyUrl } from '../consent';
+import { AI_CONSENT_VERSION, POLICY_BASE_URL, SHARE_MEMBER_VERSION, SHARE_PARTS, SHARE_VERSION, TERMS_VERSION, aiActive, needsAiReconsent, needsTermsConsent, policyUrl } from '../consent';
 
-test('both versions start at the policy date', () => {
-  expect(TERMS_VERSION).toBe('2026-12-01');
+test('the terms are at the version that brought the daily sheet, and the AI text at its first', () => {
+  expect(TERMS_VERSION).toBe('2026-12-27');
   expect(AI_CONSENT_VERSION).toBe('2026-12-01');
+});
+
+test('the sharing texts are the newest part\'s, and each part names the text that brought it', () => {
+  expect(SHARE_PARTS).toEqual({ moments: '2026-12-12', daily: '2026-12-27' });
+  expect(SHARE_VERSION).toBe(SHARE_PARTS.daily);
+  expect(SHARE_MEMBER_VERSION).toBe(SHARE_PARTS.daily);
 });
 
 test.each([
@@ -23,7 +29,9 @@ test('every policy URL starts at the published base', () => {
 test.each([
   [null, true],
   ['2026-11-01', true],
-  ['2026-12-01', false],
+  // The version before the daily sheet: asked again.
+  ['2026-12-01', true],
+  ['2026-12-27', false],
   // Accepted on a newer build: never downgraded.
   ['2027-01-01', false],
 ])('needsTermsConsent with %s is %s', (termsVersion, expected) => {

@@ -1,6 +1,7 @@
 // Trusted contacts: who the user shares their record with, and the records others share with them. Online only: a
 // grant is the server's to say, and nothing of another person is kept on this phone.
-import { SHARE_MEMBER_VERSION, SHARE_VERSION } from '../account/consent';
+import { SHARE_MEMBER_VERSION, SHARE_PARTS, SHARE_VERSION } from '../account/consent';
+import type { SharePart } from '../account/consent';
 import type { Client } from '../auth/emailAuth';
 import type { Locale } from '../i18n';
 import { isRecord } from '../lib/guards';
@@ -8,7 +9,7 @@ import { toRequestErrorKind, toThrownErrorKind } from '../lib/requestResult';
 import type { RequestErrorKind, RequestResult } from '../lib/requestResult';
 import { supabase } from '../lib/supabase';
 import { parseSharedRecord } from './sharedRecord';
-import type { SharedMoment, SharedRecord } from './sharedRecord';
+import type { SharedCareDay, SharedCareDose, SharedCareMedication, SharedMoment, SharedRecord } from './sharedRecord';
 
 /** The longest label and shared name the server takes. */
 export const LABEL_MAX = 40;
@@ -28,6 +29,8 @@ export interface Contact {
   role: ContactRole;
   /** The grant is on this build's share text: it shows everything that text names. False for one made under an earlier text. */
   current: boolean;
+  /** The parts this grant's text covers: a grant keeps what its own text named, so an earlier one still covers the earlier parts. */
+  covers: Readonly<Record<SharePart, boolean>>;
 }
 
 export interface Invitation {
@@ -66,6 +69,7 @@ export async function fetchContacts(client: Client = supabase, now: () => number
           role: row.role === 'writer' ? 'writer' : 'viewer',
           // Versions are ISO dates, so they compare as text.
           current: row.owner_consent_version >= SHARE_VERSION,
+          covers: { moments: row.owner_consent_version >= SHARE_PARTS.moments, daily: row.owner_consent_version >= SHARE_PARTS.daily },
         },
       ];
     });
@@ -208,6 +212,100 @@ export async function logMoment(grantId: string, moment: MomentDraft, client: Cl
 export async function removeMoment(momentId: string, client: Client = supabase): Promise<RequestResult<boolean>> {
   try {
     const { data, error, status } = await client.rpc('remove_moment', { p_moment_id: momentId });
+    if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
+    if (typeof data !== 'boolean') return { ok: false, kind: 'unknown' };
+    return { ok: true, value: data };
+  } catch (error) {
+    return { ok: false, kind: toThrownErrorKind(error) };
+  }
+}
+
+/** `closed`: the day is past the days a writer can still change. The other three are a moment's. */
+export type DailyOutcome = LogOutcome | 'closed';
+
+/** A day and the answers that changed: an answer left out stays as it is in the record, and null clears one. */
+export type CareDayChange = { localDate: string } & Partial<Omit<SharedCareDay, 'localDate'>>;
+
+/** Sets, on one day's sheet of the record `grantId` shares, only the answers `change` carries. Online only, like a moment. */
+export async function saveCareDay(grantId: string, change: CareDayChange, client: Client = supabase): Promise<RequestResult<DailyOutcome>> {
+  try {
+    const day = {
+      local_date: change.localDate,
+      ...(change.sleep === undefined ? {} : { sleep: change.sleep }),
+      ...(change.ate === undefined ? {} : { ate: change.ate }),
+      ...(change.drank === undefined ? {} : { drank: change.drank }),
+      ...(change.pain === undefined ? {} : { pain: change.pain }),
+      ...(change.fell === undefined ? {} : { fell: change.fell }),
+      ...(change.hitHead === undefined ? {} : { hit_head: change.hitHead }),
+    };
+    const { data, error, status } = await client.rpc('save_care_day', { p_id: grantId, p_day: day });
+    if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
+    if (data !== 'saved' && data !== 'refused' && data !== 'limit' && data !== 'closed') return { ok: false, kind: 'unknown' };
+    return { ok: true, value: data };
+  } catch (error) {
+    return { ok: false, kind: toThrownErrorKind(error) };
+  }
+}
+
+/** A writer removes a day's sheet while the day can still be changed. False when nothing was removed. */
+export async function removeSharedCareDay(grantId: string, localDate: string, client: Client = supabase): Promise<RequestResult<boolean>> {
+  try {
+    const { data, error, status } = await client.rpc('remove_care_day', { p_local_date: localDate, p_id: grantId });
+    if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
+    if (typeof data !== 'boolean') return { ok: false, kind: 'unknown' };
+    return { ok: true, value: data };
+  } catch (error) {
+    return { ok: false, kind: toThrownErrorKind(error) };
+  }
+}
+
+/**
+ * An entry as the list sends it: its name, dose text and month replace what the record had. `id` is made on the phone.
+ * `retired` is sent only by the two controls that move an entry off the list or back: a save without it leaves the entry
+ * where it is, so a form opened before someone retired it does not put it back.
+ */
+export type CareMedicationDraft = Pick<SharedCareMedication, 'id' | 'name' | 'doseText' | 'sinceMonth'> & { retired?: boolean };
+
+/** `full`: the list already holds its entries not retired. */
+export type ListOutcome = LogOutcome | 'full';
+
+export type DoseKey = Pick<SharedCareDose, 'medicationId' | 'localDate' | 'dayPart'>;
+
+/** The body `save_care_medication` takes, for the owner's call and a contact's. */
+export function medicationBody(entry: CareMedicationDraft): { id: string; name: string; dose_text: string | null; since_month: string | null; retired?: boolean } {
+  return { id: entry.id, name: entry.name, dose_text: entry.doseText, since_month: entry.sinceMonth, ...(entry.retired === undefined ? {} : { retired: entry.retired }) };
+}
+
+export const isListOutcome = (value: unknown): value is ListOutcome => value === 'saved' || value === 'refused' || value === 'limit' || value === 'full';
+
+/** Adds or replaces one entry of the list in the record `grantId` shares. Online only, like a moment. */
+export async function saveSharedCareMedication(grantId: string, entry: CareMedicationDraft, client: Client = supabase): Promise<RequestResult<ListOutcome>> {
+  try {
+    const { data, error, status } = await client.rpc('save_care_medication', { p_medication: medicationBody(entry), p_id: grantId });
+    if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
+    return isListOutcome(data) ? { ok: true, value: data } : { ok: false, kind: 'unknown' };
+  } catch (error) {
+    return { ok: false, kind: toThrownErrorKind(error) };
+  }
+}
+
+/** Sets the answer for one medicine, day and part of the day. `closed`: the day, or the entry, can no longer be noted. */
+export async function logCareDose(grantId: string, dose: SharedCareDose, client: Client = supabase): Promise<RequestResult<DailyOutcome>> {
+  try {
+    const body = { medication_id: dose.medicationId, local_date: dose.localDate, day_part: dose.dayPart, status: dose.status };
+    const { data, error, status } = await client.rpc('log_care_dose', { p_id: grantId, p_dose: body });
+    if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
+    if (data !== 'saved' && data !== 'refused' && data !== 'limit' && data !== 'closed') return { ok: false, kind: 'unknown' };
+    return { ok: true, value: data };
+  } catch (error) {
+    return { ok: false, kind: toThrownErrorKind(error) };
+  }
+}
+
+/** A writer removes an answer while its day can still be changed. False when nothing was removed. */
+export async function removeSharedCareDose(grantId: string, dose: DoseKey, client: Client = supabase): Promise<RequestResult<boolean>> {
+  try {
+    const { data, error, status } = await client.rpc('remove_care_dose', { p_medication_id: dose.medicationId, p_local_date: dose.localDate, p_day_part: dose.dayPart, p_id: grantId });
     if (error !== null) return { ok: false, kind: toRequestErrorKind(error, status) };
     if (typeof data !== 'boolean') return { ok: false, kind: 'unknown' };
     return { ok: true, value: data };

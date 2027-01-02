@@ -35,7 +35,7 @@ test('an attack, a medication, a dose, an edit, the end, a check-in and the end 
   const client = anonClient();
   expect(await signInWithEmail(email, PASSWORD, client)).toEqual({ ok: true });
   // As a migraine user answers them before the setup steps; only the terms are needed to finish onboarding.
-  expect((await client.rpc('accept_terms', { p_adult: true, p_boundary: true, p_health: true, p_version: '2026-12-01', p_locale: 'en' })).error).toBeNull();
+  expect((await client.rpc('accept_terms', { p_adult: true, p_boundary: true, p_health: true, p_version: '2026-12-27', p_locale: 'en' })).error).toBeNull();
   expect((await client.rpc('set_ai_consent', { p_enabled: false, p_version: '2026-12-01', p_locale: 'en' })).error).toBeNull();
 
   const episodeId = startEpisode(userId, minutesAgo(90));

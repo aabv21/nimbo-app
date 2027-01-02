@@ -3,6 +3,9 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { DayRow } from '../care/DayRow';
+import { DoseRows } from '../care/DoseRow';
+import { MedicationList } from '../care/MedicationList';
 import { MomentRow } from '../care/MomentRow';
 import { PatternBlock } from '../care/PatternBlock';
 import { useModule } from '../condition/ConditionProvider';
@@ -39,6 +42,9 @@ export function SharedSections({ record, onChanged }: { record: SharedRecord; on
   const habitDays = habitSettings === null ? null : record.habitDays;
   const careSettings = useModule('carelog');
   const moments = careSettings === null ? null : record.moments;
+  const careDays = careSettings === null ? null : record.careDays;
+  const careMedications = careSettings === null ? null : record.careMedications;
+  const careDoses = careSettings === null ? null : record.careDoses;
   // Alcohol and tobacco are not shared, so the week counts neither.
   const week = useMemo(
     () => (habitSettings === null || habitDays === null ? null : weekOf(habitDays.map((day) => ({ ...day, alcohol: false, smoked: false })), record.today, habitSettings).current),
@@ -98,6 +104,22 @@ export function SharedSections({ record, onChanged }: { record: SharedRecord; on
             {t(week.atLeast ? 'habits.week.total.atLeast' : 'habits.week.total', { minutes: week.minutes, goal: habitSettings.weeklyMinutes })}
           </Text>
           <Text style={body}>{[tp('habits.week.social', week.social), tp('habits.week.mental', week.mental)].join(' · ')}</Text>
+        </Section>
+      )}
+      {careSettings === null || careDays === null ? null : (
+        <Section title={t('care.sheet.title')} empty={careDays.length === 0 ? t('care.sheet.none') : null}>
+          {/* Who saved a sheet is the owner's to see: a contact reads the answers alone. */}
+          {careDays.map((day) => (
+            <DayRow key={day.localDate} testID="shared-day" day={day} settings={careSettings} />
+          ))}
+        </Section>
+      )}
+      {careSettings === null || careMedications === null || careDoses === null ? null : (
+        <Section title={t('care.med.title')} empty={null}>
+          {/* The list as it is and each answer: who saved either is the owner's to see. Changing them is the care area's. */}
+          <MedicationList testID="shared-medications" medications={careMedications} settings={careSettings} today={record.today} />
+          {careDoses.length === 0 ? <Text style={[styles.body, { color: color.textMuted }]}>{t('care.med.dose.none')}</Text> : null}
+          <DoseRows testID="shared-dose" doses={careDoses} medications={careMedications} settings={careSettings} />
         </Section>
       )}
       {careSettings === null || moments === null ? null : (
