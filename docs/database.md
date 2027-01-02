@@ -671,7 +671,7 @@ privacy policy discloses it as the sign-in security logs.
 | `private.to_text_array` returns `'{}'::text[]` | `supabase db lint` (plpgsql_check) flagged the untyped literal; the behavior is unchanged. |
 | Job `prune-expired-caches` hourly at :17 | A claim start must live an hour for `push-claim`'s limits, so with an hourly run it is gone within two, the period the policy states; every other period holds to the hour. |
 
-`pnpm db:lint` (`supabase db lint --local --level warning --fail-on warning`) runs in CI's Database job.
+`pnpm db:lint` (`supabase db lint --level warning --fail-on warning`) runs in CI's Database job.
 
 ## Tests
 
