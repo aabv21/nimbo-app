@@ -22,11 +22,17 @@ someone else), Skipped (with the reason). Statuses are as of 2026-12-13.
   ```sh
   REPO=$PWD       # run from the repo root
   read -s VALUE   # type the secret, then Enter
-  (cd "$(mktemp -d)" && "$REPO/node_modules/.bin/supabase" secrets set --project-ref <ref> NAME="$VALUE")
+  (cd "$(mktemp -d)" && "$REPO/node_modules/.bin/supabase" secrets set --remote=<ref> NAME="$VALUE")
   ```
 
   Afterwards `secrets list` (from the same kind of empty directory) must show no `TYPESAFE_BASE_URL`,
   `ANTHROPIC_BASE_URL`, `OPEN_METEO_URL` or `EXPO_PUSH_URL`: with them unset the functions call the real hosts.
+- **Name the hosted project in every database command** (the Supabase CLI's version 3, since 2027-01-02). `db push` with
+  no target goes to the local stack and succeeds there, so the hosted push is `supabase db push --remote`, its dry run
+  `supabase db push --remote --dry-run`, and the line it prints, `Target: …`, must name the project. `functions deploy`
+  and `secrets set` only ever reach a hosted project: the linked one, or `--remote=<ref>`. Each hosted change asks
+  first and Enter means No; `--yes` answers it where there is no terminal. The steps below dated before then were run
+  with version 2, where `db push` went to the linked project.
 - The EAS CLI is not a dependency: run it as `pnpm dlx eas-cli@27 <command>`.
 
 ## 1. Before the session: accounts and answers

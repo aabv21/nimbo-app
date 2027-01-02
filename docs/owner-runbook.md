@@ -17,11 +17,11 @@ update a step's status and date when it changes.
   development and closed testing. Before the public store listing, buy the commercial API Standard plan or
   switch provider (the step below). The provider sits behind one module, `supabase/functions/_shared/weather.ts`
   ([`architecture.md`](architecture.md#weather)), and gets only coarse coordinates.
-- **A new consent text ships with its build:** publish the new build and run `db push` for the migration that seeds the
-  `consent_texts` row together. Between the two, every user on the current build sees "Update Nimbo" (the companion
-  answers `403 consent_required`) and, after a terms bump, gets no pushes (`monitor_targets` skips them). The upgrade
-  that removes the gap is enforcing `published_at <= today`, since the RPCs accept a row dated in the future now; the
-  row could then be pushed ahead of the build ([`database.md`](database.md#consent-versions)).
+- **A new consent text ships with its build:** publish the new build and run `db push --remote` for the migration
+  that seeds the `consent_texts` row together. Between the two, every user on the current build sees "Update Nimbo"
+  (the companion answers `403 consent_required`) and, after a terms bump, gets no pushes (`monitor_targets` skips
+  them). The upgrade that removes the gap is enforcing `published_at <= today`, since the RPCs accept a row dated in
+  the future now; the row could then be pushed ahead of the build ([`database.md`](database.md#consent-versions)).
 - **One project in the United States (2026-12-03):** `us-east-1` serves Latin America now and the United States
   later, since a project's region cannot change and a second project would double every deploy. The health-data
   consent and the policy name the country. The terms text gained "on servers in the United States" under its
