@@ -76,6 +76,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # The stack's ports (54520–54529, see supabase/config.toml) and the mocks' (54518 and 54519, test:int)
+      # sit inside Linux's ephemeral range, so an outgoing connection could take one before they listen (EADDRINUSE).
+      # It runs first because reserving a port does not free one that an earlier step's connection holds.
+      - name: Reserve the stack and mock ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54518-54529
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -85,10 +90,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The stack's ports (54520–54529, see supabase/config.toml) and the mocks' (54518 and 54519, test:int)
-      # sit inside Linux's ephemeral range, so an outgoing connection could take one before they listen (EADDRINUSE).
-      - name: Reserve the stack and mock ports
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54518-54529
       # Lean stack: no Studio, Realtime, analytics or image proxy. Mailpit stays: test:int reads codes from it.
       - run: pnpm db:start:ci
       - run: pnpm db:reset
